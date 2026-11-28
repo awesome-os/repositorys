@@ -1,0 +1,8 @@
+# Local build artifacts for interface/core/b8g-kernel/example/
+*.exe
+*.o
+*.obj
+*.wasm
+*.pdb
+*.ilk
+.awesome-oci/

@@ -1,0 +1,8 @@
+# Local build artifacts for interface/core/holo-registry/
+*.exe
+*.o
+*.obj
+*.bin
+*.pdb
+*.ilk
+.awesome-oci/

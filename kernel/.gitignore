@@ -1,0 +1,13 @@
+# Local build & OCI artifacts for kernel/
+*.exe
+*.o
+*.obj
+*.elf
+*.wasm
+*.pdb
+*.ilk
+*.a
+*.lib
+*.so
+*.dll
+.awesome-oci/

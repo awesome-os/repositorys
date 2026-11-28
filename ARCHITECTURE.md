@@ -1,0 +1,148 @@
+# Awesome-OS Architecture (`awesome-os-repositorys`)
+
+> **Read this first** (humans & AI agents). This document explains the exact design paradigm,
+> strict layering, and intentional non-goals of Awesome-OS so you never mistake deliberate
+> post-Neumann choices for "missing POSIX features".
+
+---
+
+## 1. The Paradigm (Read Before Critiquing)
+
+Awesome-OS is a **RAM-only, capability-based, post-Neumann operating system**:
+
+1. **No privilege traps, no stack-swapping context switches:**
+   A "syscall" is a 64-byte ring entry (`b8g_ring_entry_t`) naming a `cap_handle` slot in that task's
+   private capability table, dispatched directly to a run-to-completion handler. Do **not** "fix"
+   `kernel/b8g-kernel.c` by adding `ecall` trap handlers or CPU register context-switch assembly.
+2. **Zero ambient authority & externalized policy:**
+   `kernel/b8g-kernel.c` enforces **nothing** on its own and **fails closed** without an injected
+   `b8g_guard_vtable_t`. All policy — the 7-tuple context gate $\mathcal{C}_{\text{cloud}}$,
+   constant-time capability bitmask `((token & mask) ^ mask) == 0`, $S^3$ quaternion reversible
+   rollback, and back-propagated revocation chains — lives **outside** `kernel/` and plugs in via
+   `b8g_guard_vtable_t`.
+3. **Zero-zombie lifecycle:**
+   Tasks are consumer-counted (`b8g_kernel_retain` / `b8g_kernel_release`). When the last consumer
+   releases, the kernel discards queued work, zeroes the task's RAM in place, bumps its generation,
+   and notifies `guard.on_unloaded()`. Zombie processes are structurally impossible.
+4. **No V8 snapshot requirement:**
+   Startup is already `< 0.4 ms` via in-memory dynamic linking (`COMPONENT_MODULE` + external
+   reference table indices). Snapshots are optional, not a core dependency.
+5. **Install = Run ($O(1)$) via OCI 1.1 CAS (Zero Tarballs):**
+   An OCI 1.1 store (`blobs/sha512/` + `index.json`) is the single content-addressed registry for
+   toolchains, compiled components, immutable `b8g_si_blob_t` assets, and 64-byte-aligned
+   `B8G_ARENA_V1` cold/warm checkpoints.
+
+---
+
+## 2. Strict 4-Unit Dependency DAG
+
+Dependencies point strictly downward — no upward or cyclic imports:
+
+```
+interface/     ← Legacy & ecosystem surfaces (WASI, holo-ffi, Node.js, V8, Sectium, holo-pm)
+    ↓
+sysroot/       ← ONE sysroot: b8g-c + 5-verb B8G-SI + 32-byte 7-tuple context gate (zero POSIX)
+    ↓
+kernel/        ← Pure freestanding C11 ABI (b8g-abi.h) + microkernel (b8g-kernel.c) (zero deps)
+
+compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + holo-compiler + oci-index.json)
+```
+
+| Directory | Owns | Must NEVER Depend On |
+| :--- | :--- | :--- |
+| [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c` | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
+| [`sysroot/`](sysroot/README.md) | Single Awesome-OS sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte 7-tuple $\mathcal{C}_{\text{cloud}}$ gate (`b8g-context7.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
+| [`interface/`](interface/README.md) | Thin adapters for legacy & external standards: [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE` bridge, `holo-ffi`, `nodejs`), `libv8`, `sectium` | Direct host syscalls bypassing `kernel/` + `sysroot/` |
+| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + `holo-compiler` (built-in SHA-512, `bootstrap`, `check --verify-cas`, `pack-oci`, 3-gate verifier `abi_hash`→`ast_hash`→`impl_hash`) + `oci-index.json` (7 deduplicated LLVM 22.1.8 multicall blobs) | PowerShell, Node, Zig, OpenSSL |
+
+---
+
+## 3. `B8G-SI`: The Post-POSIX Successor to WASI
+
+**`B8G-SI`** ([`sysroot/include/b8g-si.h`](sysroot/include/b8g-si.h), [`sysroot/b8g-si.c`](sysroot/b8g-si.c))
+is the **canonical native System Interface of Awesome-OS** — designed directly as the post-POSIX
+successor to WASI (Preview 1 & Preview 2).
+
+- **Why not WASI as the core?** WASI Preview 1 replicates 1970s POSIX (mutable path trees, seekable
+  FDs, `errno`, synchronous 1-syscall-per-call transitions), and Preview 2 adds copy-heavy WIT IDL
+  overhead with no batched completion rings, no live revocation, and no zero-zombie unloading.
+- **`B8G-SI` replaces all of it with 5 orthogonal capability-gated Mode B ring verbs:**
+  1. `B8G_SI_OP_CAS_READ` — read immutable content-addressed blobs by hash (replaces read-only files/paths).
+  2. `B8G_SI_OP_STREAM_PUSH` / `B8G_SI_OP_STREAM_PULL` — zero-copy arena slice transfer (replaces stdio, pipes, sockets, rw buffers, display frames).
+  3. `B8G_SI_OP_TIME_NOW` — monotonic time & deadline scheduling.
+  4. `B8G_SI_OP_ENTROPY` — fill arena slice with random bytes.
+  5. `B8G_SI_OP_RELEASE` — consumer release → zero-zombie RAM wipe & unload.
+- **Role of WASI (`interface/core/wasi/`):** WASI is **strictly a legacy compatibility consumer**
+  layered on top of `B8G-SI`. It owns zero I/O, clock, entropy, or lifecycle logic — it only
+  projects integer FD numbers and POSIX `errno` codes onto `B8G-SI` so unmodified `.wasm` binaries
+  keep running.
+
+---
+
+## 4. Native `<arch>-b8g` Targets vs. Independent Host Targets
+
+In [`compiler/b8g-cc/b8g-cc.c`](compiler/b8g-cc/b8g-cc.c), **`<arch>-b8g`** is a first-class
+freestanding target aligned directly to `kernel/` + `sysroot/b8g-c`:
+
+| Target | LLVM Mapping | Flags Auto-Injected |
+| :--- | :--- | :--- |
+| `--target=b8g` / `x86_64-b8g` | `x86_64-unknown-none-elf` | `-ffreestanding -D__B8G__=1 -Ikernel -Isysroot/include` |
+| `--target=aarch64-b8g` | `aarch64-unknown-none-elf` | `-ffreestanding -D__B8G__=1 -Ikernel -Isysroot/include` |
+| `--target=riscv64-b8g` | `riscv64-unknown-none-elf` | `-ffreestanding -mcmodel=medany -D__B8G__=1 -Ikernel -Isysroot/include` |
+| `--target=wasm32-b8g` | `wasm32-unknown-unknown` | `-ffreestanding -D__B8G__=1 -Ikernel -Isysroot/include` |
+| `--target=<any-host-triple>` | passed through unchanged | Independent host/bridge target (or pure 1:1 upstream clang via `--legacy`) |
+
+- `kernel/b8g-kernel.c`, `sysroot/b8g-si.c`, and `interface/core/wasi/wasi-host.c` are **100% architecture-independent**.
+- Only `kernel/linker.ld` is RISC-V 64 / OpenSBI specific (`0x80200000`). Bare-metal `x86_64` / `aarch64` builds pair `b8g-kernel.c` with UEFI (`-Wl,/subsystem:efi_application`) or an arch-specific Limine linker script.
+
+---
+
+## 5. End-to-End Execution & Rolling Verification Flow
+
+```
+OCI 1.1 Store (blobs/sha512/ + oci-index.json + upstream commit + arena-checkpoint.v3)
+      │
+      ▼  7-Tuple Admissibility Gate: C_eff = C_caller ⊓ C_req  (sysroot/include/b8g-context7.h)
+      │    B: boundary · D: display · L: lifetime · T: transport (no HTTP/B8G016)
+      │    κ: caps + epoch + tenant · Λ: locality sovereignty · Ω: persona (0 overhead for consumer)
+      ▼
+External Guard (b8g_guard_vtable_t: constant-time gate + quaternion rollback + revoke chain)
+      │
+      ▼  Atomic b8g_kernel_materialize(&spec)   (declarative b8g_task_spec_t, pinned cap_handles)
+      │
+kernel/b8g-kernel.c ──► Mode B Batched Ring (b8g_kick) ──► sysroot/ B8G-SI (5 verbs) ──► interface/ (WASI, Node, V8)
+```
+
+Before rolling any upstream dependency (such as LLVM or `libv8`), `holo-compiler gate` enforces **3 ordered SHA-512 gates**:
+1. **`app.b8g.gate.abi_hash`:** C-ABI record layouts (`-fdump-record-layouts`) — if unchanged, zero downstream consumers rebuild.
+2. **`app.b8g.gate.ast_hash`:** Normalized semantic AST (`-ast-dump=json`, stripping source locs/ids) — skips comment/format-only commits.
+3. **`app.b8g.gate.impl_hash`:** Compiled `-O2` object SHA-512 + runtime test verification.
+
+---
+
+## 6. Self-Hosting Bootstrap & Verification Commands
+
+```powershell
+# 1. Seed & bootstrap local OCI 1.1 CAS (7 deduplicated SHA-512 LLVM 22.1.8 blobs -> 22 hardlinked tools + audit-receipt.json)
+cd compiler
+clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror holo-compiler\holo-compiler.c -o holo-compiler-seed.exe
+.\holo-compiler-seed.exe bootstrap
+cd ..
+
+# 2. Verify self-hosted OCI CAS & 3-gate hashes
+.\compiler\out\oci\bin\holo-compiler.exe check --verify-cas
+.\compiler\out\oci\bin\holo-compiler.exe gate kernel\b8g-kernel.c --freestanding
+
+# 3. Cross-compile freestanding kernel for all 4 native <arch>-b8g targets
+.\compiler\out\oci\bin\b8g-cc.exe --target=x86_64-b8g  -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-x64.o
+.\compiler\out\oci\bin\b8g-cc.exe --target=aarch64-b8g -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-arm64.o
+.\compiler\out\oci\bin\b8g-cc.exe --target=riscv64-b8g -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-rv64.o
+.\compiler\out\oci\bin\b8g-cc.exe --target=wasm32-b8g  -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-wasm.o
+
+# 4. Run all C11 verification suites (zero warnings, -Werror)
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c kernel\b8g-kernel-test.c -o kernel\ktest.exe; .\kernel\ktest.exe
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-si.c sysroot\b8g-c-test.c -o sysroot\ctest.exe; .\sysroot\ctest.exe
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-context7-test.c -o sysroot\ctx7.exe; .\sysroot\ctx7.exe
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinterface\core\wasi kernel\b8g-kernel.c sysroot\b8g-si.c interface\core\wasi\wasi-host.c interface\core\wasi\wasi-test.c -o interface\core\wasi\wtest.exe; .\interface\core\wasi\wtest.exe
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c interface\core\b8g-kernel\example\demo-component.c interface\core\b8g-kernel\example\host-bridge.c -o interface\core\b8g-kernel\example\htest.exe; .\interface\core\b8g-kernel\example\htest.exe
+```

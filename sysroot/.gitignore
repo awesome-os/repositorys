@@ -1,0 +1,10 @@
+# Local build & OCI artifacts for sysroot/
+*.exe
+*.o
+*.obj
+*.wasm
+*.pdb
+*.ilk
+*.a
+*.lib
+.awesome-oci/

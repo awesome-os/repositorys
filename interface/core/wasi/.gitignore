@@ -1,0 +1,8 @@
+# Local build artifacts for interface/core/wasi/
+*.exe
+*.o
+*.obj
+*.wasm
+*.pdb
+*.ilk
+.awesome-oci/

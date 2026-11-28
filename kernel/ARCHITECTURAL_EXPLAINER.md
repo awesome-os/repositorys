@@ -1,0 +1,74 @@
+# B8G Kernel & ABI Architecture Explainer
+
+> **Scope:** Clean minimal freestanding C11/C++11 core in [`kernel/`](README.md) (`b8g-abi.h`, `b8g-abi.hpp`, `b8g-kernel.h`, `b8g-kernel.c`) compiled directly with LLVM/Clang (`clang` + `lld`), and how [`interface/`](../interface/README.md) bridges connect to it.
+
+## 1. Core Idea: Post-Neumann, RAM-Only Capability OS
+
+Instead of a traditional OS stack with kernel/user privilege traps, stack-swapping context switches, and ambient global syscalls, Awesome-OS splits the core into **four small, decoupled pieces**:
+
+```mermaid
+flowchart LR
+    COMP["Component (C/C++/Zig/WASM)\nexports 1 symbol: _register_<name>\nlinks against NOTHING"]
+    BRIDGE["Host Bridge (interface/)\ninjects component_api_t\nmaps fast_fn -> kernel cap slot"]
+    KERN["b8g-kernel.c (freestanding C11)\n64B b8g_task_arena_t + SQ/CQ rings\nround-robin capability dispatcher"]
+    GUARD["External Guard (b8g_guard_vtable_t)\ncapability lattice + constant-time gate\nquaternion rollback + revoke chain"]
+
+    COMP -- "LOAB descriptor" --> BRIDGE
+    BRIDGE -- "grant(slot, handler, lock, mask)" --> KERN
+    KERN -- "gate(lock, mask)?" --> GUARD
+    GUARD -- "ALLOW / DENY / REVOKED" --> KERN
+    KERN -- "on_unloaded / rollback" --> GUARD
+```
+
+## 2. Zero Ambient Authority (`b8g-abi.h` — Component ABI v2)
+
+- A component **never** links against `libv8`, `libnode`, libc syscalls, or other components.
+- It exports **one** symbol (`_register_<name>`) returning a 16-byte `'LOAB'` descriptor (`magic = 0x4C4F4142`, `version = 2`, `init_fn`).
+- The host calls `init_fn(env, exports, api)` and hands it a `component_api_t` dispatch table. The component can only touch what is in that table.
+- Every method can declare two paths:
+  - **`fast_fn`:** raw C function pointer for direct register calls (~3–5 ns, no wrapper frames).
+  - **`slow_fn`:** generic fallback for warmup, dynamic types, errors, or remote CapTP proxies.
+- Capabilities cross boundaries as **table indices** (`component_cap_ref_t`), never raw pointers.
+
+## 3. Append-Only Native Vtables (`B8gAbiHeader`)
+
+- Every native vtable (such as `b8g_guard_vtable_t`) starts with the 32-byte `B8gAbiHeader` (`magic = B8G_VTABLE_MAGIC_V3 = 0x42384733`, `abi_version`, `struct_size`, `flags`, `schema_hash`, `build_id_lo`).
+- **New functions** are strictly appended at the tail (`abi_version` increases, `struct_size` grows) — newer providers serve older consumers with zero flag-day rebuilds.
+- **Data-layout changes** bump `schema_hash`, failing fast at bind time instead of silently corrupting memory.
+- Consumers guard optional newer slots with `B8G_VTABLE_HAS_SLOT()`.
+
+## 4. The Microkernel Is Just a Dispatcher (`b8g-kernel.c`)
+
+- **No privilege traps, no stack context switches.** A task is a 64-byte `b8g_task_arena_t` (`B8G_ARENA_MAGIC_V3 = 0x33564742`) + a capability table + submission/completion rings of 64-byte `b8g_ring_entry_t`.
+- A "syscall" is just a ring entry naming a `cap_handle` slot in *that task's* table.
+- **The kernel enforces nothing itself** and **fails closed** without an injected guard:
+  1. Before every dispatch, it calls `guard.gate(lock, mask)`.
+  2. `B8G_GATE_ALLOW` → runs the handler and writes the completion.
+  3. `B8G_GATE_DENY` → refuses this call, keeps the slot.
+  4. `B8G_GATE_REVOKED` (or `notifyRevoked(lock)` from the outside revoke chain) → permanently drops the slot.
+- **Zero-zombie lifecycle:** Tasks are consumer-counted (`retain` / `release`). When the last consumer releases, the kernel discards queued work, zeroes the task's RAM in place, bumps its generation, and notifies `guard.on_unloaded()`.
+- **Declarative materialization:** Instead of imperative `spawn()`/`grant()` glue, tooling can emit one static `const b8g_task_spec_t` (with pinned or auto-assigned `cap_handle` slots) and call `kernel.materialize(&spec, out_slots)` atomically.
+
+## 5. End-to-End Stack: OCI 1.1 CAS + 7-Tuple $\mathcal{C}_{\text{cloud}}$ + `sysroot/b8g-c` + `interface/`
+
+```
+OCI 1.1 Store (blobs/sha512/<hash> + oci-index.json + upstream commit + arena-checkpoint.v3)
+      │
+      ▼  7-Tuple Gate: C_eff = C_caller ⊓ C_req  (sysroot/include/b8g-context7.h)
+      │    (B: boundary, D: display, L: lifetime, T: transport/no-HTTP, κ: caps+epoch, Λ: locality, Ω: persona)
+      ▼
+External Guard (b8g_guard_vtable_t: constant-time gate + quaternion rollback + revoke chain)
+      │
+      ▼  Atomic b8g_kernel_materialize(&spec)
+kernel/b8g-kernel.c ──► Mode B Ring (b8g_kick) ──► sysroot/ B8G-SI (5 verbs) ──► interface/ (WASI, Node, V8)
+```
+
+- **One Sysroot (`sysroot/`):** `b8g-c` + 5-verb `B8G-SI` (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte `b8g_context7_t` admissibility gate.
+- **Unified Compiler (`compiler/`):** Upstream LLVM 22 pinned by commit hash + `7/7` deduplicated SHA-512 multicall blobs in [`compiler/holo-compiler/oci-index.json`](../compiler/holo-compiler/oci-index.json) + `b8g-cc` (native B8G mode + 1:1 `--legacy` passthrough).
+- **Legacy Interfaces (`interface/`):** WASI Preview 1 ([`interface/core/wasi/`](../interface/core/wasi/README.md)), `holo-ffi`, Node.js, V8, and Sectium map strictly **on top** of `sysroot/` + `kernel/`.
+- **Working E2E Proofs (pure C11, LLVM 22):**
+  - [`kernel/b8g-kernel-test.c`](b8g-kernel-test.c) (10 suites)
+  - [`sysroot/b8g-c-test.c`](../sysroot/b8g-c-test.c) (5 native B8G-SI verbs)
+  - [`sysroot/b8g-context7-test.c`](../sysroot/b8g-context7-test.c) (7-tuple gate → `materialize` → ring)
+  - [`interface/core/wasi/wasi-test.c`](../interface/core/wasi/wasi-test.c) (4 WASI-over-B8G-SI suites)
+  - [`interface/core/b8g-kernel/example/host-bridge.c`](../interface/core/b8g-kernel/example/host-bridge.c) (C11 `COMPONENT_MODULE` vertical slice)

@@ -1,0 +1,274 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * b8g-cc.c - Pure-C11 compiler driver over upstream LLVM clang/clang++ + lld.
+ *
+ * Features:
+ *   - Auto-discovers repo root (walks up from cwd until `kernel/b8g-abi.h` is
+ *     found, or uses `HOLO_B8G_ROOT`). Zero env setup required.
+ *   - First-class freestanding B8G targets (zero host OS headers/libc):
+ *       --target=b8g / x86_64-b8g  -> x86_64-unknown-none-elf  (-ffreestanding -D__B8G__=1)
+ *       --target=aarch64-b8g       -> aarch64-unknown-none-elf (-ffreestanding -D__B8G__=1)
+ *       --target=riscv64-b8g       -> riscv64-unknown-none-elf (-ffreestanding -mcmodel=medany -D__B8G__=1)
+ *       --target=wasm32-b8g        -> wasm32-unknown-unknown   (-ffreestanding -D__B8G__=1)
+ *   - Independent host/legacy targets (`--target=x86_64-windows-msvc`, etc.)
+ *     pass through unchanged (with `-Ikernel -Isysroot/include`, or pure 1:1
+ *     upstream clang via `--legacy`).
+ *   - Additional presets: `--b8g-c++`, `--b8g-freestanding`, `--b8g-component`,
+ *     `--b8g-wasi`, `--b8g-abi-dump`, `--b8g-ast-dump`, `--b8g-print-config`.
+ */
+#if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#if defined(_WIN32)
+#include <direct.h>
+#include <io.h>
+#include <process.h>
+#define B8G_DEFAULT_BIN "C:\\Program Files\\LLVM-22.1.8\\bin"
+#define B8G_SEP '\\'
+#define B8G_SEP_STR "\\"
+#define b8g_getcwd _getcwd
+#define b8g_exists(p) (_access((p), 0) == 0)
+#else
+#include <unistd.h>
+#define B8G_DEFAULT_BIN ""
+#define B8G_SEP '/'
+#define B8G_SEP_STR "/"
+#define b8g_getcwd getcwd
+#define b8g_exists(p) (access((p), F_OK) == 0)
+#endif
+
+static void resolve_tool(char *buf, size_t cap, const char *root, bool cpp) {
+  const char *bin = getenv("HOLO_LLVM_BIN");
+  const char *name = cpp ? "clang++" : "clang";
+  if (bin != NULL && bin[0] != '\0') {
+#if defined(_WIN32)
+    snprintf(buf, cap, "%s\\%s.exe", bin, name);
+#else
+    snprintf(buf, cap, "%s/%s", bin, name);
+#endif
+    return;
+  }
+  /* Prefer self-bootstrapped local OCI CAS store (`<root>/compiler/out/oci/bin`). */
+  char oci_tool[600];
+#if defined(_WIN32)
+  snprintf(oci_tool, sizeof(oci_tool), "%s\\compiler\\out\\oci\\bin\\%s.exe", root, name);
+#else
+  snprintf(oci_tool, sizeof(oci_tool), "%s/compiler/out/oci/bin/%s", root, name);
+#endif
+  if (b8g_exists(oci_tool)) {
+    snprintf(buf, cap, "%s", oci_tool);
+    return;
+  }
+#if defined(_WIN32)
+  snprintf(buf, cap, "%s\\%s.exe", B8G_DEFAULT_BIN, name);
+#else
+  snprintf(buf, cap, "%s", name);
+#endif
+}
+
+/* Walks up from cwd until `<dir>/kernel/b8g-abi.h` exists. */
+static void discover_root(char *buf, size_t cap) {
+  const char *env_root = getenv("HOLO_B8G_ROOT");
+  if (env_root != NULL && env_root[0] != '\0') {
+    snprintf(buf, cap, "%s", env_root);
+    return;
+  }
+  char cur[512];
+  if (b8g_getcwd(cur, (int)sizeof(cur)) == NULL) {
+    snprintf(buf, cap, ".");
+    return;
+  }
+  char probe[600];
+  for (;;) {
+    snprintf(probe, sizeof(probe), "%s%skernel%sb8g-abi.h", cur, B8G_SEP_STR, B8G_SEP_STR);
+    if (b8g_exists(probe)) {
+      snprintf(buf, cap, "%s", cur);
+      return;
+    }
+    char *slash = strrchr(cur, B8G_SEP);
+#if defined(_WIN32)
+    char *fslash = strrchr(cur, '/');
+    if (fslash > slash) slash = fslash;
+#endif
+    if (slash == NULL || slash == cur || (slash - cur == 2 && cur[1] == ':')) {
+      snprintf(buf, cap, ".");
+      return;
+    }
+    *slash = '\0';
+  }
+}
+
+#if defined(_WIN32)
+static char *quote_win_arg(const char *arg) {
+  bool needs_quote = (arg[0] == '\0');
+  for (const char *p = arg; *p != '\0'; ++p) {
+    if (*p == ' ' || *p == '\t' || *p == '"') {
+      needs_quote = true;
+      break;
+    }
+  }
+  size_t len = strlen(arg);
+  if (!needs_quote) {
+    char *copy = (char *)malloc(len + 1u);
+    if (copy != NULL) memcpy(copy, arg, len + 1u);
+    return copy;
+  }
+  char *out = (char *)malloc(len * 2u + 3u);
+  if (out == NULL) return NULL;
+  size_t j = 0u;
+  out[j++] = '"';
+  for (size_t i = 0u; i < len; ++i) {
+    if (arg[i] == '"') out[j++] = '\\';
+    out[j++] = arg[i];
+  }
+  out[j++] = '"';
+  out[j] = '\0';
+  return out;
+}
+#endif
+
+int main(int argc, char **argv) {
+  bool legacy = false;
+  bool print_cfg = false;
+  bool use_cpp = false;
+  bool freestanding = false;
+  bool component = false;
+  bool wasi = false;
+  bool abi_dump = false;
+  bool ast_dump = false;
+  bool is_riscv = false;
+  const char *b8g_mapped_target = NULL;
+  int b8g_target_arg_idx = -1;
+
+  for (int i = 1; i < argc; ++i) {
+    if (strcmp(argv[i], "--legacy") == 0) legacy = true;
+    else if (strcmp(argv[i], "--b8g-print-config") == 0) print_cfg = true;
+    else if (strcmp(argv[i], "--b8g-c++") == 0) use_cpp = true;
+    else if (strcmp(argv[i], "--b8g-freestanding") == 0) freestanding = true;
+    else if (strcmp(argv[i], "--b8g-component") == 0) component = true;
+    else if (strcmp(argv[i], "--b8g-wasi") == 0) wasi = true;
+    else if (strcmp(argv[i], "--b8g-abi-dump") == 0) abi_dump = true;
+    else if (strcmp(argv[i], "--b8g-ast-dump") == 0) ast_dump = true;
+    else if (strcmp(argv[i], "--target=b8g") == 0 || strcmp(argv[i], "--target=x86_64-b8g") == 0) {
+      b8g_mapped_target = "--target=x86_64-unknown-none-elf";
+      b8g_target_arg_idx = i;
+      freestanding = true;
+    } else if (strcmp(argv[i], "--target=aarch64-b8g") == 0) {
+      b8g_mapped_target = "--target=aarch64-unknown-none-elf";
+      b8g_target_arg_idx = i;
+      freestanding = true;
+    } else if (strcmp(argv[i], "--target=riscv64-b8g") == 0) {
+      b8g_mapped_target = "--target=riscv64-unknown-none-elf";
+      b8g_target_arg_idx = i;
+      freestanding = true;
+      is_riscv = true;
+    } else if (strcmp(argv[i], "--target=wasm32-b8g") == 0) {
+      b8g_mapped_target = "--target=wasm32-unknown-unknown";
+      b8g_target_arg_idx = i;
+      freestanding = true;
+    } else if (strncmp(argv[i], "--target=riscv64", 16) == 0) {
+      is_riscv = true;
+    }
+  }
+
+  char tool_path[512];
+  char root[512];
+  discover_root(root, sizeof(root));
+  resolve_tool(tool_path, sizeof(tool_path), root, use_cpp);
+
+  char inc_kernel[600];
+  char inc_sysroot[600];
+  char inc_wasi[600];
+  snprintf(inc_kernel, sizeof(inc_kernel), "-I%s%skernel", root, B8G_SEP_STR);
+  snprintf(inc_sysroot, sizeof(inc_sysroot), "-I%s%ssysroot%sinclude", root, B8G_SEP_STR, B8G_SEP_STR);
+  snprintf(inc_wasi, sizeof(inc_wasi), "-I%s%sinterface%score%swasi", root, B8G_SEP_STR, B8G_SEP_STR, B8G_SEP_STR);
+
+  if (print_cfg) {
+    printf("b8g-cc:\n");
+    printf("  tool:    %s\n", tool_path);
+    printf("  root:    %s\n", root);
+    printf("  mode:    %s\n", legacy ? "legacy-1to1" : "b8g-sysroot");
+    printf("  kernel:  %s\n", inc_kernel);
+    printf("  sysroot: %s\n", inc_sysroot);
+    return 0;
+  }
+
+  const char **raw_argv = (const char **)malloc((size_t)(argc + 20) * sizeof(const char *));
+  if (raw_argv == NULL) return 1;
+  int n = 0;
+  raw_argv[n++] = tool_path;
+  if (!legacy) {
+    raw_argv[n++] = inc_kernel;
+    raw_argv[n++] = inc_sysroot;
+    if (b8g_mapped_target != NULL) {
+      raw_argv[n++] = b8g_mapped_target;
+      raw_argv[n++] = "-D__B8G__=1";
+    }
+    if (wasi) {
+      raw_argv[n++] = "--target=wasm32-wasip1";
+      raw_argv[n++] = inc_wasi;
+    }
+    if (freestanding) {
+      raw_argv[n++] = "-ffreestanding";
+      if (is_riscv) raw_argv[n++] = "-mcmodel=medany";
+    }
+    if (component) {
+      raw_argv[n++] = "-shared";
+#if !defined(_WIN32)
+      raw_argv[n++] = "-fPIC";
+      raw_argv[n++] = "-fvisibility=hidden";
+#endif
+    }
+    if (abi_dump) {
+      raw_argv[n++] = "-fsyntax-only";
+      raw_argv[n++] = "-Xclang";
+      raw_argv[n++] = "-fdump-record-layouts";
+    }
+    if (ast_dump) {
+      raw_argv[n++] = "-fsyntax-only";
+      raw_argv[n++] = "-Xclang";
+      raw_argv[n++] = "-ast-dump=json";
+    }
+  }
+  for (int i = 1; i < argc; ++i) {
+    if (i == b8g_target_arg_idx ||
+        strcmp(argv[i], "--legacy") == 0 ||
+        strcmp(argv[i], "--b8g-c++") == 0 ||
+        strcmp(argv[i], "--b8g-freestanding") == 0 ||
+        strcmp(argv[i], "--b8g-component") == 0 ||
+        strcmp(argv[i], "--b8g-wasi") == 0 ||
+        strcmp(argv[i], "--b8g-abi-dump") == 0 ||
+        strcmp(argv[i], "--b8g-ast-dump") == 0) {
+      continue;
+    }
+    raw_argv[n++] = argv[i];
+  }
+  raw_argv[n] = NULL;
+
+#if defined(_WIN32)
+  char **win_argv = (char **)malloc((size_t)(n + 1) * sizeof(char *));
+  if (win_argv == NULL) { free(raw_argv); return 1; }
+  for (int i = 0; i < n; ++i) win_argv[i] = quote_win_arg(raw_argv[i]);
+  win_argv[n] = NULL;
+  intptr_t rc = _spawnv(_P_WAIT, tool_path, (const char *const *)win_argv);
+  for (int i = 0; i < n; ++i) free(win_argv[i]);
+  free(win_argv);
+  free(raw_argv);
+  if (rc < 0) {
+    fprintf(stderr, "b8g-cc: failed to launch %s\n", tool_path);
+    return 127;
+  }
+  return (int)rc;
+#else
+  execvp(tool_path, (char *const *)raw_argv);
+  fprintf(stderr, "b8g-cc: failed to exec %s\n", tool_path);
+  free(raw_argv);
+  return 127;
+#endif
+}

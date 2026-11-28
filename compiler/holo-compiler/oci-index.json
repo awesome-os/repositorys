@@ -1,0 +1,71 @@
+{
+  "schemaVersion": 2,
+  "mediaType": "application/vnd.oci.image.index.v1+json",
+  "manifests": [
+    {
+      "mediaType": "application/vnd.oci.image.manifest.v1+json",
+      "artifactType": "application/vnd.b8g.toolchain.v1",
+      "platform": {
+        "architecture": "amd64",
+        "os": "windows"
+      },
+      "annotations": {
+        "org.opencontainers.image.ref.name": "llvm-22.1.8",
+        "org.opencontainers.image.source": "https://github.com/llvm/llvm-project",
+        "org.opencontainers.image.version": "22.1.8",
+        "org.opencontainers.image.revision": "ca7933e47d3a3451d81e72ac174dcb5aa28b59d1",
+        "app.b8g.cas.layout": "v11/files/<sha512[0:2]>/<sha512>",
+        "app.b8g.sysroot": "b8g-c",
+        "app.b8g.context.display": "headless",
+        "app.b8g.context.lifetime": "oneshot",
+        "app.b8g.context.transport": "b8g-arena",
+        "app.b8g.context.locality": "local-ram",
+        "app.b8g.context.persona": "creator"
+      },
+      "layers": [
+        {
+          "mediaType": "application/vnd.b8g.multicall.v1",
+          "digest": "sha512:639d71548c49ec27daf9bb55b8502e1996bd7451874e739e65c6fa67a696dcff5bb553e67a2b33f8e24fcd025b16d1eeb466a20ab00d52b2f31fb9085954266b",
+          "size": 104745472,
+          "annotations": { "app.b8g.projects_as": "clang,clang++,cc,c++" }
+        },
+        {
+          "mediaType": "application/vnd.b8g.multicall.v1",
+          "digest": "sha512:5923fc0c8167515ad33003898afe2e42a39f57188c69f0df9abb0092ec91df6189aaaba5e5a21ec6194a192857379f147264af24c868939a4b2baef4eae8aab5",
+          "size": 71456768,
+          "annotations": { "app.b8g.projects_as": "lld,ld.lld,lld-link,ld64.lld,wasm-ld" }
+        },
+        {
+          "mediaType": "application/vnd.b8g.multicall.v1",
+          "digest": "sha512:883f911884c5ef988aa8fe927ee87023cb848ca7dc42a7538666fd43d312d3f7a98d9418e39d155c43c93d71af0b0eff39930ee90c2d1f3696ce9da03db68ca6",
+          "size": 18453504,
+          "annotations": { "app.b8g.projects_as": "llvm-ar,llvm-ranlib,llvm-lib,ar,ranlib" }
+        },
+        {
+          "mediaType": "application/vnd.b8g.multicall.v1",
+          "digest": "sha512:35450b605db0861b5c7576032dd2cc34b0de18b0814c5fc8b33cebc1d8407c867393154748bd5f8f4be8e213bbdc15ba56af337b3c2962c17ee791c38900bfe5",
+          "size": 19257344,
+          "annotations": { "app.b8g.projects_as": "llvm-nm,nm" }
+        },
+        {
+          "mediaType": "application/vnd.b8g.multicall.v1",
+          "digest": "sha512:b04dbd38fadfba3efce56204af59ce73cb95cfda58374b1cf088bc975837f57b2ba3da4b6ff4130a5bb1022fb022aab217ae4c5732cb6059b5c5c5abf04f0af9",
+          "size": 4784128,
+          "annotations": { "app.b8g.projects_as": "llvm-objcopy,llvm-strip,objcopy,strip" }
+        },
+        {
+          "mediaType": "application/vnd.b8g.multicall.v1",
+          "digest": "sha512:2a8696ee79443a595a481ae25d1dca56add67f88bb48fb5b4745d0b0eccff92b4521d2697a462ad1ca83690efc1c6b10e1e56934e918a66ac3bb7d35e737c0c8",
+          "size": 849920,
+          "annotations": { "app.b8g.projects_as": "llvm-rc" }
+        },
+        {
+          "mediaType": "application/vnd.b8g.multicall.v1",
+          "digest": "sha512:f5727226a28cc365daf260f2882aaa33e74e68ea96354c47814225b723db52e39e066c7f49390e6bd88afa86a01cc574ca72b47b9a452df7a4ac9d7fd605998d",
+          "size": 4139008,
+          "annotations": { "app.b8g.projects_as": "llvm-size" }
+        }
+      ]
+    }
+  ]
+}

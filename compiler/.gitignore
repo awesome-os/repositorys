@@ -1,0 +1,11 @@
+# Local build & materialized LLVM view artifacts for compiler/
+*.exe
+*.o
+*.obj
+*.pdb
+*.ilk
+*.a
+*.lib
+bin/
+out/
+.awesome-oci/

@@ -1,0 +1,2 @@
+# Sectium - A Electron like interface and Api 
+Offering a Default Browser Shell written in Typescript/Stealifylang and generic Typescript entrypoint both can use the Electron API or Puppeteer API Sectium uses the devtools Protocol under the Hood.
