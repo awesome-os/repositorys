@@ -32,7 +32,7 @@ static char *sl_read_text_file(const char *path) {
   return buf;
 }
 
-#define SL_MAX_CONSTS 64u
+#define SL_MAX_CONSTS 128u
 #define SL_MAX_FUNCS 64u
 #define SL_MAX_PARAMS 16u
 
@@ -318,8 +318,9 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
   fprintf(fp, "static const component_api_t *g_api = NULL;\n\n");
 
   for (uint32_t i = 0; i < const_count; ++i) {
-    fprintf(fp, "#undef %s\n#define %s ((%s)(%s))\n",
-            consts[i].name, consts[i].name, sl_c_type(consts[i].ts_type), consts[i].value_expr);
+    fprintf(fp, "#undef %s\nstatic const %s %s = (%s)(%s);\n",
+            consts[i].name, sl_c_type(consts[i].ts_type), consts[i].name,
+            sl_c_type(consts[i].ts_type), consts[i].value_expr);
   }
   fprintf(fp, "\n");
 

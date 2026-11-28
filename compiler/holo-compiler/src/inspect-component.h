@@ -44,7 +44,7 @@ static void *inspect_dl_sym(holo_dl_t lib, const char *name) {
 }
 #endif
 
-#define INSPECT_MAX_CONSTS 64u
+#define INSPECT_MAX_CONSTS 128u
 #define INSPECT_MAX_METHODS 64u
 #define INSPECT_MAX_PARAMS 16u
 
