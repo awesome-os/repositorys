@@ -102,6 +102,9 @@ static bool b8g_jit_x64_can_compile(const uint32_t *code, uint32_t count) {
       case B8G_OP_BLT:
       case B8G_OP_RET:
         break;
+      case B8G_OP_CALL:
+        /* Intra-module calls use Tier-0 b8g-cpu.c call_stack; fall back cleanly. */
+        return false;
       default:
         return false;
     }

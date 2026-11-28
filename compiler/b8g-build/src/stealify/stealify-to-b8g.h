@@ -16,7 +16,8 @@
 enum {
   B8G_BIN_MAGIC = 0x49473842, /* 'B8GI' */
   B8G_BIN_MAX_EXPORTS = 64,
-  B8G_BIN_MAX_INSNS = 2048
+  B8G_BIN_MAX_INSNS = 2048,
+  B8G_CALL_SPILL_BASE = 3072u /* Top 1 KB of 4 KB c[0] arena for call-frame spills */
 };
 
 typedef struct {
@@ -216,20 +217,55 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
       return;
     }
 
-    /* Evaluate arguments into temporary registers first, then place into r1..rN */
+    /* Intra-module cross-function call via B8G_OP_CALL + 2-pass PC fixup:
+     * 1. Save live caller regs (params/locals r1..r(next_local_reg-1) and
+     *    in-flight expression temps r10..r(tmp-1)) into c[0] at B8G_CALL_SPILL_BASE + r14.
+     * 2. Evaluate each argument into `tmp` and push onto the c[0] spill frame so
+     *    nested calls (e.g. `add(doubleIt(10), doubleIt(11))`) never clobber prior args.
+     * 3. Pop evaluated arguments into r1..rN, emit B8G_OP_CALL (patched in pass 2),
+     *    restore caller regs & r14, and move return value r0 -> dst. */
     int argc = e->arg_count;
-    uint32_t arg_tmps[SL_AST_MAX_CALL_ARGS];
-    for (int i = 0; i < argc; ++i) {
-      arg_tmps[i] = tmp + (uint32_t)i;
-      cg_emit_expr(cg, e->args[i], arg_tmps[i], tmp + (uint32_t)i + 1u);
+    if (argc > 6 || tmp >= 14u) {
+      fprintf(stderr, "stealify-to-b8g: call '%s' exceeds register/arg limit (argc=%d, tmp=%u)\n",
+              e->name, argc, (unsigned)tmp);
+      cg->error = true;
+      return;
     }
-    /* Save caller's r1..r(argc) into high regs only if needed — simple move into r1..rN */
+
+    uint32_t save_regs[14];
+    uint32_t save_count = 0u;
+    for (uint32_t r = 1u; r < cg->next_local_reg && r <= 9u; ++r) {
+      save_regs[save_count++] = r;
+    }
+    for (uint32_t r = 10u; r < tmp && r < 14u; ++r) {
+      save_regs[save_count++] = r;
+    }
+
+    if (save_count > 0u) {
+      for (uint32_t k = 0u; k < save_count; ++k) {
+        cg_emit(cg, b8g_insn(B8G_OP_CST, save_regs[k], 0u, 14u,
+                             B8G_CALL_SPILL_BASE + k * 8u));
+      }
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, save_count * 8u));
+      cg_emit(cg, b8g_insn(B8G_OP_ADD, 14u, 14u, 15u, 0u));
+    }
+
     for (int i = 0; i < argc; ++i) {
-      uint32_t target_r = (uint32_t)(i + 1);
-      if (arg_tmps[i] != target_r) {
-        cg_emit(cg, b8g_insn(B8G_OP_MOV, target_r, arg_tmps[i], 0u, 0u));
+      cg_emit_expr(cg, e->args[i], tmp, tmp);
+      cg_emit(cg, b8g_insn(B8G_OP_CST, tmp, 0u, 14u, B8G_CALL_SPILL_BASE));
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 8u));
+      cg_emit(cg, b8g_insn(B8G_OP_ADD, 14u, 14u, 15u, 0u));
+    }
+
+    if (argc > 0) {
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, (uint32_t)argc * 8u));
+      cg_emit(cg, b8g_insn(B8G_OP_SUB, 14u, 14u, 15u, 0u));
+      for (int i = 0; i < argc; ++i) {
+        cg_emit(cg, b8g_insn(B8G_OP_CLD, (uint32_t)(i + 1), 0u, 14u,
+                             B8G_CALL_SPILL_BASE + (uint32_t)i * 8u));
       }
     }
+
     if (cg->patch_count < 128u) {
       cg->patch_pc[cg->patch_count] = cg_emit(cg, b8g_insn(B8G_OP_CALL, 0u, 0u, 0u, 0u));
       snprintf(cg->patch_target[cg->patch_count], 64u, "%s", e->name);
@@ -237,6 +273,16 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
     } else {
       cg->error = true;
     }
+
+    if (save_count > 0u) {
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, save_count * 8u));
+      cg_emit(cg, b8g_insn(B8G_OP_SUB, 14u, 14u, 15u, 0u));
+      for (uint32_t k = 0u; k < save_count; ++k) {
+        cg_emit(cg, b8g_insn(B8G_OP_CLD, save_regs[k], 0u, 14u,
+                             B8G_CALL_SPILL_BASE + k * 8u));
+      }
+    }
+
     if (dst != 0u) cg_emit(cg, b8g_insn(B8G_OP_MOV, dst, 0u, 0u, 0u));
     return;
   }

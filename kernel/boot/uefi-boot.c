@@ -57,6 +57,39 @@ typedef struct {
 } EFI_LOADED_IMAGE_PROTOCOL;
 
 typedef struct {
+  uint32_t RedMask;
+  uint32_t GreenMask;
+  uint32_t BlueMask;
+  uint32_t ReservedMask;
+} EFI_PIXEL_BITMASK;
+
+typedef struct {
+  uint32_t Version;
+  uint32_t HorizontalResolution;
+  uint32_t VerticalResolution;
+  uint32_t PixelFormat;
+  EFI_PIXEL_BITMASK PixelInformation;
+  uint32_t PixelsPerScanLine;
+} EFI_GRAPHICS_OUTPUT_MODE_INFORMATION;
+
+typedef struct {
+  uint32_t MaxMode;
+  uint32_t Mode;
+  EFI_GRAPHICS_OUTPUT_MODE_INFORMATION *Info;
+  uint64_t SizeOfInfo;
+  uint64_t FrameBufferBase;
+  uint64_t FrameBufferSize;
+} EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE;
+
+typedef struct _EFI_GRAPHICS_OUTPUT_PROTOCOL EFI_GRAPHICS_OUTPUT_PROTOCOL;
+struct _EFI_GRAPHICS_OUTPUT_PROTOCOL {
+  void *QueryMode;
+  void *SetMode;
+  void *Blt;
+  EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE *Mode;
+};
+
+typedef struct {
   EFI_TABLE_HEADER Hdr;
   void *RaiseTPL, *RestoreTPL;
   void *AllocatePages, *FreePages, *GetMemoryMap;
@@ -67,6 +100,14 @@ typedef struct {
   void *SignalEvent, *CloseEvent, *CheckEvent;
   void *InstallProtocolInterface, *ReinstallProtocolInterface, *UninstallProtocolInterface;
   EFI_STATUS (*HandleProtocol)(EFI_HANDLE, EFI_GUID *, void **);
+  void *Reserved, *RegisterProtocolNotify, *LocateHandle, *LocateDevicePath;
+  void *InstallConfigurationTable;
+  void *LoadImage, *StartImage, *Exit, *UnloadImage, *ExitBootServices;
+  void *GetNextMonotonicCount, *Stall, *SetWatchdogTimer;
+  void *ConnectController, *DisconnectController;
+  void *OpenProtocol, *CloseProtocol, *OpenProtocolInformation;
+  void *ProtocolsPerHandle, *LocateHandleBuffer;
+  EFI_STATUS (*LocateProtocol)(EFI_GUID *, void *, void **);
 } EFI_BOOT_SERVICES;
 
 typedef struct {
@@ -92,15 +133,39 @@ static void uefi_print_cb(void *ctx, const char *ascii) {
   con->OutputString(con, buf);
 }
 
+static void uefi_gop_status_bar(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, bool passed) {
+  if (!gop || !gop->Mode || !gop->Mode->Info || gop->Mode->FrameBufferBase == 0u) return;
+  const EFI_GRAPHICS_OUTPUT_MODE_INFORMATION *info = gop->Mode->Info;
+  if (info->PixelFormat == 3u) return; /* PixelBltOnly */
+  uint32_t w = info->HorizontalResolution;
+  uint32_t h = info->VerticalResolution < 8u ? info->VerticalResolution : 8u;
+  uint32_t stride = info->PixelsPerScanLine ? info->PixelsPerScanLine : w;
+  if (w == 0u || h == 0u || stride < w) return;
+  uint64_t need = (uint64_t)h * (uint64_t)stride * 4u;
+  if (gop->Mode->FrameBufferSize != 0u && need > gop->Mode->FrameBufferSize) return;
+  uint32_t rgb = passed ? 0x002ECC71u : 0x00E74C3Cu;
+  uint32_t px = (info->PixelFormat == 0u)
+      ? (((rgb & 0x000000FFu) << 16) | (rgb & 0x0000FF00u) | ((rgb >> 16) & 0x000000FFu))
+      : rgb;
+  volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)gop->Mode->FrameBufferBase;
+  for (uint32_t y = 0; y < h; ++y) {
+    volatile uint32_t *row = fb + (size_t)y * (size_t)stride;
+    for (uint32_t x = 0; x < w; ++x) row[x] = px;
+  }
+}
+
 EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
   EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *con = SystemTable->ConOut;
   con->ClearScreen(con);
 
   EFI_GUID gLoadedImg = { 0x5B1B31A1u, 0x9562u, 0x11D2u, { 0x8Eu, 0x3Fu, 0x00u, 0xA0u, 0xC9u, 0x69u, 0x72u, 0x3Bu } };
   EFI_GUID gSimpleFs  = { 0x0964E5B22u, 0x6459u, 0x11D2u, { 0x8Eu, 0x39u, 0x00u, 0xA0u, 0xC9u, 0x69u, 0x72u, 0x3Bu } };
+  EFI_GUID gGop       = { 0x9042A9DEu, 0x23DCu, 0x4A38u, { 0x96u, 0xFBu, 0x7Au, 0xDEu, 0xD0u, 0x80u, 0x51u, 0x6Au } };
   EFI_LOADED_IMAGE_PROTOCOL *lip = NULL;
   EFI_SIMPLE_FILE_SYSTEM_PROTOCOL *sfs = NULL;
   EFI_FILE_PROTOCOL *root = NULL, *f = NULL;
+  EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = NULL;
+  (void)SystemTable->BootServices->LocateProtocol(&gGop, NULL, (void **)&gop);
 
   uint64_t vol_len = 0u;
   const uint8_t *vol_ptr = NULL;
@@ -116,13 +181,30 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
     root->Close(root);
   }
 
-  (void)b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
-                     vol_ptr, vol_len, "\\INIT.B8G");
+  bool ok = b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
+                         vol_ptr, vol_len, "\\INIT.B8G");
+  uefi_gop_status_bar(gop, ok);
 
-  uefi_print_cb(con, "\r\nPress any key to exit...\r\n");
-  uint64_t idx = 0;
-  SystemTable->BootServices->WaitForEvent(1u, &SystemTable->ConIn->WaitForKey, &idx);
-  EFI_INPUT_KEY key;
-  SystemTable->ConIn->ReadKeyStroke(SystemTable->ConIn, &key);
+  for (;;) {
+    uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
+    uint64_t idx = 0;
+    SystemTable->BootServices->WaitForEvent(1u, &SystemTable->ConIn->WaitForKey, &idx);
+    EFI_INPUT_KEY key;
+    if (SystemTable->ConIn->ReadKeyStroke(SystemTable->ConIn, &key) != 0) continue;
+    if (key.ScanCode == 0x17u || key.UnicodeChar == 27u ||
+        key.UnicodeChar == 'q' || key.UnicodeChar == 'Q') {
+      uefi_print_cb(con, "q\r\n");
+      break;
+    }
+    if (key.UnicodeChar == 'l' || key.UnicodeChar == 'L') {
+      uefi_print_cb(con, "l\r\n");
+      (void)b8g_boot_ls("\r\n", uefi_print_cb, con, vol_ptr, vol_len);
+    } else if (key.UnicodeChar == 'r' || key.UnicodeChar == 'R') {
+      con->ClearScreen(con);
+      ok = b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
+                        vol_ptr, vol_len, "\\INIT.B8G");
+      uefi_gop_status_bar(gop, ok);
+    }
+  }
   return 0;
 }

@@ -67,6 +67,57 @@ static void b8g_boot_print_u64(b8g_boot_print_fn print, void *ctx, uint64_t v) {
   print(ctx, out);
 }
 
+static inline const char *b8g_boot_kind_str(uint8_t k) {
+  if (k == 1u) return "txt";
+  if (k == 2u) return "exe";
+  if (k == 3u) return "vol";
+  return "bin";
+}
+
+static inline void b8g_boot_print_u64_pad(b8g_boot_print_fn print, void *ctx,
+                                          uint64_t v, size_t width) {
+  char tmp[32], out[32];
+  size_t n = 0;
+  if (v == 0u) tmp[n++] = '0';
+  else {
+    while (v > 0u) { tmp[n++] = (char)('0' + (v % 10u)); v /= 10u; }
+  }
+  for (size_t i = 0; i < n; ++i) out[i] = tmp[n - 1u - i];
+  while (n < width && n + 1u < sizeof(out)) out[n++] = ' ';
+  out[n] = '\0';
+  print(ctx, out);
+}
+
+static inline bool b8g_boot_ls(const char *nl, b8g_boot_print_fn print, void *ctx,
+                               const uint8_t *vol, uint64_t vol_len) {
+  if (!vol || vol_len < sizeof(b8g_vol_hdr_t)) {
+    print(ctx, "[b8g-ls] missing or truncated .b8g Volume"); print(ctx, nl);
+    return false;
+  }
+  const b8g_vol_hdr_t *vh = (const b8g_vol_hdr_t *)vol;
+  if (vh->magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || vh->version != 3u) {
+    print(ctx, "[b8g-ls] invalid .b8g Volume magic"); print(ctx, nl);
+    return false;
+  }
+  uint64_t max_entries = (vol_len - sizeof(b8g_vol_hdr_t)) / sizeof(b8g_vol_entry_t);
+  uint64_t count = vh->count < max_entries ? vh->count : max_entries;
+  const b8g_vol_entry_t *ents = (const b8g_vol_entry_t *)(vol + sizeof(b8g_vol_hdr_t));
+  print(ctx, "KIND  SIZE      NAME"); print(ctx, nl);
+  for (uint64_t i = 0; i < count; ++i) {
+    char name_buf[40];
+    size_t j = 0;
+    for (; j < 39u && ents[i].name[j] != '\0'; ++j) name_buf[j] = ents[i].name[j];
+    name_buf[j] = '\0';
+    print(ctx, b8g_boot_kind_str(ents[i].kind));
+    print(ctx, "   ");
+    b8g_boot_print_u64_pad(print, ctx, ents[i].blob_len, 8u);
+    print(ctx, "  ");
+    print(ctx, name_buf);
+    print(ctx, nl);
+  }
+  return true;
+}
+
 static const b8g_vol_entry_t *b8g_boot_vol_find(const uint8_t *vol, const char *fn_name) {
   const b8g_vol_hdr_t *h = (const b8g_vol_hdr_t *)vol;
   if (h->magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || h->version != 3u) return NULL;
