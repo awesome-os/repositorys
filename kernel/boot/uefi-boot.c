@@ -185,8 +185,8 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
                          vol_ptr, vol_len, "\\INIT.B8G");
   uefi_gop_status_bar(gop, ok);
 
+  uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
   for (;;) {
-    uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
     uint64_t idx = 0;
     SystemTable->BootServices->WaitForEvent(1u, &SystemTable->ConIn->WaitForKey, &idx);
     EFI_INPUT_KEY key;
@@ -199,11 +199,13 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
     if (key.UnicodeChar == 'l' || key.UnicodeChar == 'L') {
       uefi_print_cb(con, "l\r\n");
       (void)b8g_boot_ls("\r\n", uefi_print_cb, con, vol_ptr, vol_len);
+      uefi_print_cb(con, "\r\n> ");
     } else if (key.UnicodeChar == 'r' || key.UnicodeChar == 'R') {
       con->ClearScreen(con);
       ok = b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
                         vol_ptr, vol_len, "\\INIT.B8G");
       uefi_gop_status_bar(gop, ok);
+      uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
     }
   }
   return 0;
