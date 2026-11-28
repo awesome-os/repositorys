@@ -1312,6 +1312,52 @@ static void sl_fold_prog(sl_ast_prog_t *prog) {
   }
 }
 
+static inline bool sl_parse_mts_source(const char *src, sl_ast_prog_t *out) {
+  if (src == NULL || out == NULL) return false;
+  memset(out, 0, sizeof(*out));
+
+  sl_ast_parser_t p;
+  memset(&p, 0, sizeof(p));
+  p.src = src;
+  p.prog = out;
+  sl_ast_next_tok(&p);
+
+  while (p.cur.kind != SL_T_EOF && !p.error) {
+    if (p.cur.kind == SL_T_KW_IMPORT) {
+      while (p.cur.kind != SL_T_SEMI && p.cur.kind != SL_T_EOF) {
+        sl_ast_next_tok(&p);
+      }
+      if (p.cur.kind == SL_T_SEMI) sl_ast_next_tok(&p);
+      continue;
+    }
+
+    bool exported = false;
+    if (p.cur.kind == SL_T_KW_EXPORT) {
+      exported = true;
+      sl_ast_next_tok(&p);
+    }
+
+    if (p.cur.kind == SL_T_KW_CONST) {
+      uint32_t before = out->const_count;
+      if (!sl_ast_parse_const_decl(&p)) break;
+      if (out->const_count > before) out->consts[before].exported = exported;
+    } else if (p.cur.kind == SL_T_KW_INTERFACE) {
+      if (!sl_ast_parse_interface_decl(&p)) break;
+    } else if (p.cur.kind == SL_T_KW_FUNCTION) {
+      if (!sl_ast_parse_func_decl(&p, exported)) break;
+    } else {
+      p.error = true;
+      break;
+    }
+  }
+
+  if (!p.error) {
+    sl_fold_prog(out);
+    sl_treeshake_prog(out);
+  }
+  return !p.error;
+}
+
 static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
   if (path == NULL || out == NULL) return false;
   memset(out, 0, sizeof(*out));

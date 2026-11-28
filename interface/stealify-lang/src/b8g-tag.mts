@@ -1,32 +1,58 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /**
- * src/b8g-tag.mts - Zero-LLVM StealifyLang tagged template compiler (`b8g\`...\``).
+ * src/b8g-tag.mts - Zero-LLVM, zero-`node:*` StealifyLang tagged template
+ * compiler (`b8g\`...\``) backed by the in-process `holo_jit` native component.
  *
- * Compiles inline StealifyLang `.mts` template strings directly via
- * `holo-build --target=b8g-b8g` into Function-Granular OCI 1.1 CAS blobs
- * (cached by SHA-512 in `.awesome-oci/b8g-cache/<hash16>/`) and executes them
- * on the Tier-1 x86_64 W^X JIT (`holo-run`).
- *
- * Eliminates repetitive boilerplate by specializing gates, adapters, and
- * ring validators at compile time via `${...}` interpolation.
+ * Compiles and executes inline StealifyLang `.mts` template strings directly
+ * in-process on the Tier-1 x86_64 W^X JIT via `b8g-abi.node` (`holo_jit`),
+ * with zero subprocess spawning and zero `node:*` imports.
  */
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { loadB8gAbiAddon } from './addon-loader.mts';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
-const repoRoot = resolve(__dirname, '../../..');
-const stealifyDir = resolve(__dirname, '..');
-const cacheRoot = resolve(stealifyDir, '.awesome-oci/b8g-cache');
-const exeExt = process.platform === 'win32' ? '.exe' : '';
-const holoBuildBin = resolve(repoRoot, `compiler/out/oci/bin/holo-build${exeExt}`);
-const holoRunBin = resolve(repoRoot, `compiler/out/oci/bin/holo-run${exeExt}`);
+export interface HoloJitComponent extends Record<string, unknown> {
+  evalB8g(
+    source: string,
+    fnName: string,
+    a0: number,
+    a1: number,
+    a2: number,
+  ): number;
+  sha512Hex(text: string): string;
+}
 
+const isNonWin32 =
+  typeof process !== 'undefined' && process.platform !== 'win32';
+const libExt = isNonWin32 ? '.so' : '.dll';
+
+function urlToNativePath(url: URL): string {
+  const decoded = decodeURIComponent(url.pathname);
+  return !isNonWin32 && /^\/[A-Za-z]:/.test(decoded)
+    ? decoded.slice(1)
+    : decoded;
+}
+
+const holoJitLibPath = urlToNativePath(
+  new URL(`../../../compiler/out/oci/bin/holo-jit${libExt}`, import.meta.url),
+);
+
+let cachedHoloJit: HoloJitComponent | null = null;
 const compiledCache = new Map<string, unknown>();
 
-function renderTemplate(strings: TemplateStringsArray, values: readonly unknown[]): string {
+function getHoloJit(): HoloJitComponent {
+  if (cachedHoloJit === null) {
+    const addon = loadB8gAbiAddon();
+    cachedHoloJit = addon.loadComponent<HoloJitComponent>(
+      holoJitLibPath,
+      'holo_jit',
+    );
+  }
+  return cachedHoloJit;
+}
+
+function renderTemplate(
+  strings: TemplateStringsArray,
+  values: readonly unknown[],
+): string {
   let out = '';
   for (let i = 0; i < strings.length; i++) {
     out += strings[i];
@@ -45,44 +71,30 @@ function extractExportedFnNames(source: string): string[] {
   return names;
 }
 
+export function sha512Hex(text: string): string {
+  return getHoloJit().sha512Hex(text);
+}
+
 export function b8g<T = unknown>(
   strings: TemplateStringsArray,
   ...values: unknown[]
 ): T {
   const userSource = renderTemplate(strings, values);
-  const hash = createHash('sha512').update(userSource).digest('hex').slice(0, 16);
-  const cached = compiledCache.get(hash);
+  const cached = compiledCache.get(userSource);
   if (cached !== undefined) return cached as T;
-
-  const modName = `b8g_${hash}`;
-  const modDir = resolve(cacheRoot, hash);
-  const srcPath = resolve(modDir, `${modName}.mts`);
-  const ociDir = resolve(modDir, 'oci');
-  const manifestPath = resolve(ociDir, 'manifest.json');
 
   const fnNames = extractExportedFnNames(userSource);
   if (fnNames.length === 0) {
-    throw new Error('b8g`...`: template must export at least one `export function`');
-  }
-
-  if (!existsSync(manifestPath)) {
-    mkdirSync(modDir, { recursive: true });
-    writeFileSync(srcPath, `${userSource}\n`, 'utf8');
-    execFileSync(
-      holoBuildBin,
-      ['--target=b8g-b8g', `--module=${modName}`, `--out=${ociDir}`, srcPath],
-      { cwd: repoRoot, stdio: 'pipe' },
+    throw new Error(
+      'b8g`...`: template must export at least one `export function`',
     );
   }
 
-  const makeInvoker = (fnName: string) => (...args: number[]): number => {
-    const out = execFileSync(
-      holoRunBin,
-      [ociDir, fnName, ...args.map((a) => String(a >>> 0))],
-      { cwd: repoRoot, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
-    ).trim();
-    return Number(out);
-  };
+  const holoJit = getHoloJit();
+  const makeInvoker =
+    (fnName: string) =>
+    (a0 = 0, a1 = 0, a2 = 0): number =>
+      holoJit.evalB8g(userSource, fnName, a0 ?? 0, a1 ?? 0, a2 ?? 0);
 
   const result = (
     fnNames.length === 1
@@ -90,6 +102,6 @@ export function b8g<T = unknown>(
       : Object.fromEntries(fnNames.map((n) => [n, makeInvoker(n)]))
   ) as T;
 
-  compiledCache.set(hash, result);
+  compiledCache.set(userSource, result);
   return result;
 }

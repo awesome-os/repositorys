@@ -461,19 +461,19 @@ static void cg_emit_stmt(b8g_cg_t *cg, int stmt_idx) {
   }
 }
 
-static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8g_path) {
-  sl_ast_prog_t *prog = (sl_ast_prog_t *)calloc(1u, sizeof(sl_ast_prog_t));
-  if (!prog) return false;
-  if (!sl_parse_mts_file(mts_path, prog)) {
-    free(prog);
+static bool stealify_compile_prog_to_b8g(const sl_ast_prog_t *prog,
+                                         b8g_bin_export_t *out_exports,
+                                         uint32_t *out_export_count,
+                                         uint32_t *out_code,
+                                         uint32_t *out_code_len) {
+  if (!prog || !out_exports || !out_export_count || !out_code || !out_code_len) {
     return false;
   }
 
   b8g_cg_t *cg = (b8g_cg_t *)calloc(1u, sizeof(b8g_cg_t));
-  if (!cg) { free(prog); return false; }
+  if (!cg) return false;
   cg->prog = prog;
 
-  b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
   uint32_t fn_pcs[SL_AST_MAX_FUNCS];
   uint32_t export_count = 0;
 
@@ -496,10 +496,10 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
     }
 
     if (fn->exported && export_count < B8G_BIN_MAX_EXPORTS) {
-      memset(&exports[export_count], 0, sizeof(exports[export_count]));
-      snprintf(exports[export_count].name, sizeof(exports[export_count].name), "%s", fn->name);
-      exports[export_count].pc = fn_pcs[i];
-      exports[export_count].insn_len = cg->count - fn_pcs[i];
+      memset(&out_exports[export_count], 0, sizeof(out_exports[export_count]));
+      snprintf(out_exports[export_count].name, sizeof(out_exports[export_count].name), "%s", fn->name);
+      out_exports[export_count].pc = fn_pcs[i];
+      out_exports[export_count].insn_len = cg->count - fn_pcs[i];
       export_count++;
     }
   }
@@ -522,6 +522,56 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
 
   bool ok = !cg->error;
   if (ok) {
+    *out_export_count = export_count;
+    *out_code_len = cg->count;
+    if (cg->count > 0u) {
+      memcpy(out_code, cg->code, cg->count * sizeof(uint32_t));
+    }
+  } else {
+    *out_export_count = 0u;
+    *out_code_len = 0u;
+  }
+
+  free(cg);
+  return ok;
+}
+
+static inline bool stealify_compile_source_to_b8g(const char *src,
+                                                  b8g_bin_export_t *out_exports,
+                                                  uint32_t *out_export_count,
+                                                  uint32_t *out_code,
+                                                  uint32_t *out_code_len) {
+  if (!src || !out_exports || !out_export_count || !out_code || !out_code_len) {
+    return false;
+  }
+  sl_ast_prog_t *prog = (sl_ast_prog_t *)calloc(1u, sizeof(sl_ast_prog_t));
+  if (!prog) return false;
+  bool ok = sl_parse_mts_source(src, prog) &&
+            stealify_compile_prog_to_b8g(prog, out_exports, out_export_count,
+                                         out_code, out_code_len);
+  free(prog);
+  return ok;
+}
+
+static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8g_path) {
+  sl_ast_prog_t *prog = (sl_ast_prog_t *)calloc(1u, sizeof(sl_ast_prog_t));
+  if (!prog) return false;
+  if (!sl_parse_mts_file(mts_path, prog)) {
+    free(prog);
+    return false;
+  }
+
+  b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
+  uint32_t *code = (uint32_t *)calloc(B8G_BIN_MAX_INSNS, sizeof(uint32_t));
+  if (!code) {
+    free(prog);
+    return false;
+  }
+  uint32_t export_count = 0;
+  uint32_t code_len = 0;
+
+  bool ok = stealify_compile_prog_to_b8g(prog, exports, &export_count, code, &code_len);
+  if (ok) {
     FILE *fp = fopen(out_b8g_path, "wb");
     if (!fp) {
       fprintf(stderr, "stealify-cc (b8g-b8g): failed to write %s\n", out_b8g_path);
@@ -531,18 +581,18 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
       ok = (fwrite(hdr, sizeof(uint32_t), 2u, fp) == 2u) &&
            (export_count == 0u ||
             fwrite(exports, sizeof(b8g_bin_export_t), export_count, fp) == export_count) &&
-           (fwrite(&cg->count, sizeof(uint32_t), 1u, fp) == 1u) &&
-           (cg->count == 0u ||
-            fwrite(cg->code, sizeof(uint32_t), cg->count, fp) == cg->count);
+           (fwrite(&code_len, sizeof(uint32_t), 1u, fp) == 1u) &&
+           (code_len == 0u ||
+            fwrite(code, sizeof(uint32_t), code_len, fp) == code_len);
       fclose(fp);
       if (ok) {
         printf("[stealify-cc] AST -> native b8g-b8g Mem-Container (0 C, 0 LLVM): %s (%u exports, %u insns)\n",
-               out_b8g_path, (unsigned)export_count, (unsigned)cg->count);
+               out_b8g_path, (unsigned)export_count, (unsigned)code_len);
       }
     }
   }
 
-  free(cg);
+  free(code);
   free(prog);
   return ok;
 }
