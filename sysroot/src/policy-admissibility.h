@@ -9,8 +9,7 @@
  *   4. Data sovereignty      (private data never leaves caller locality)
  *   5. Persona isolation     (caller cannot escalate persona plane)
  */
-#ifndef B8G_SYSROOT_SRC_POLICY_ADMISSIBILITY_H
-#define B8G_SYSROOT_SRC_POLICY_ADMISSIBILITY_H
+#pragma once
 
 #include "policy-axes.h"
 
@@ -59,4 +58,3 @@ static inline uint32_t b8g_policy_check_admissibility(const b8g_policy_t *caller
 }
 #endif
 
-#endif /* B8G_SYSROOT_SRC_POLICY_ADMISSIBILITY_H */

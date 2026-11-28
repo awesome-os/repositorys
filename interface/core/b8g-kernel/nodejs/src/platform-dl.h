@@ -5,10 +5,11 @@
  * Isolates Win32 (`LoadLibraryA`/`GetProcAddress`) and POSIX (`dlopen`/`dlsym`)
  * so the outer `b8g-abi-node.c` entrypoint stays platform-agnostic.
  */
-#ifndef B8G_NODEJS_SRC_PLATFORM_DL_H
-#define B8G_NODEJS_SRC_PLATFORM_DL_H
+#pragma once
 
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 #include <string.h>
 
 #if defined(_WIN32)
@@ -47,4 +48,3 @@ static inline void *b8g_host_sym(const char *name) {
 }
 #endif
 
-#endif /* B8G_NODEJS_SRC_PLATFORM_DL_H */

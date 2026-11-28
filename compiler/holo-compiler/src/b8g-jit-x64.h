@@ -8,8 +8,7 @@
  *
  * Calling convention: `uint64_t fn(uint64_t *regs)` where `regs = cpu->r[0..15]`.
  */
-#ifndef HOLO_COMPILER_SRC_B8G_JIT_X64_H
-#define HOLO_COMPILER_SRC_B8G_JIT_X64_H
+#pragma once
 
 #include "../../src/b8g-prelude.h"
 #include "b8g-isa.h"
@@ -291,4 +290,3 @@ static bool b8g_jit_x64_run(const uint32_t *code, uint32_t count,
 #endif
 }
 
-#endif /* HOLO_COMPILER_SRC_B8G_JIT_X64_H */

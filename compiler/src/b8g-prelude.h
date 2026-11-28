@@ -5,8 +5,7 @@
  * Eliminates duplicated `_CRT_SECURE_NO_WARNINGS` and stdlib `#include` lists
  * across `compiler/b8g-cc/` and `compiler/holo-compiler/src/`.
  */
-#ifndef COMPILER_SRC_B8G_PRELUDE_H
-#define COMPILER_SRC_B8G_PRELUDE_H
+#pragma once
 
 #if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
 #define _CRT_SECURE_NO_WARNINGS
@@ -20,4 +19,3 @@
 #include <stdlib.h>
 #include <string.h>
 
-#endif /* COMPILER_SRC_B8G_PRELUDE_H */

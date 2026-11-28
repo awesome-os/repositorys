@@ -5,13 +5,7 @@
  * Resolves all `napi_*` symbols directly from the running `node` host process
  * at addon load time — zero `node-gyp`, zero `node_api.h`, zero `node.lib`.
  */
-#ifndef B8G_NODEJS_SRC_NAPI_SYMBOLS_H
-#define B8G_NODEJS_SRC_NAPI_SYMBOLS_H
-
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
+#pragma once
 
 #include "platform-dl.h"
 
@@ -34,7 +28,7 @@ typedef enum {
   napi_bigint = 9
 } napi_valuetype;
 
-#define NAPI_AUTO_LENGTH ((size_t)-1)
+enum { NAPI_AUTO_LENGTH = -1 };
 
 typedef napi_value (*napi_callback)(napi_env env, napi_callback_info info);
 
@@ -115,4 +109,3 @@ static bool b8g_napi_load_symbols(void) {
   return true;
 }
 
-#endif /* B8G_NODEJS_SRC_NAPI_SYMBOLS_H */

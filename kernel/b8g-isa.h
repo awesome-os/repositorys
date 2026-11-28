@@ -10,8 +10,7 @@
  *   - Hardware primitives: 1-cycle GATE, bounds/tag-checked CLD/CST, monotonic
  *     CNARROW, cache-line CWIPE, zero-trap ring KICK, and S^3 QMUL/QCONJ.
  */
-#ifndef B8G_KERNEL_ISA_H
-#define B8G_KERNEL_ISA_H
+#pragma once
 
 #include "b8g-kernel.h"
 
@@ -107,4 +106,3 @@ b8g_cpu_trap_t b8g_cpu_run(b8g_cpu_t *cpu, const uint32_t *code, uint32_t code_l
 }
 #endif
 
-#endif /* B8G_KERNEL_ISA_H */

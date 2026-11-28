@@ -6,16 +6,6 @@
  * plain LLVM clang (`-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror`) and uses
  * `oci-index.json` as the single source of truth.
  */
-#if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
-#define _CRT_SECURE_NO_WARNINGS
-#endif
-
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "../src/host-util.h"
 #include "src/sha512.h"
 #include "src/oci-index.h"

@@ -10,12 +10,10 @@
  *
  * Pure freestanding C11/C++20, zero dependencies beyond `b8g-abi.h`.
  */
-#ifndef B8G_SYSROOT_POLICY_H
-#define B8G_SYSROOT_POLICY_H
+#pragma once
 
 #include "../src/policy-axes.h"
 #include "../src/policy-admissibility.h"
 #include "../src/policy-meet.h"
 #include "../src/policy-guard.h"
 
-#endif /* B8G_SYSROOT_POLICY_H */

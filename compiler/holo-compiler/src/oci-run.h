@@ -8,8 +8,7 @@
  *   3. Check `b8g-policy` admissibility (zero ambient authority).
  *   4. Stage & open the verified component, invoke `<method>(args...)`, print result.
  */
-#ifndef HOLO_COMPILER_SRC_OCI_RUN_H
-#define HOLO_COMPILER_SRC_OCI_RUN_H
+#pragma once
 
 #include "b8g-abi.h"
 #include "b8g-isa.h"
@@ -476,4 +475,3 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   return 0;
 }
 
-#endif /* HOLO_COMPILER_SRC_OCI_RUN_H */

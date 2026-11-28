@@ -7,8 +7,7 @@
  *   2. `app.b8g.gate.ast_hash`  — normalized clang `-ast-dump=json` SHA-512
  *   3. `app.b8g.gate.impl_hash` — compiled `-O2` object file SHA-512
  */
-#ifndef HOLO_COMPILER_SRC_OCI_GATE_H
-#define HOLO_COMPILER_SRC_OCI_GATE_H
+#pragma once
 
 #include "oci-index.h"
 #include "sha512.h"
@@ -98,4 +97,3 @@ static int cmd_gate(const char *root, const char *llvm_bin, const char *src_file
   return 0;
 }
 
-#endif /* HOLO_COMPILER_SRC_OCI_GATE_H */

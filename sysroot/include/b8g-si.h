@@ -12,8 +12,7 @@
  *
  * Legacy standards (WASI, POSIX/musl, Node) map cleanly ON TOP of B8G-SI.
  */
-#ifndef B8G_SYSROOT_SI_H
-#define B8G_SYSROOT_SI_H
+#pragma once
 
 #include "b8g-abi.h"
 
@@ -54,7 +53,7 @@ static inline b8g_si_stream_t b8g_si_stream_make(uint8_t *backing, size_t cap) {
 /* Host-side B8G-SI runtime binding (requires b8g-kernel.h when hosting). */
 #ifdef B8G_KERNEL_H
 
-#define B8G_SI_MAX_BINDINGS 12u
+enum { B8G_SI_MAX_BINDINGS = 12 };
 
 typedef struct b8g_si_host b8g_si_host_t;
 
@@ -124,4 +123,3 @@ bool b8g_si_dispatch_one(b8g_si_host_t *h, const b8g_ring_entry_t *req,
 }
 #endif
 
-#endif /* B8G_SYSROOT_SI_H */

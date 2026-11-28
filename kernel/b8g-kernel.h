@@ -18,17 +18,11 @@
 extern "C" {
 #endif
 
-#ifndef B8G_KERNEL_MAX_TASKS
-#define B8G_KERNEL_MAX_TASKS 8u
-#endif
-
-#ifndef B8G_KERNEL_MAX_CAPS
-#define B8G_KERNEL_MAX_CAPS 16u
-#endif
-
-#ifndef B8G_KERNEL_RING_ENTRIES
-#define B8G_KERNEL_RING_ENTRIES 16u
-#endif
+enum {
+  B8G_KERNEL_MAX_TASKS    = 8,
+  B8G_KERNEL_MAX_CAPS     = 16,
+  B8G_KERNEL_RING_ENTRIES = 16
+};
 
 B8G_STATIC_ASSERT(B8G_KERNEL_MAX_TASKS > 0u, "B8G_KERNEL_MAX_TASKS must be > 0");
 B8G_STATIC_ASSERT(B8G_KERNEL_MAX_CAPS >= 2u, "B8G_KERNEL_MAX_CAPS must be >= 2 (slot 0 is null)");

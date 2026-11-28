@@ -2,15 +2,9 @@
 /*
  * src/sha512.h - Self-contained FIPS 180-4 SHA-512 (zero external crypto dependencies).
  */
-#ifndef HOLO_COMPILER_SRC_SHA512_H
-#define HOLO_COMPILER_SRC_SHA512_H
+#pragma once
 
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "../../src/b8g-prelude.h"
 
 typedef struct sha512_ctx {
   uint64_t h[8];
@@ -139,4 +133,3 @@ static inline bool sha512_file(const char *path, char out_hex[129]) {
   return true;
 }
 
-#endif /* HOLO_COMPILER_SRC_SHA512_H */

@@ -2,8 +2,7 @@
 /*
  * src/host-util.h - Shared C11 host utilities for b8g-cc & holo-compiler.
  */
-#ifndef COMPILER_SRC_HOST_UTIL_H
-#define COMPILER_SRC_HOST_UTIL_H
+#pragma once
 
 #include "b8g-prelude.h"
 
@@ -16,13 +15,25 @@
 #include <io.h>
 #define HOST_SEP '\\'
 #define HOST_SEP_STR "\\"
-#define host_exists(p) (_access((p), 0) == 0)
+static inline bool host_exists(const char *p) { return _access(p, 0) == 0; }
+static inline const char *host_exe_ext(void) { return ".exe"; }
+static inline const char *host_cmd_open(void) { return "\""; }
+static inline const char *host_cmd_close(void) { return "\""; }
 #else
 #include <unistd.h>
 #define HOST_SEP '/'
 #define HOST_SEP_STR "/"
-#define host_exists(p) (access((p), F_OK) == 0)
+static inline bool host_exists(const char *p) { return access(p, F_OK) == 0; }
+static inline const char *host_exe_ext(void) { return ""; }
+static inline const char *host_cmd_open(void) { return ""; }
+static inline const char *host_cmd_close(void) { return ""; }
 #endif
+
+enum {
+  HOST_PATH_CAP = 512,
+  HOST_PROBE_CAP = 600,
+  HOST_MAX_TEXT_FILE = 2 * 1024 * 1024
+};
 
 static inline bool host_has_suffix(const char *s, const char *suf) {
   size_t ls = strlen(s), lf = strlen(suf);
@@ -35,7 +46,7 @@ static inline char *host_read_text_file(const char *path) {
   fseek(f, 0, SEEK_END);
   long sz = ftell(f);
   fseek(f, 0, SEEK_SET);
-  if (sz <= 0 || sz > 2 * 1024 * 1024) {
+  if (sz <= 0 || sz > HOST_MAX_TEXT_FILE) {
     fclose(f);
     return NULL;
   }
@@ -51,9 +62,9 @@ static inline char *host_read_text_file(const char *path) {
 }
 
 static inline bool host_walk_up_for_root(const char *start_dir, char *buf, size_t cap) {
-  char cur[512];
+  char cur[HOST_PATH_CAP];
   snprintf(cur, sizeof(cur), "%s", start_dir);
-  char probe[600];
+  char probe[HOST_PROBE_CAP];
   for (;;) {
     snprintf(probe, sizeof(probe), "%s%skernel%sb8g-abi.h", cur, HOST_SEP_STR, HOST_SEP_STR);
     if (host_exists(probe)) {
@@ -79,7 +90,7 @@ static inline void host_discover_root(char *buf, size_t cap) {
     snprintf(buf, cap, "%s", env_root);
     return;
   }
-  char cur[512];
+  char cur[HOST_PATH_CAP];
 #if defined(_WIN32)
   if (_getcwd(cur, (int)sizeof(cur)) != NULL && host_walk_up_for_root(cur, buf, cap)) {
     return;
@@ -96,4 +107,3 @@ static inline void host_discover_root(char *buf, size_t cap) {
   snprintf(buf, cap, ".");
 }
 
-#endif /* COMPILER_SRC_HOST_UTIL_H */

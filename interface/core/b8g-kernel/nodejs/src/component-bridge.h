@@ -3,15 +3,16 @@
  * component-bridge.h - Maps B8G Component ABI v2 (`component_api_t`) onto
  * Node-API objects, functions, constants, arguments, and return values.
  */
-#ifndef B8G_NODEJS_SRC_COMPONENT_BRIDGE_H
-#define B8G_NODEJS_SRC_COMPONENT_BRIDGE_H
+#pragma once
 
 #include "b8g-abi.h"
 #include "napi-symbols.h"
 
-#define B8G_MAX_CALLBACKS 512u
-#define B8G_MAX_MODULES 64u
-#define B8G_MAX_ARGS 16u
+enum {
+  B8G_MAX_CALLBACKS = 512,
+  B8G_MAX_MODULES = 64,
+  B8G_MAX_ARGS = 16
+};
 
 typedef struct {
   component_callback_fn fn;
@@ -375,4 +376,3 @@ static const component_api_t g_napi_component_api = {
     NULL,
     NULL};
 
-#endif /* B8G_NODEJS_SRC_COMPONENT_BRIDGE_H */

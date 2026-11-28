@@ -5,8 +5,7 @@
  * Keeps `kernel/b8g-kernel.c` policy-free: the kernel calls `gate()` on every
  * ring dispatch and `on_unloaded()` when the last consumer releases a task.
  */
-#ifndef B8G_SYSROOT_SRC_POLICY_GUARD_H
-#define B8G_SYSROOT_SRC_POLICY_GUARD_H
+#pragma once
 
 #include "policy-axes.h"
 
@@ -52,4 +51,3 @@ static inline b8g_guard_vtable_t b8g_policy_make_guard(b8g_policy_guard_t *state
 }
 #endif
 
-#endif /* B8G_SYSROOT_SRC_POLICY_GUARD_H */

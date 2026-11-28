@@ -16,56 +16,40 @@
  *   - Additional presets: `--b8g-c++`, `--b8g-freestanding`, `--b8g-component`,
  *     `--b8g-wasi`, `--b8g-abi-dump`, `--b8g-ast-dump`, `--b8g-print-config`.
  */
-#if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
-#define _CRT_SECURE_NO_WARNINGS
-#endif
-
-#include <stdbool.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
-#include "../src/host-util.h"
+#include "host-util.h"
 #include "../holo-compiler/src/stealify-to-c11.h"
 #include "../holo-compiler/src/stealify-to-b8g.h"
 
 #if defined(_WIN32)
 #include <process.h>
-#define B8G_DEFAULT_BIN "C:\\Program Files\\LLVM-22.1.8\\bin"
-#define B8G_SEP '\\'
-#define B8G_SEP_STR "\\"
-#define b8g_exists(p) host_exists(p)
-#else
-#define B8G_DEFAULT_BIN ""
-#define B8G_SEP '/'
-#define B8G_SEP_STR "/"
-#define b8g_exists(p) host_exists(p)
+static const char kB8gDefaultBin[] = "C:\\Program Files\\LLVM-22.1.8\\bin";
 #endif
+
+enum {
+  B8G_PATH_CAP = 512,
+  B8G_INC_CAP = 600,
+  B8G_CMD_CAP = 2048,
+  B8G_EXTRA_ARGS = 20
+};
 
 static void resolve_tool(char *buf, size_t cap, const char *root, bool cpp) {
   const char *bin = getenv("HOLO_LLVM_BIN");
   const char *name = cpp ? "clang++" : "clang";
   if (bin != NULL && bin[0] != '\0') {
-#if defined(_WIN32)
-    snprintf(buf, cap, "%s\\%s.exe", bin, name);
-#else
-    snprintf(buf, cap, "%s/%s", bin, name);
-#endif
+    snprintf(buf, cap, "%s%s%s%s", bin, HOST_SEP_STR, name, host_exe_ext());
     return;
   }
   /* Prefer self-bootstrapped local OCI CAS store (`<root>/compiler/out/oci/bin`). */
-  char oci_tool[600];
-#if defined(_WIN32)
-  snprintf(oci_tool, sizeof(oci_tool), "%s\\compiler\\out\\oci\\bin\\%s.exe", root, name);
-#else
-  snprintf(oci_tool, sizeof(oci_tool), "%s/compiler/out/oci/bin/%s", root, name);
-#endif
-  if (b8g_exists(oci_tool)) {
+  char oci_tool[B8G_INC_CAP];
+  snprintf(oci_tool, sizeof(oci_tool), "%s%scompiler%sout%soci%sbin%s%s%s",
+           root, HOST_SEP_STR, HOST_SEP_STR, HOST_SEP_STR, HOST_SEP_STR,
+           HOST_SEP_STR, name, host_exe_ext());
+  if (host_exists(oci_tool)) {
     snprintf(buf, cap, "%s", oci_tool);
     return;
   }
 #if defined(_WIN32)
-  snprintf(buf, cap, "%s\\%s.exe", B8G_DEFAULT_BIN, name);
+  snprintf(buf, cap, "%s%s%s%s", kB8gDefaultBin, HOST_SEP_STR, name, host_exe_ext());
 #else
   snprintf(buf, cap, "%s", name);
 #endif
@@ -162,17 +146,17 @@ int main(int argc, char **argv) {
     return stealify_compile_to_b8g_isa(mts_input, out_file) ? 0 : 1;
   }
 
-  char tool_path[512];
-  char root[512];
+  char tool_path[B8G_PATH_CAP];
+  char root[B8G_PATH_CAP];
   host_discover_root(root, sizeof(root));
   resolve_tool(tool_path, sizeof(tool_path), root, use_cpp);
 
-  char inc_kernel[600];
-  char inc_sysroot[600];
-  char inc_wasi[600];
-  snprintf(inc_kernel, sizeof(inc_kernel), "-I%s%skernel", root, B8G_SEP_STR);
-  snprintf(inc_sysroot, sizeof(inc_sysroot), "-I%s%ssysroot%sinclude", root, B8G_SEP_STR, B8G_SEP_STR);
-  snprintf(inc_wasi, sizeof(inc_wasi), "-I%s%sinterface%score%swasi", root, B8G_SEP_STR, B8G_SEP_STR, B8G_SEP_STR);
+  char inc_kernel[B8G_INC_CAP];
+  char inc_sysroot[B8G_INC_CAP];
+  char inc_wasi[B8G_INC_CAP];
+  snprintf(inc_kernel, sizeof(inc_kernel), "-I%s%skernel", root, HOST_SEP_STR);
+  snprintf(inc_sysroot, sizeof(inc_sysroot), "-I%s%ssysroot%sinclude", root, HOST_SEP_STR, HOST_SEP_STR);
+  snprintf(inc_wasi, sizeof(inc_wasi), "-I%s%sinterface%score%swasi", root, HOST_SEP_STR, HOST_SEP_STR, HOST_SEP_STR);
 
   if (print_cfg) {
     printf("b8g-cc:\n");
@@ -184,7 +168,7 @@ int main(int argc, char **argv) {
     return 0;
   }
 
-  const char **raw_argv = (const char **)malloc((size_t)(argc + 20) * sizeof(const char *));
+  const char **raw_argv = (const char **)malloc((size_t)(argc + B8G_EXTRA_ARGS) * sizeof(const char *));
   if (raw_argv == NULL) return 1;
   int n = 0;
   raw_argv[n++] = tool_path;
@@ -221,7 +205,7 @@ int main(int argc, char **argv) {
       raw_argv[n++] = "-ast-dump=json";
     }
   }
-  char lowered_c[600] = {0};
+  char lowered_c[B8G_INC_CAP] = {0};
   bool did_lower_mts = false;
   for (int i = 1; i < argc; ++i) {
     if (i == b8g_target_arg_idx ||
@@ -278,14 +262,14 @@ int main(int argc, char **argv) {
       fprintf(stderr, "b8g-cc: --b8g-emit-mts requires --b8g-module=<name> and -o <lib>\n");
       return 1;
     }
-    char inspect_path[512];
+    char inspect_path[B8G_PATH_CAP];
     snprintf(inspect_path, sizeof(inspect_path), "%s", tool_path);
     char *sep = strrchr(inspect_path, '\\');
     char *fsep = strrchr(inspect_path, '/');
     if (fsep > sep) sep = fsep;
     if (sep) snprintf(sep + 1, sizeof(inspect_path) - (size_t)(sep + 1 - inspect_path), "holo-inspect.exe");
     else snprintf(inspect_path, sizeof(inspect_path), "holo-inspect.exe");
-    char icmd[2048];
+    char icmd[B8G_CMD_CAP];
     snprintf(icmd, sizeof(icmd), "\"\"%s\" \"%s\" \"%s\" --mts > \"%s\"\"",
              inspect_path, out_file, emit_module, emit_mts);
     int irc = system(icmd);

@@ -6,8 +6,7 @@
  * shorter lifetime, stricter locality, lower persona, intersected caps,
  * and higher epoch fence.
  */
-#ifndef B8G_SYSROOT_SRC_POLICY_MEET_H
-#define B8G_SYSROOT_SRC_POLICY_MEET_H
+#pragma once
 
 #include "policy-axes.h"
 
@@ -44,4 +43,3 @@ static inline bool b8g_policy_attach_devops(const b8g_policy_t *policy) {
 }
 #endif
 
-#endif /* B8G_SYSROOT_SRC_POLICY_MEET_H */

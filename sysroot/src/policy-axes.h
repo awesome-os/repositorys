@@ -4,8 +4,7 @@
  *
  * Joined by `include/b8g-policy.h`. Pure freestanding C11/C++20.
  */
-#ifndef B8G_SYSROOT_SRC_POLICY_AXES_H
-#define B8G_SYSROOT_SRC_POLICY_AXES_H
+#pragma once
 
 #include "b8g-abi.h"
 #include "b8g-consts.h"
@@ -37,4 +36,3 @@ B8G_STATIC_ASSERT(sizeof(b8g_policy_t) == 32u, "b8g_policy_t must be 32 bytes");
 }
 #endif
 
-#endif /* B8G_SYSROOT_SRC_POLICY_AXES_H */

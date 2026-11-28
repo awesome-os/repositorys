@@ -5,8 +5,7 @@
  * Mirrors `interface/stealify-lang/constants.mts` 1-to-1 using typed enums
  * (ZERO `#define` constant macros!). Freestanding, zero stdlib dependencies.
  */
-#ifndef B8G_SYSROOT_CONSTS_H
-#define B8G_SYSROOT_CONSTS_H
+#pragma once
 
 #ifdef __cplusplus
 extern "C" {
@@ -151,4 +150,3 @@ enum {
 }
 #endif
 
-#endif /* B8G_SYSROOT_CONSTS_H */

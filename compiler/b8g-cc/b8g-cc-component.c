@@ -6,41 +6,27 @@
  * get an auto-generated, runtime-agnostic `B8gCc` class (`b8g_cc.mts`) with
  * `compile()`, `buildOci()`, and `buildVolume()` — zero `child_process` glue.
  */
-#if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
-#define _CRT_SECURE_NO_WARNINGS
-#endif
-
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
+#include "host-util.h"
 #include "b8g-abi.h"
-#include "../src/host-util.h"
 
-#if defined(_WIN32)
-#define CC_CMD_OPEN  "\""
-#define CC_CMD_CLOSE "\""
-#define CC_SEP       "\\"
-#define CC_EXE       ".exe"
-#else
-#define CC_CMD_OPEN  ""
-#define CC_CMD_CLOSE ""
-#define CC_SEP       "/"
-#define CC_EXE       ""
-#endif
+enum {
+  CC_PATH_CAP = 512,
+  CC_NAME_CAP = 128,
+  CC_CMD_CAP = 2048
+};
 
 static const component_api_t *g_api = NULL;
 
 static void resolve_oci_bin(char *out, size_t cap) {
-  char root[512];
+  char root[CC_PATH_CAP];
   host_discover_root(root, sizeof(root));
   snprintf(out, cap, "%s%scompiler%sout%soci%sbin",
-           root, CC_SEP, CC_SEP, CC_SEP, CC_SEP);
+           root, HOST_SEP_STR, HOST_SEP_STR, HOST_SEP_STR, HOST_SEP_STR);
 }
 
 static void fn_compile(component_args_t *args) {
   if (!g_api) return;
-  char src[512], out[512], target[128], bin[512], cmd[2048];
+  char src[CC_PATH_CAP], out[CC_PATH_CAP], target[CC_NAME_CAP], bin[CC_PATH_CAP], cmd[CC_CMD_CAP];
   snprintf(src, sizeof(src), "%s", g_api->arg_string(args, 0, NULL));
   snprintf(out, sizeof(out), "%s", g_api->arg_string(args, 1, NULL));
   snprintf(target, sizeof(target), "%s", g_api->arg_string(args, 2, NULL));
@@ -48,40 +34,40 @@ static void fn_compile(component_args_t *args) {
 
   if (target[0] != '\0') {
     snprintf(cmd, sizeof(cmd),
-             CC_CMD_OPEN "\"%s%sb8g-cc%s\" --target=%s -O2 -Wall -Wextra -Wpedantic -Werror -c \"%s\" -o \"%s\"" CC_CMD_CLOSE,
-             bin, CC_SEP, CC_EXE, target, src, out);
+             "%s\"%s%sb8g-cc%s\" --target=%s -O2 -Wall -Wextra -Wpedantic -Werror -c \"%s\" -o \"%s\"%s",
+             host_cmd_open(), bin, HOST_SEP_STR, host_exe_ext(), target, src, out, host_cmd_close());
   } else {
     snprintf(cmd, sizeof(cmd),
-             CC_CMD_OPEN "\"%s%sb8g-cc%s\" --b8g-component -O2 -Wall -Wextra -Wpedantic -Werror \"%s\" -o \"%s\"" CC_CMD_CLOSE,
-             bin, CC_SEP, CC_EXE, src, out);
+             "%s\"%s%sb8g-cc%s\" --b8g-component -O2 -Wall -Wextra -Wpedantic -Werror \"%s\" -o \"%s\"%s",
+             host_cmd_open(), bin, HOST_SEP_STR, host_exe_ext(), src, out, host_cmd_close());
   }
   g_api->return_i32(args, system(cmd));
 }
 
 static void fn_build_oci(component_args_t *args) {
   if (!g_api) return;
-  char src[512], mod[128], out_dir[512], bin[512], cmd[2048];
+  char src[CC_PATH_CAP], mod[CC_NAME_CAP], out_dir[CC_PATH_CAP], bin[CC_PATH_CAP], cmd[CC_CMD_CAP];
   snprintf(src, sizeof(src), "%s", g_api->arg_string(args, 0, NULL));
   snprintf(mod, sizeof(mod), "%s", g_api->arg_string(args, 1, NULL));
   snprintf(out_dir, sizeof(out_dir), "%s", g_api->arg_string(args, 2, NULL));
   resolve_oci_bin(bin, sizeof(bin));
 
   snprintf(cmd, sizeof(cmd),
-           CC_CMD_OPEN "\"%s%sholo-build%s\" \"%s\" --module=%s --out=\"%s\"" CC_CMD_CLOSE,
-           bin, CC_SEP, CC_EXE, src, mod, out_dir);
+           "%s\"%s%sholo-build%s\" \"%s\" --module=%s --out=\"%s\"%s",
+           host_cmd_open(), bin, HOST_SEP_STR, host_exe_ext(), src, mod, out_dir, host_cmd_close());
   g_api->return_i32(args, system(cmd));
 }
 
 static void fn_build_volume(component_args_t *args) {
   if (!g_api) return;
-  char file[512], out_dir[512], bin[512], cmd[2048];
+  char file[CC_PATH_CAP], out_dir[CC_PATH_CAP], bin[CC_PATH_CAP], cmd[CC_CMD_CAP];
   snprintf(file, sizeof(file), "%s", g_api->arg_string(args, 0, NULL));
   snprintf(out_dir, sizeof(out_dir), "%s", g_api->arg_string(args, 1, NULL));
   resolve_oci_bin(bin, sizeof(bin));
 
   snprintf(cmd, sizeof(cmd),
-           CC_CMD_OPEN "\"%s%sholo-build%s\" --volume \"%s\" --out=\"%s\"" CC_CMD_CLOSE,
-           bin, CC_SEP, CC_EXE, file, out_dir);
+           "%s\"%s%sholo-build%s\" --volume \"%s\" --out=\"%s\"%s",
+           host_cmd_open(), bin, HOST_SEP_STR, host_exe_ext(), file, out_dir, host_cmd_close());
   g_api->return_i32(args, system(cmd));
 }
 

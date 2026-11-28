@@ -6,35 +6,38 @@
  * `resolve_llvm_bin`, file/directory staging helpers, `cmd_check`, `cmd_pack_oci`,
  * and `cmd_bootstrap`.
  */
-#ifndef HOLO_COMPILER_SRC_OCI_INDEX_H
-#define HOLO_COMPILER_SRC_OCI_INDEX_H
+#pragma once
 
 #include "../../src/host-util.h"
 #include "sha512.h"
 
-#define HOLO_SEP HOST_SEP
-#define HOLO_SEP_STR HOST_SEP_STR
-#define holo_exists(p) host_exists(p)
+#include <sys/stat.h>
+
+static const char HOLO_SEP_STR[] = HOST_SEP_STR;
+
+static inline bool holo_exists(const char *p) { return host_exists(p); }
 
 #if defined(_WIN32)
-#include <sys/stat.h>
-#define HOLO_DEFAULT_LLVM_BIN "C:\\Program Files\\LLVM-22.1.8\\bin"
-#define HOLO_EXE_EXT ".exe"
-#define holo_mkdir(p) _mkdir(p)
-#define holo_popen _popen
-#define holo_pclose _pclose
-#define holo_hardlink(dst, src) (CreateHardLinkA((dst), (src), NULL) != 0)
+static const char HOLO_DEFAULT_LLVM_BIN[] = "C:\\Program Files\\LLVM-22.1.8\\bin";
+static const char HOLO_EXE_EXT[] = ".exe";
+static inline int holo_mkdir(const char *p) { return _mkdir(p); }
+static inline FILE *holo_popen(const char *cmd, const char *mode) { return _popen(cmd, mode); }
+static inline int holo_pclose(FILE *stream) { return _pclose(stream); }
+static inline bool holo_hardlink(const char *dst, const char *src) {
+  return CreateHardLinkA(dst, src, NULL) != 0;
+}
 #define HOLO_CMD_OPEN  "\""
 #define HOLO_CMD_CLOSE "\""
 #else
 #include <dirent.h>
-#include <sys/stat.h>
-#define HOLO_DEFAULT_LLVM_BIN "/usr/bin"
-#define HOLO_EXE_EXT ""
-#define holo_mkdir(p) mkdir((p), 0755)
-#define holo_popen popen
-#define holo_pclose pclose
-#define holo_hardlink(dst, src) (link((src), (dst)) == 0)
+static const char HOLO_DEFAULT_LLVM_BIN[] = "/usr/bin";
+static const char HOLO_EXE_EXT[] = "";
+static inline int holo_mkdir(const char *p) { return mkdir(p, 0755); }
+static inline FILE *holo_popen(const char *cmd, const char *mode) { return popen(cmd, mode); }
+static inline int holo_pclose(FILE *stream) { return pclose(stream); }
+static inline bool holo_hardlink(const char *dst, const char *src) {
+  return link(src, dst) == 0;
+}
 #define HOLO_CMD_OPEN  ""
 #define HOLO_CMD_CLOSE ""
 #endif
@@ -355,4 +358,3 @@ static int cmd_bootstrap(const oci_manifest_t *m, const char *root,
   return 0;
 }
 
-#endif /* HOLO_COMPILER_SRC_OCI_INDEX_H */

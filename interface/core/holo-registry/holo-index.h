@@ -6,8 +6,7 @@
  * binary blob prefixed by `B8gAbiHeader`. Consumers mmap it and run O(log N)
  * lookups with zero JSON parsing and zero heap allocation.
  */
-#ifndef B8G_INTERFACE_HOLO_INDEX_H
-#define B8G_INTERFACE_HOLO_INDEX_H
+#pragma once
 
 #include "b8g-abi.h"
 
@@ -15,8 +14,8 @@
 extern "C" {
 #endif
 
-#define HOLO_INDEX_ABI_VERSION 3u
-#define HOLO_INDEX_SCHEMA_HASH 0x484F4C4F49445833ULL /* "HOLOIDX3" */
+enum { HOLO_INDEX_ABI_VERSION = 3 };
+static const uint64_t HOLO_INDEX_SCHEMA_HASH = 0x484F4C4F49445833ULL; /* "HOLOIDX3" */
 
 /* 48-byte binary index header (starts with 32-byte B8gAbiHeader). */
 typedef struct holo_index_hdr {
@@ -82,4 +81,3 @@ const holo_index_entry_t *holo_index_lookup(const uint8_t *buf, size_t buf_len,
 }
 #endif
 
-#endif /* B8G_INTERFACE_HOLO_INDEX_H */

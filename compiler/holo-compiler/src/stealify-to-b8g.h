@@ -8,15 +8,16 @@
  * `for` loops, internal & exported `CALL`/`RET`, and 1-cycle hardware
  * `B8G_OP_GATE`) directly into 32-bit `b8g-b8g` machine instructions.
  */
-#ifndef HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
-#define HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
+#pragma once
 
 #include "b8g-isa.h"
 #include "stealify-ast.h"
 
-#define B8G_BIN_MAGIC 0x49473842u /* 'B8GI' */
-#define B8G_BIN_MAX_EXPORTS 64u
-#define B8G_BIN_MAX_INSNS 2048u
+enum {
+  B8G_BIN_MAGIC = 0x49473842, /* 'B8GI' */
+  B8G_BIN_MAX_EXPORTS = 64,
+  B8G_BIN_MAX_INSNS = 2048
+};
 
 typedef struct {
   char name[32];
@@ -546,4 +547,3 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
   return ok;
 }
 
-#endif /* HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H */

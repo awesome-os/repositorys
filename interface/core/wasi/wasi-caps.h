@@ -6,8 +6,7 @@
  * B8G-SI verbs in `sysroot/include/b8g-si.h`, adding only POSIX-WASI errno
  * translation.
  */
-#ifndef B8G_INTERFACE_WASI_CAPS_H
-#define B8G_INTERFACE_WASI_CAPS_H
+#pragma once
 
 #include "b8g-si.h"
 #include "b8g-consts.h"
@@ -35,4 +34,3 @@ static inline uint16_t b8g_wasi_status_to_errno(uint32_t status) {
 }
 #endif
 
-#endif /* B8G_INTERFACE_WASI_CAPS_H */

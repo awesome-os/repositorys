@@ -6,8 +6,7 @@
  * orthogonal B8G-SI verbs (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`,
  * `ENTROPY`, `RELEASE`) over Mode B batched rings (`b8g-si.h`).
  */
-#ifndef B8G_SYSROOT_C_H
-#define B8G_SYSROOT_C_H
+#pragma once
 
 #include "b8g-si.h"
 
@@ -140,4 +139,3 @@ static inline uint32_t b8g_c_release(b8g_c_ctx_t *c, uint32_t code) {
 }
 #endif
 
-#endif /* B8G_SYSROOT_C_H */

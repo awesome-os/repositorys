@@ -14,8 +14,6 @@
 
 #include <stdio.h>
 
-#include "src/platform-dl.h"
-#include "src/napi-symbols.h"
 #include "src/component-bridge.h"
 
 typedef void *(*b8g_register_fn)(void);

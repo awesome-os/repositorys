@@ -7,7 +7,7 @@
  */
 #include "b8g-kernel.h"
 
-#define RING_MASK (B8G_KERNEL_RING_ENTRIES - 1u)
+enum { RING_MASK = B8G_KERNEL_RING_ENTRIES - 1 };
 
 static void zero_bytes(void *dst, size_t n) {
   volatile uint8_t *p = (volatile uint8_t *)dst;

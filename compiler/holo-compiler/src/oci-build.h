@@ -8,8 +8,7 @@
  *   3. Hash & store both blobs under `<out>/blobs/sha512/<digest>`.
  *   4. Write standard OCI 1.1 `oci-layout`, `manifest.json`, and `index.json`.
  */
-#ifndef HOLO_COMPILER_SRC_OCI_BUILD_H
-#define HOLO_COMPILER_SRC_OCI_BUILD_H
+#pragma once
 
 #include "inspect-component.h"
 #include "stealify-to-c11.h"
@@ -436,4 +435,3 @@ static int cmd_oci_build(const char *root, const char *src_path,
   return 0;
 }
 
-#endif /* HOLO_COMPILER_SRC_OCI_BUILD_H */

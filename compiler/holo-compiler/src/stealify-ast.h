@@ -3,20 +3,21 @@
  * src/stealify-ast.h - Self-contained C11 recursive-descent lexer & AST parser
  * for StealifyLang (.mts) source files.
  */
-#ifndef HOLO_COMPILER_SRC_STEALIFY_AST_H
-#define HOLO_COMPILER_SRC_STEALIFY_AST_H
+#pragma once
 
 #include "../../src/host-util.h"
 
-#define SL_AST_MAX_CONSTS 256u
-#define SL_AST_MAX_FUNCS 64u
-#define SL_AST_MAX_PARAMS 16u
-#define SL_AST_MAX_STRUCTS 32u
-#define SL_AST_MAX_FIELDS 16u
-#define SL_AST_MAX_EXPRS 1024
-#define SL_AST_MAX_STMTS 512
-#define SL_AST_MAX_BLOCK_STMTS 64
-#define SL_AST_MAX_CALL_ARGS 8
+enum {
+  SL_AST_MAX_CONSTS = 256,
+  SL_AST_MAX_FUNCS = 64,
+  SL_AST_MAX_PARAMS = 16,
+  SL_AST_MAX_STRUCTS = 32,
+  SL_AST_MAX_FIELDS = 16,
+  SL_AST_MAX_EXPRS = 1024,
+  SL_AST_MAX_STMTS = 512,
+  SL_AST_MAX_BLOCK_STMTS = 64,
+  SL_AST_MAX_CALL_ARGS = 8
+};
 
 typedef enum {
   SL_E_NUM = 0,
@@ -1311,4 +1312,3 @@ static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
   return true;
 }
 
-#endif /* HOLO_COMPILER_SRC_STEALIFY_AST_H */

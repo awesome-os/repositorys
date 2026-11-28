@@ -6,8 +6,7 @@
  * actual I/O, clock, entropy, and zero-zombie release handlers live once in
  * `sysroot/b8g-si.c`.
  */
-#ifndef B8G_INTERFACE_WASI_HOST_H
-#define B8G_INTERFACE_WASI_HOST_H
+#pragma once
 
 #include "b8g-kernel.h"
 #include "wasi-caps.h"
@@ -16,7 +15,7 @@
 extern "C" {
 #endif
 
-#define B8G_WASI_MAX_FDS 8u
+enum { B8G_WASI_MAX_FDS = 8 };
 
 typedef struct b8g_wasi_io_result {
   uint16_t err;
@@ -63,4 +62,3 @@ b8g_err_t b8g_wasi_kick_ring(b8g_wasi_t *w, b8g_task_arena_t *ext_arena,
 }
 #endif
 
-#endif /* B8G_INTERFACE_WASI_HOST_H */

@@ -9,8 +9,7 @@
  *   2. A raw compiled `COMPONENT_MODULE` library (`holo-inspect <lib> <mod> [--ts]`) —
  *      runs `init_fn` against a dry-run recording `component_api_t` table.
  */
-#ifndef HOLO_COMPILER_SRC_INSPECT_COMPONENT_H
-#define HOLO_COMPILER_SRC_INSPECT_COMPONENT_H
+#pragma once
 
 #include "b8g-abi.h"
 #include "../../src/host-util.h"
@@ -37,9 +36,11 @@ static void *inspect_dl_sym(holo_dl_t lib, const char *name) {
 }
 #endif
 
-#define INSPECT_MAX_CONSTS 128u
-#define INSPECT_MAX_METHODS 64u
-#define INSPECT_MAX_PARAMS 16u
+enum {
+  INSPECT_MAX_CONSTS = 128,
+  INSPECT_MAX_METHODS = 64,
+  INSPECT_MAX_PARAMS = 16
+};
 
 typedef struct {
   char name[64];
@@ -505,4 +506,3 @@ static int cmd_inspect_component(const char *target_path, const char *mod_name,
   return 0;
 }
 
-#endif /* HOLO_COMPILER_SRC_INSPECT_COMPONENT_H */

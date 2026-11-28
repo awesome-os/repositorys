@@ -6,8 +6,7 @@
  * `-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror` `COMPONENT_MODULE` C11 code
  * using typed `static const` values (zero `#define` macros).
  */
-#ifndef HOLO_COMPILER_SRC_STEALIFY_TO_C11_H
-#define HOLO_COMPILER_SRC_STEALIFY_TO_C11_H
+#pragma once
 
 #include "stealify-ast.h"
 
@@ -259,4 +258,3 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
   return true;
 }
 
-#endif /* HOLO_COMPILER_SRC_STEALIFY_TO_C11_H */
