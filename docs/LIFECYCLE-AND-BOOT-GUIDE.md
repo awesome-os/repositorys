@@ -29,7 +29,7 @@ bridges). AwesomeOs collapses all of them into **four small, orthogonal primitiv
 ```text
   src.mts (StealifyLang)
      │
-     ├──► holo-build --target=b8g-b8g ──► Flat OCI 1.1 CAS (blobs/sha512/<sha>)
+     ├──► b8g-compile --target=b8g-b8g ──► Flat OCI 1.1 CAS (blobs/sha512/<sha>)
      │       (0 C, 0 LLVM)                  ├─ txt : interface.v1+json
      │                                      ├─ exe : b8g.isa.v1 + per-fn b8g.fn.v1
      │                                      └─ vol : volume.b8g (auto-stamped at scale)
@@ -106,7 +106,7 @@ Because AwesomeOs uses **one** internal format (`.b8g`), external worlds only ev
 | **2. Bare-Metal UEFI** | `b8g-boot-uefi` (`b8g-boot.efi`, `14.3 KB`) | Standard El Torito UEFI ISO (`awesome-os.iso` on Hyper-V / hardware) | `b8g-boot --uefi init.b8g --out=awesome-os.iso` |
 | **3. Linux / libcontainer** | `b8g-boot-libcontainer` (`b8g-boot.elf`, `12.4 KB`) | Standard `23 KB` `FROM scratch` OCI `.tar` (`wslc` / Docker / K8s, `0` libc) | `b8g-boot --libcontainer init.b8g --out=awesome-os-wslc.tar` |
 | **4. Node.js Host** | `b8g-boot-node` (`b8g-abi.node` + `holo-jit.dll`) | Normal ESM import (`import { b8g } from 'stealify-lang'`, `0` `node-gyp`) | *(Inverse: Node.js compiled for `--target=<arch>-b8g` ships as a composable `node.b8g` child `vol`)* |
-| **5. V8 Isolate** | `b8g-boot-v8` (`--target=v8` `v8::CFunction`) | Direct V8 Fast-API binding (`0` `api.js` / `gen.js`) | `holo-build --target=v8 src.mts --module=m --out=out` |
+| **5. V8 Isolate** | `b8g-boot-v8` (`--target=v8` `v8::CFunction`) | Direct V8 Fast-API binding (`0` `api.js` / `gen.js`) | `b8g-compile --target=v8 src.mts --module=m --out=out` |
 
 ---
 
