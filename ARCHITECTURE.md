@@ -119,6 +119,21 @@ Before rolling any upstream dependency (such as LLVM or `libv8`), `holo-compiler
 2. **`app.b8g.gate.ast_hash`:** Normalized semantic AST (`-ast-dump=json`, stripping source locs/ids) — skips comment/format-only commits.
 3. **`app.b8g.gate.impl_hash`:** Compiled `-O2` object SHA-512 + runtime test verification.
 
+### 5.1 Single Source of Truth: Volume vs. Runnable Container
+
+AwesomeOs collapses Docker's separate Volume, Package, Image, and Container concepts into **one OCI 1.1 primitive**, distinguished strictly by whether a `b8g-policy` is attached:
+
+| OCI 1.1 Artifact | Policy Attached? | Behavior |
+| :--- | :--- | :--- |
+| **Volume** (`holo-build --volume <file>`) | **No** (`application/vnd.b8g.volume.v1`) | Passive, read-only CAS mount (`B8G_SI_OP_CAS_READ`). `holo-run` **fails closed** and refuses execution. |
+| **Runnable Container** (`holo-build <src.c\|.cpp\|.mts>`) | **Yes** (`app.b8g.policy.*` + `interface.v1+json`) | SHA-512 verified → `b8g-policy` gated → runnable via `holo-run`, `b8g_kernel_materialize()`, or auto-generated JS/TS class (`<module>.mts`). |
+| **Warm Checkpoint** (`arena-checkpoint.v3`) | **Yes** (OCI Referrer) | Instant RAM resume on any node whose `b8g-policy` admits it. |
+
+### 5.2 StealifyLang Self-Bootstrap Path
+
+- **Stage 1 (Live):** Pure C11 `holo-build` lowers erasable StealifyLang `.mts` sources (such as [`sysroot/policy.mts`](sysroot/policy.mts)) directly to freestanding C11 → `b8g-cc` (LLVM 22) → native OCI 1.1 container + idiomatic JS/TS class.
+- **Stage 2 (Next):** Rewrite `holo-compiler` (`holo-build` / `holo-inspect` / `holo-run`) and higher kernel/interface layers in StealifyLang `.mts`, keeping only the frozen `kernel/b8g-abi.h` wire contract as the permanent C-ABI anchor.
+
 ---
 
 ## 6. Self-Hosting Bootstrap & Verification Commands

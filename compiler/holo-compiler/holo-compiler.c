@@ -648,13 +648,22 @@ static const char *holo_basename(const char *p) {
 
 static int dispatch_build_args(const char *root, int argc, char **argv, int start) {
   const char *src = NULL, *mod = NULL, *out = NULL;
+  bool is_volume = false;
   for (int i = start; i < argc; ++i) {
-    if (strncmp(argv[i], "--module=", 9) == 0) mod = argv[i] + 9;
+    if (strcmp(argv[i], "--volume") == 0) is_volume = true;
+    else if (strncmp(argv[i], "--module=", 9) == 0) mod = argv[i] + 9;
     else if (strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;
     else if (!src) src = argv[i];
   }
+  if (is_volume) {
+    if (!src || !out) {
+      fprintf(stderr, "usage: holo-build --volume <file> --out=<oci-dir>\n");
+      return 1;
+    }
+    return cmd_oci_build_volume(src, out);
+  }
   if (!src || !mod || !out) {
-    fprintf(stderr, "usage: holo-build <src.c|src.cpp> --module=<name> --out=<oci-dir>\n");
+    fprintf(stderr, "usage: holo-build <src.c|src.cpp|src.mts> --module=<name> --out=<oci-dir>\n");
     return 1;
   }
   return cmd_oci_build(root, src, mod, out);

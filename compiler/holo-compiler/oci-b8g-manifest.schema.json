@@ -10,6 +10,7 @@
     "artifactType": {
       "enum": [
         "application/vnd.b8g.component.v3",
+        "application/vnd.b8g.volume.v1",
         "application/vnd.b8g.toolchain.v1",
         "application/vnd.b8g.arena-checkpoint.v3"
       ]

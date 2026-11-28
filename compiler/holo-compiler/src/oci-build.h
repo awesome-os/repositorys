@@ -65,6 +65,71 @@ static void oci_sha512_mem(const void *data, size_t len, char out_hex[129]) {
   sha512_final_hex(&ctx, out_hex);
 }
 
+static int cmd_oci_build_volume(const char *file_path, const char *out_dir) {
+  char blobs_dir[640], sha_dir[640];
+  holo_mkdir(out_dir);
+  snprintf(blobs_dir, sizeof(blobs_dir), "%s%sblobs", out_dir, HOLO_SEP_STR);
+  holo_mkdir(blobs_dir);
+  snprintf(sha_dir, sizeof(sha_dir), "%s%ssha512", blobs_dir, HOLO_SEP_STR);
+  holo_mkdir(sha_dir);
+
+  char hex[129] = {0};
+  if (!sha512_file(file_path, hex)) {
+    fprintf(stderr, "holo-build --volume: failed to read %s\n", file_path);
+    return 1;
+  }
+  long sz = oci_file_size(file_path);
+
+  char blob_path[768];
+  snprintf(blob_path, sizeof(blob_path), "%s%s%s", sha_dir, HOLO_SEP_STR, hex);
+  if (!oci_copy_file(file_path, blob_path)) {
+    fprintf(stderr, "holo-build --volume: failed writing blob %s\n", blob_path);
+    return 1;
+  }
+
+  const char *empty_cfg = "{}\n";
+  char empty_hex[129] = {0};
+  oci_sha512_mem(empty_cfg, strlen(empty_cfg), empty_hex);
+  char empty_blob[768];
+  snprintf(empty_blob, sizeof(empty_blob), "%s%s%s", sha_dir, HOLO_SEP_STR, empty_hex);
+  oci_write_bytes(empty_blob, empty_cfg, strlen(empty_cfg));
+
+  char path[640];
+  const char *layout = "{\"imageLayoutVersion\":\"1.0.0\"}\n";
+  snprintf(path, sizeof(path), "%s%soci-layout", out_dir, HOLO_SEP_STR);
+  oci_write_bytes(path, layout, strlen(layout));
+
+  /* Passive Volume: intentionally has NO app.b8g.policy.* annotations. */
+  char manifest[2048];
+  int mlen = snprintf(
+      manifest, sizeof(manifest),
+      "{\n"
+      "  \"schemaVersion\": 2,\n"
+      "  \"mediaType\": \"application/vnd.oci.image.manifest.v1+json\",\n"
+      "  \"artifactType\": \"application/vnd.b8g.volume.v1\",\n"
+      "  \"config\": {\n"
+      "    \"mediaType\": \"application/vnd.oci.empty.v1+json\",\n"
+      "    \"digest\": \"sha512:%s\",\n"
+      "    \"size\": %llu\n"
+      "  },\n"
+      "  \"layers\": [\n"
+      "    {\n"
+      "      \"mediaType\": \"application/vnd.b8g.cas-blob.v1\",\n"
+      "      \"digest\": \"sha512:%s\",\n"
+      "      \"size\": %ld\n"
+      "    }\n"
+      "  ]\n"
+      "}\n",
+      empty_hex, (unsigned long long)strlen(empty_cfg), hex, sz);
+
+  snprintf(path, sizeof(path), "%s%smanifest.json", out_dir, HOLO_SEP_STR);
+  oci_write_bytes(path, manifest, (size_t)mlen);
+
+  printf("[holo-build] packed passive OCI 1.1 Volume (no b8g-policy) -> %s\n", out_dir);
+  printf("  blob: sha512:%.16s... (%ld bytes)\n", hex, sz);
+  return 0;
+}
+
 static int cmd_oci_build(const char *root, const char *src_path,
                          const char *mod_name, const char *out_dir) {
   /* 1. Prepare OCI 1.1 directory layout */

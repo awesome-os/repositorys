@@ -142,8 +142,17 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
     return 1;
   }
 
-  char mod_name[128] = {0}, layer_dig[160] = {0};
+  char mod_name[128] = {0}, layer_dig[160] = {0}, pol_persona[64] = {0};
   const char *layers_sec = strstr(manifest, "\"layers\"");
+  bool has_policy = extract_json_str(manifest, "app.b8g.policy.persona",
+                                     pol_persona, sizeof(pol_persona));
+  if (!has_policy) {
+    free(manifest);
+    fprintf(stderr,
+            "holo-run: '%s' has no b8g-policy (passive Volume, not a runnable Container)\n",
+            oci_dir);
+    return 1;
+  }
   bool ok = extract_json_str(manifest, "app.b8g.interface.module", mod_name, sizeof(mod_name)) &&
             layers_sec != NULL &&
             extract_json_str(layers_sec, "digest", layer_dig, sizeof(layer_dig)) &&

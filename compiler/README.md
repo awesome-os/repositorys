@@ -21,15 +21,18 @@ compiler/
 `holo-build.exe`, `holo-inspect.exe`, and `holo-run.exe` are 0-byte multicall hardlinks to `holo-compiler.exe` in `compiler/out/oci/bin/`:
 
 ```powershell
-# Build a C11 or StealifyLang C++20 component into a self-describing OCI 1.1 image
-.\out\oci\bin\holo-build.exe ..\interface\stealify-lang\src\stealify-demo.cpp --module=stealify_demo --out=..\interface\stealify-lang\.awesome-oci\stealify-demo
+# Build a C11, StealifyLang C++20, or StealifyLang `.mts` source into a runnable OCI 1.1 Container (+ `<module>.mts` class)
+.\out\oci\bin\holo-build.exe ..\sysroot\policy.mts --module=b8g_policy --out=..\sysroot\.awesome-oci\b8g-policy
 
-# Inspect an OCI image without running it (or emit a runtime-agnostic .mts with --mts)
-.\out\oci\bin\holo-inspect.exe ..\interface\stealify-lang\.awesome-oci\stealify-demo
-.\out\oci\bin\holo-inspect.exe ..\interface\stealify-lang\stealify-demo.dll stealify_demo --mts
+# Pack any file into a passive, policy-less OCI 1.1 Volume (`holo-run` refuses execution)
+.\out\oci\bin\holo-build.exe --volume ..\README.md --out=..\sysroot\.awesome-oci\readme-vol
+
+# Inspect an OCI image without running it (or print its generated JS/TS class with --mts)
+.\out\oci\bin\holo-inspect.exe ..\sysroot\.awesome-oci\b8g-policy
+.\out\oci\bin\holo-inspect.exe ..\sysroot\.awesome-oci\b8g-policy --mts
 
 # Verify SHA-512 + b8g-policy and execute a method directly
-.\out\oci\bin\holo-run.exe ..\interface\stealify-lang\.awesome-oci\stealify-demo add 40 2
+.\out\oci\bin\holo-run.exe ..\sysroot\.awesome-oci\b8g-policy policyAdmissible 15 5 3 2 2 1
 ```
 
 ## Self-Hosting Bootstrap (Auditable Local OCI CAS)
