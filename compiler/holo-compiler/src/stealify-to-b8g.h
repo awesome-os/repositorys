@@ -290,6 +290,29 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
   }
 }
 
+static bool cg_eval_const_expr(const b8g_cg_t *cg, int expr_idx, int64_t *out) {
+  if (expr_idx < 0 || expr_idx >= cg->prog->expr_count) return false;
+  const sl_expr_t *e = &cg->prog->exprs[expr_idx];
+  if (e->kind == SL_E_NUM) { *out = e->num; return true; }
+  if (e->kind == SL_E_VAR) {
+    if (strcmp(e->name, "B8G_TARGET_ISA") == 0) { *out = 1; return true; }
+    if (strcmp(e->name, "B8G_TARGET_C11") == 0) { *out = 0; return true; }
+    if (strcmp(e->name, "B8G_TARGET_JS") == 0)  { *out = 0; return true; }
+    return cg_lookup_const(cg, e->name, out);
+  }
+  if (e->kind == SL_E_BIN) {
+    int64_t l = 0, r = 0;
+    if (!cg_eval_const_expr(cg, e->left, &l) || !cg_eval_const_expr(cg, e->right, &r))
+      return false;
+    switch (e->op) {
+      case SL_OP_EQ: *out = (l == r) ? 1 : 0; return true;
+      case SL_OP_NE: *out = (l != r) ? 1 : 0; return true;
+      default: return false;
+    }
+  }
+  return false;
+}
+
 static void cg_emit_stmt(b8g_cg_t *cg, int stmt_idx) {
   if (stmt_idx < 0 || stmt_idx >= cg->prog->stmt_count || cg->error) return;
   const sl_stmt_t *s = &cg->prog->stmts[stmt_idx];
@@ -317,6 +340,13 @@ static void cg_emit_stmt(b8g_cg_t *cg, int stmt_idx) {
     }
 
     case SL_S_IF: {
+      /* Compile-time dead-branch elimination (replaces C #ifdef!) */
+      int64_t cval = 0;
+      if (cg_eval_const_expr(cg, s->cond_expr, &cval)) {
+        if (cval != 0) cg_emit_stmt(cg, s->then_stmt);
+        else if (s->else_stmt >= 0) cg_emit_stmt(cg, s->else_stmt);
+        return;
+      }
       cg_emit_expr(cg, s->cond_expr, 10u, 10u);
       cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
       uint32_t br_false = cg_emit(cg, b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, 0u));

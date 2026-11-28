@@ -2,15 +2,16 @@
 /**
  * sysroot/policy.mts - Stage-1 StealifyLang rewrite of the B8G Policy Gate.
  *
- * Runs directly as erasable TypeScript in dev, AND compiles via `holo-build`
- * to a freestanding C11 `COMPONENT_MODULE` + OCI 1.1 image + `B8gPolicy` class.
+ * Imports canonical constants directly from `constants.mts` (Rollup-style
+ * AST tree-shaking drops all 66 unused constants automatically!).
  */
 import type { u32, u64 } from '../interface/stealify-lang/types.mts';
-
-export const POLICY_OK: u32 = 0;
-export const POLICY_ERR_DISPLAY: u32 = 1;
-export const POLICY_ERR_CAPABILITY: u32 = 4;
-export const POLICY_ERR_PERSONA: u32 = 32;
+import {
+  B8G_POLICY_OK,
+  B8G_POLICY_ERR_DISPLAY,
+  B8G_POLICY_ERR_CAPABILITY,
+  B8G_POLICY_ERR_PERSONA,
+} from '../interface/stealify-lang/constants.mts';
 
 export function policyMeetMask(callerMask: u64, reqMask: u64): u64 {
   return callerMask & reqMask;
@@ -31,15 +32,15 @@ export function policyAdmissible(
   callerPersona: u32,
   reqPersona: u32,
 ): u32 {
-  let violations: u32 = POLICY_OK;
+  let violations: u32 = B8G_POLICY_OK;
   if (callerDisplay < reqDisplay) {
-    violations = violations | POLICY_ERR_DISPLAY;
+    violations = violations | B8G_POLICY_ERR_DISPLAY;
   }
   if (((callerMask & reqMask) ^ reqMask) !== 0) {
-    violations = violations | POLICY_ERR_CAPABILITY;
+    violations = violations | B8G_POLICY_ERR_CAPABILITY;
   }
   if (callerPersona < reqPersona) {
-    violations = violations | POLICY_ERR_PERSONA;
+    violations = violations | B8G_POLICY_ERR_PERSONA;
   }
   return violations;
 }

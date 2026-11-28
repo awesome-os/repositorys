@@ -92,6 +92,7 @@ typedef struct {
   char name[64];
   char ts_type[16];
   int64_t val;
+  bool exported;
 } sl_ast_const_t;
 
 typedef struct {
@@ -880,9 +881,127 @@ static bool sl_ast_parse_func_decl(sl_ast_parser_t *p, bool exported) {
   return fn->body_stmt >= 0 && !p->error;
 }
 
-static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
-  if (path == NULL || out == NULL) return false;
-  memset(out, 0, sizeof(*out));
+static void sl_resolve_rel_path(const char *base_file, const char *rel,
+                                char *out, size_t cap) {
+  char dir[512];
+  snprintf(dir, sizeof(dir), "%s", base_file);
+  char *s1 = strrchr(dir, '/');
+  char *s2 = strrchr(dir, '\\');
+  char *sep = (s1 > s2) ? s1 : s2;
+  if (sep) *sep = '\0';
+  else snprintf(dir, sizeof(dir), ".");
+  snprintf(out, cap, "%s/%s", dir, rel);
+}
+
+static void sl_mark_expr(const sl_ast_prog_t *prog, int idx,
+                         bool *live_consts, bool *live_funcs, bool *changed) {
+  if (idx < 0 || idx >= prog->expr_count) return;
+  const sl_expr_t *e = &prog->exprs[idx];
+  if (e->kind == SL_E_VAR) {
+    for (uint32_t i = 0; i < prog->const_count; ++i) {
+      if (!live_consts[i] && strcmp(prog->consts[i].name, e->name) == 0) {
+        live_consts[i] = true;
+        *changed = true;
+      }
+    }
+  } else if (e->kind == SL_E_BIN) {
+    sl_mark_expr(prog, e->left, live_consts, live_funcs, changed);
+    sl_mark_expr(prog, e->right, live_consts, live_funcs, changed);
+  } else if (e->kind == SL_E_CALL) {
+    for (uint32_t i = 0; i < prog->func_count; ++i) {
+      if (!live_funcs[i] && strcmp(prog->funcs[i].name, e->name) == 0) {
+        live_funcs[i] = true;
+        *changed = true;
+      }
+    }
+    for (int a = 0; a < e->arg_count; ++a) {
+      sl_mark_expr(prog, e->args[a], live_consts, live_funcs, changed);
+    }
+  }
+}
+
+static void sl_mark_stmt(const sl_ast_prog_t *prog, int idx,
+                         bool *live_consts, bool *live_funcs, bool *changed) {
+  if (idx < 0 || idx >= prog->stmt_count) return;
+  const sl_stmt_t *s = &prog->stmts[idx];
+  switch (s->kind) {
+    case SL_S_BLOCK:
+      for (int i = 0; i < s->count; ++i)
+        sl_mark_stmt(prog, s->stmts[i], live_consts, live_funcs, changed);
+      return;
+    case SL_S_LET:
+      sl_mark_expr(prog, s->init_expr, live_consts, live_funcs, changed);
+      return;
+    case SL_S_ASSIGN:
+      sl_mark_expr(prog, s->val_expr, live_consts, live_funcs, changed);
+      return;
+    case SL_S_IF:
+      sl_mark_expr(prog, s->cond_expr, live_consts, live_funcs, changed);
+      sl_mark_stmt(prog, s->then_stmt, live_consts, live_funcs, changed);
+      sl_mark_stmt(prog, s->else_stmt, live_consts, live_funcs, changed);
+      return;
+    case SL_S_WHILE:
+      sl_mark_expr(prog, s->cond_expr, live_consts, live_funcs, changed);
+      sl_mark_stmt(prog, s->body_stmt, live_consts, live_funcs, changed);
+      return;
+    case SL_S_FOR:
+      sl_mark_stmt(prog, s->init_stmt, live_consts, live_funcs, changed);
+      sl_mark_expr(prog, s->cond_expr, live_consts, live_funcs, changed);
+      sl_mark_stmt(prog, s->step_stmt, live_consts, live_funcs, changed);
+      sl_mark_stmt(prog, s->body_stmt, live_consts, live_funcs, changed);
+      return;
+    case SL_S_RETURN:
+      sl_mark_expr(prog, s->val_expr, live_consts, live_funcs, changed);
+      return;
+  }
+}
+
+/* Rollup-style AST tree-shaker: keeps only entry exports & reachable symbols. */
+static void sl_treeshake_prog(sl_ast_prog_t *prog) {
+  bool live_consts[SL_AST_MAX_CONSTS];
+  bool live_funcs[SL_AST_MAX_FUNCS];
+  memset(live_consts, 0, sizeof(live_consts));
+  memset(live_funcs, 0, sizeof(live_funcs));
+
+  for (uint32_t i = 0; i < prog->const_count; ++i) {
+    if (prog->consts[i].exported) live_consts[i] = true;
+  }
+  for (uint32_t i = 0; i < prog->func_count; ++i) {
+    if (prog->funcs[i].exported) live_funcs[i] = true;
+  }
+
+  bool changed = true;
+  while (changed) {
+    changed = false;
+    for (uint32_t i = 0; i < prog->func_count; ++i) {
+      if (live_funcs[i]) {
+        sl_mark_stmt(prog, prog->funcs[i].body_stmt, live_consts, live_funcs, &changed);
+      }
+    }
+  }
+
+  uint32_t nc = 0;
+  for (uint32_t i = 0; i < prog->const_count; ++i) {
+    if (live_consts[i]) prog->consts[nc++] = prog->consts[i];
+  }
+  prog->const_count = nc;
+
+  uint32_t nf = 0;
+  for (uint32_t i = 0; i < prog->func_count; ++i) {
+    if (live_funcs[i]) prog->funcs[nf++] = prog->funcs[i];
+  }
+  prog->func_count = nf;
+}
+
+static bool sl_parse_mts_unit(const char *path, sl_ast_prog_t *out,
+                              bool is_entry, char visited[][512],
+                              uint32_t *visited_count) {
+  for (uint32_t i = 0; i < *visited_count; ++i) {
+    if (strcmp(visited[i], path) == 0) return true; /* once-only dedup */
+  }
+  if (*visited_count < 32u) {
+    snprintf(visited[(*visited_count)++], 512u, "%s", path);
+  }
 
   char *src = host_read_text_file(path);
   if (src == NULL) return false;
@@ -895,23 +1014,53 @@ static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
 
   while (p.cur.kind != SL_T_EOF && !p.error) {
     if (p.cur.kind == SL_T_KW_IMPORT) {
+      /* Scan raw source line for `import ... from '...'` (skip `import type`) */
+      const char *imp_start = p.src + p.pos;
+      bool is_type_only = (strncmp(imp_start, "type", 4) == 0 &&
+                           isspace((unsigned char)imp_start[4]));
+      const char *semi = strchr(imp_start, ';');
+      if (!is_type_only && semi != NULL) {
+        const char *q1 = NULL;
+        for (const char *scan = imp_start; scan < semi; ++scan) {
+          if (*scan == '\'' || *scan == '"') { q1 = scan; break; }
+        }
+        if (q1 != NULL) {
+          char quote = *q1++;
+          const char *q2 = strchr(q1, quote);
+          if (q2 != NULL && q2 < semi) {
+            char rel[256];
+            size_t rlen = (size_t)(q2 - q1);
+            if (rlen >= sizeof(rel)) rlen = sizeof(rel) - 1u;
+            memcpy(rel, q1, rlen);
+            rel[rlen] = '\0';
+            if (host_has_suffix(rel, ".mts") && !host_has_suffix(rel, "types.mts")) {
+              char resolved[512];
+              sl_resolve_rel_path(path, rel, resolved, sizeof(resolved));
+              if (!sl_parse_mts_unit(resolved, out, false, visited, visited_count)) {
+                free(src);
+                return false;
+              }
+            }
+          }
+        }
+      }
       while (p.cur.kind != SL_T_SEMI && p.cur.kind != SL_T_EOF) {
         sl_ast_next_tok(&p);
       }
-      if (p.cur.kind == SL_T_SEMI) {
-        sl_ast_next_tok(&p);
-      }
+      if (p.cur.kind == SL_T_SEMI) sl_ast_next_tok(&p);
       continue;
     }
 
     bool exported = false;
     if (p.cur.kind == SL_T_KW_EXPORT) {
-      exported = true;
+      exported = is_entry;
       sl_ast_next_tok(&p);
     }
 
     if (p.cur.kind == SL_T_KW_CONST) {
+      uint32_t before = out->const_count;
       if (!sl_ast_parse_const_decl(&p)) break;
+      if (out->const_count > before) out->consts[before].exported = exported;
     } else if (p.cur.kind == SL_T_KW_FUNCTION) {
       if (!sl_ast_parse_func_decl(&p, exported)) break;
     } else {
@@ -923,6 +1072,16 @@ static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
   bool ok = !p.error;
   free(src);
   return ok;
+}
+
+static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
+  if (path == NULL || out == NULL) return false;
+  memset(out, 0, sizeof(*out));
+  char visited[32][512];
+  uint32_t visited_count = 0;
+  if (!sl_parse_mts_unit(path, out, true, visited, &visited_count)) return false;
+  sl_treeshake_prog(out);
+  return true;
 }
 
 #endif /* HOLO_COMPILER_SRC_STEALIFY_AST_H */

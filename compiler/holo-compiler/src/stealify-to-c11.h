@@ -238,6 +238,7 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
   fprintf(fp, "static int sl_mod_init(component_env_t *env, component_module_t *exports, const component_api_t *api) {\n");
   fprintf(fp, "  (void)env;\n  if (!b8g_api_is_compatible(api, 1)) return -1;\n  g_api = api;\n");
   for (uint32_t i = 0; i < prog->const_count; ++i) {
+    if (!prog->consts[i].exported) continue;
     fprintf(fp, "  api->%s(exports, \"%s\", %s);\n",
             sl_const_fn(prog->consts[i].ts_type), prog->consts[i].name, prog->consts[i].name);
   }
