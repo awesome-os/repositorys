@@ -6,7 +6,7 @@
 // - Container traits are plain `export const` values from `constants.mts`.
 // - Lifecycle hooks (`init`, `readiness`, `preStop`, `dispose`) are plain
 //   `export function` blobs — zero decorators, zero classes, 100% erasable TS.
-// - `holo-run` automatically executes `init -> readiness -> <method> -> preStop -> dispose`.
+// - `b8g-run` automatically executes `init -> readiness -> <method> -> preStop -> dispose`.
 
 import type { u32, u64 } from '../../interface/stealify-lang/types.mts';
 import {
@@ -17,7 +17,7 @@ import {
   B8G_SI_CAP_CAS_READ,
 } from '../../interface/stealify-lang/constants.mts';
 
-// Stamped directly into OCI 1.1 manifest.json policy annotations by holo-build
+// Stamped directly into OCI 1.1 manifest.json policy annotations by b8g-build
 export const CONTAINER_LIFETIME: u32 = B8G_LIFETIME_WARM_RAM;
 export const CONTAINER_LOCALITY: u32 = B8G_LOCALITY_LOCAL_RAM;
 export const CONTAINER_DISPLAY: u32 = B8G_DISPLAY_HEADLESS;

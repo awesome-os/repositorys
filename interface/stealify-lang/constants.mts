@@ -7,7 +7,7 @@
  * `sysroot/src/policy-axes.h`.
  *
  * Zero preprocessor text pasting. Runs directly in JS/TS and compiles via
- * `holo-build` into a verified `b8g_constants` OCI 1.1 container + class.
+ * `b8g-build` into a verified `b8g_constants` OCI 1.1 container + class.
  */
 import type { u32, u64 } from './types.mts';
 

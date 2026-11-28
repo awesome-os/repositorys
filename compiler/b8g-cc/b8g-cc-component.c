@@ -2,7 +2,7 @@
 /*
  * b8g-cc-component.c - Programmatic B8G Component ABI v2 wrapper for `b8g-cc`.
  *
- * Built via `holo-build` into `compiler/out/b8g-cc-oci` so JS/TS developers
+ * Built via `b8g-build` into `compiler/out/b8g-cc-oci` so JS/TS developers
  * get an auto-generated, runtime-agnostic `B8gCc` class (`b8g_cc.mts`) with
  * `compile()`, `buildOci()`, and `buildVolume()` — zero `child_process` glue.
  */
@@ -53,7 +53,7 @@ static void fn_build_oci(component_args_t *args) {
   resolve_oci_bin(bin, sizeof(bin));
 
   snprintf(cmd, sizeof(cmd),
-           "%s\"%s%sholo-build%s\" \"%s\" --module=%s --out=\"%s\"%s",
+           "%s\"%s%sb8g-build%s\" \"%s\" --module=%s --out=\"%s\"%s",
            host_cmd_open(), bin, HOST_SEP_STR, host_exe_ext(), src, mod, out_dir, host_cmd_close());
   g_api->return_i32(args, system(cmd));
 }
@@ -66,7 +66,7 @@ static void fn_build_volume(component_args_t *args) {
   resolve_oci_bin(bin, sizeof(bin));
 
   snprintf(cmd, sizeof(cmd),
-           "%s\"%s%sholo-build%s\" --volume \"%s\" --out=\"%s\"%s",
+           "%s\"%s%sb8g-build%s\" --volume \"%s\" --out=\"%s\"%s",
            host_cmd_open(), bin, HOST_SEP_STR, host_exe_ext(), file, out_dir, host_cmd_close());
   g_api->return_i32(args, system(cmd));
 }

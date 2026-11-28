@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * src/oci-run.h - Verified Native C11 OCI 1.1 Component Runtime (`holo-run`).
+ * src/oci-run.h - Verified Native C11 OCI 1.1 Component Runtime (`b8g-run`).
  *
  * Reads top-to-bottom:
  *   1. Read `<oci-dir>/manifest.json` for module name & binary SHA-512 digest.
@@ -56,7 +56,7 @@ static bool exec_b8g_fn_cas_blob(const char *blob_path, int call_argc,
   /* Tier-0 fallback to b8g-cpu interpreter for capability/ring opcodes */
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)count, 4096u);
   if (trap != B8G_TRAP_HALTED) {
-    fprintf(stderr, "holo-run (fn-cas): CPU trap %u\n", (unsigned)trap);
+    fprintf(stderr, "b8g-run (fn-cas): CPU trap %u\n", (unsigned)trap);
     return false;
   }
   if (out_val) *out_val = cpu.r[0];
@@ -147,13 +147,13 @@ static int run_b8g_isa_mem_container(const char *blob_path, const char *method_n
                                      int call_argc, char **call_argv) {
   FILE *fp = fopen(blob_path, "rb");
   if (!fp) {
-    fprintf(stderr, "holo-run (b8g-b8g): failed to open %s\n", blob_path);
+    fprintf(stderr, "b8g-run (b8g-b8g): failed to open %s\n", blob_path);
     return 1;
   }
   uint32_t hdr[2] = {0, 0};
   if (fread(hdr, sizeof(uint32_t), 2u, fp) != 2u || hdr[0] != B8G_BIN_MAGIC) {
     fclose(fp);
-    fprintf(stderr, "holo-run (b8g-b8g): invalid B8GI magic\n");
+    fprintf(stderr, "b8g-run (b8g-b8g): invalid B8GI magic\n");
     return 1;
   }
   uint32_t fn_count = hdr[1];
@@ -184,7 +184,7 @@ static int run_b8g_isa_mem_container(const char *blob_path, const char *method_n
     }
   }
   if (!found) {
-    fprintf(stderr, "holo-run (b8g-b8g): method '%s' not found in Mem-Container\n", method_name);
+    fprintf(stderr, "b8g-run (b8g-b8g): method '%s' not found in Mem-Container\n", method_name);
     return 1;
   }
 
@@ -239,7 +239,7 @@ static int run_b8g_isa_mem_container(const char *blob_path, const char *method_n
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, total_insns, 4096u);
   b8g_kernel_release(&k, task_id);
   if (trap != B8G_TRAP_HALTED) {
-    fprintf(stderr, "holo-run (b8g-b8g): CPU trap %u\n", (unsigned)trap);
+    fprintf(stderr, "b8g-run (b8g-b8g): CPU trap %u\n", (unsigned)trap);
     return 1;
   }
   printf("%llu\n", (unsigned long long)cpu.r[0]);
@@ -337,7 +337,7 @@ static void run_ret_str(component_args_t *a, const char *s, size_t len) {
 }
 static void run_throw(component_args_t *a, const char *msg) {
   if (!a) return;
-  fprintf(stderr, "holo-run error: %s\n", msg ? msg : "component error");
+  fprintf(stderr, "b8g-run error: %s\n", msg ? msg : "component error");
   a->threw = true;
 }
 
@@ -356,30 +356,13 @@ static const component_api_t g_run_api = {
 };
 
 static inline uint8_t parse_display_rank(const char *s) {
-  if (!s) return B8G_DISPLAY_SECTIUM_ART;
-  if (strcmp(s, "headless") == 0) return B8G_DISPLAY_HEADLESS;
-  if (strcmp(s, "background") == 0) return B8G_DISPLAY_BACKGROUND;
-  if (strcmp(s, "interactive") == 0) return B8G_DISPLAY_INTERACTIVE;
-  if (strcmp(s, "sectium-art") == 0) return B8G_DISPLAY_SECTIUM_ART;
-  return B8G_DISPLAY_SECTIUM_ART; /* fail closed */
+  return s ? b8g_lattice_parse_display(s, strlen(s)) : B8G_DISPLAY_SECTIUM_ART;
 }
-
 static inline uint8_t parse_locality_zone(const char *s) {
-  if (!s) return B8G_LOCALITY_PUBLIC_EDGE;
-  if (strcmp(s, "local-ram") == 0) return B8G_LOCALITY_LOCAL_RAM;
-  if (strcmp(s, "lan") == 0) return B8G_LOCALITY_LAN;
-  if (strcmp(s, "region") == 0) return B8G_LOCALITY_REGION;
-  if (strcmp(s, "public-edge") == 0) return B8G_LOCALITY_PUBLIC_EDGE;
-  return B8G_LOCALITY_PUBLIC_EDGE; /* fail closed */
+  return s ? b8g_lattice_parse_locality(s, strlen(s)) : B8G_LOCALITY_PUBLIC_EDGE;
 }
-
 static inline uint8_t parse_persona_plane(const char *s) {
-  if (!s) return B8G_PERSONA_KERNEL_AUDIT;
-  if (strcmp(s, "consumer") == 0) return B8G_PERSONA_CONSUMER;
-  if (strcmp(s, "creator") == 0) return B8G_PERSONA_CREATOR;
-  if (strcmp(s, "devops") == 0) return B8G_PERSONA_DEVOPS;
-  if (strcmp(s, "kernel-audit") == 0) return B8G_PERSONA_KERNEL_AUDIT;
-  return B8G_PERSONA_KERNEL_AUDIT; /* fail closed */
+  return s ? b8g_lattice_parse_persona(s, strlen(s)) : B8G_PERSONA_KERNEL_AUDIT;
 }
 
 static int cmd_oci_run(const char *oci_dir, const char *method_name,
@@ -389,7 +372,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   snprintf(man_path, sizeof(man_path), "%s%smanifest.json", oci_dir, HOLO_SEP_STR);
   char *manifest = host_read_text_file(man_path);
   if (!manifest) {
-    fprintf(stderr, "holo-run: missing OCI manifest %s\n", man_path);
+    fprintf(stderr, "b8g-run: missing OCI manifest %s\n", man_path);
     return 1;
   }
 
@@ -401,7 +384,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   if (!has_policy) {
     free(manifest);
     fprintf(stderr,
-            "holo-run: '%s' has no b8g-policy (passive Volume, not a runnable Container)\n",
+            "b8g-run: '%s' has no b8g-policy (passive Volume, not a runnable Container)\n",
             oci_dir);
     return 1;
   }
@@ -427,7 +410,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
                     find_fn_cas_digest(manifest, method_name, fn_cas_hex);
   if (!ok) {
     free(manifest);
-    fprintf(stderr, "holo-run: invalid OCI component manifest\n");
+    fprintf(stderr, "b8g-run: invalid OCI component manifest\n");
     return 1;
   }
 
@@ -436,7 +419,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   if (violations != B8G_POLICY_OK) {
     free(manifest);
     fprintf(stderr,
-            "holo-run: policy gate denied execution (violations=0x%x)\n",
+            "b8g-run: policy gate denied execution (violations=0x%x)\n",
             (unsigned)violations);
     return 1;
   }
@@ -453,7 +436,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
             !sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
             !exec_b8g_fn_cas_blob(hook_blob, 0, NULL, &hook_val) || hook_val == 0u) {
           free(manifest);
-          fprintf(stderr, "holo-run: lifecycle hook 'init' failed (fail-closed)\n");
+          fprintf(stderr, "b8g-run: lifecycle hook 'init' failed (fail-closed)\n");
           return 1;
         }
       }
@@ -466,7 +449,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
             !sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
             !exec_b8g_fn_cas_blob(hook_blob, 1, r_argv, &hook_val) || hook_val == 0u) {
           free(manifest);
-          fprintf(stderr, "holo-run: lifecycle probe 'readiness' denied (fail-closed)\n");
+          fprintf(stderr, "b8g-run: lifecycle probe 'readiness' denied (fail-closed)\n");
           return 1;
         }
       }
@@ -478,7 +461,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
         !sha512_file(fn_blob, fn_actual) || strcmp(fn_actual, fn_cas_hex) != 0 ||
         !exec_b8g_fn_cas_blob(fn_blob, call_argc, call_argv, &fn_res)) {
       free(manifest);
-      fprintf(stderr, "holo-run (fn-cas): verification/execution FAILED for %s\n", fn_blob);
+      fprintf(stderr, "b8g-run (fn-cas): verification/execution FAILED for %s\n", fn_blob);
       return 1;
     }
 
@@ -504,7 +487,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   char blob_path[768], actual_hex[129] = {0};
   if (!oci_resolve_blob_path(oci_dir, layer_dig + 7, blob_path, sizeof(blob_path)) ||
       !sha512_file(blob_path, actual_hex) || strcmp(actual_hex, layer_dig + 7) != 0) {
-    fprintf(stderr, "holo-run: SHA-512 verification FAILED for %s (refusing to execute)\n",
+    fprintf(stderr, "b8g-run: SHA-512 verification FAILED for %s (refusing to execute)\n",
             blob_path);
     return 1;
   }
@@ -519,18 +502,18 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
 #if defined(_WIN32)
   const char *tmp = getenv("TEMP");
   if (!tmp) tmp = ".";
-  snprintf(staged, sizeof(staged), "%s\\holo-run-%.16s.dll", tmp, actual_hex);
+  snprintf(staged, sizeof(staged), "%s\\b8g-run-%.16s.dll", tmp, actual_hex);
 #else
-  snprintf(staged, sizeof(staged), "/tmp/holo-run-%.16s.so", actual_hex);
+  snprintf(staged, sizeof(staged), "/tmp/b8g-run-%.16s.so", actual_hex);
 #endif
   if (!holo_exists(staged) && !oci_copy_file(blob_path, staged)) {
-    fprintf(stderr, "holo-run: failed staging verified blob to %s\n", staged);
+    fprintf(stderr, "b8g-run: failed staging verified blob to %s\n", staged);
     return 1;
   }
 
   holo_dl_t lib = inspect_dl_open(staged);
   if (!lib) {
-    fprintf(stderr, "holo-run: failed loading staged component %s\n", staged);
+    fprintf(stderr, "b8g-run: failed loading staged component %s\n", staged);
     return 1;
   }
 
@@ -539,7 +522,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   void *sym_raw = inspect_dl_sym(lib, sym_name);
   if (!sym_raw) {
     inspect_dl_close(lib);
-    fprintf(stderr, "holo-run: symbol %s not found\n", sym_name);
+    fprintf(stderr, "b8g-run: symbol %s not found\n", sym_name);
     return 1;
   }
 
@@ -549,14 +532,14 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
       (const component_module_descriptor_t *)reg_fn();
   if (!b8g_module_descriptor_is_valid(desc, COMPONENT_API_VERSION)) {
     inspect_dl_close(lib);
-    fprintf(stderr, "holo-run: invalid 'LOAB' descriptor\n");
+    fprintf(stderr, "b8g-run: invalid 'LOAB' descriptor\n");
     return 1;
   }
 
   g_run_method_count = 0;
   if (desc->init_fn(NULL, NULL, &g_run_api) != 0) {
     inspect_dl_close(lib);
-    fprintf(stderr, "holo-run: component init_fn failed\n");
+    fprintf(stderr, "b8g-run: component init_fn failed\n");
     return 1;
   }
 
@@ -569,7 +552,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   }
   if (!target_fn) {
     inspect_dl_close(lib);
-    fprintf(stderr, "holo-run: method '%s' not exported by '%s'\n", method_name, mod_name);
+    fprintf(stderr, "b8g-run: method '%s' not exported by '%s'\n", method_name, mod_name);
     return 1;
   }
 

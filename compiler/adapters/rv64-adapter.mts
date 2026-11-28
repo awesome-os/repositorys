@@ -70,7 +70,7 @@ export function rv64EncodeI(
 }
 
 // Translate a single 32-bit b8g-b8g instruction word into a 32-bit RV64IM / custom-0 word.
-// Self-contained leaf function so holo-build emits a standalone `application/vnd.b8g.fn.v1`
+// Self-contained leaf function so b8g-build emits a standalone `application/vnd.b8g.fn.v1`
 // CAS blob that executes directly on the Tier-1 x86_64 W^X JIT.
 export function b8gToRv64(insn: u32): u32 {
   let op: u32 = (insn >> 26) & 0x3F;

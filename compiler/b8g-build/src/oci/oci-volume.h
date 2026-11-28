@@ -7,6 +7,7 @@
 #pragma once
 
 #include "oci-build.h"
+#include "b8g-lattice.h"
 #if !defined(_WIN32)
 #include <dirent.h>
 #endif
@@ -602,8 +603,10 @@ static bool holo_materialize_boot_stub(const char *root, int kind,
   for (int i = 0; i < 3; ++i) {
     snprintf(cmd, sizeof(cmd),
              HOLO_CMD_OPEN "\"%s%sclang%s\" -target %s -ffreestanding -fno-stack-protector "
-             "-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -I\"%s%skernel\" -c \"%s%skernel%s%s%s%s\" -o \"%s\"" HOLO_CMD_CLOSE,
+             "-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -I\"%s%skernel\" -I\"%s%ssysroot%sinclude\" "
+             "-c \"%s%skernel%s%s%s%s\" -o \"%s\"" HOLO_CMD_CLOSE,
              bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT, tgt, root, HOLO_SEP_STR,
+             root, HOLO_SEP_STR, HOLO_SEP_STR,
              root, HOLO_SEP_STR, HOLO_SEP_STR,
              (i == 0) ? "boot" : "", (i == 0) ? HOLO_SEP_STR : "", files[i], objs[i]);
     if (system(cmd) != 0) return false;
@@ -701,7 +704,7 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
     printf("[boot]   loaded %s (%llu bytes, %llu entries)\n",
            vol_path, (unsigned long long)vlen, (unsigned long long)vh->count);
 
-    /* Fail closed on passive .b8g Volumes (no `b8g.policy` entry) */
+    /* Fail closed on passive .b8g Volumes or lattice admissibility violations */
     const b8g_slab_entry_t *pol = slab_find_fn(vol, vlen, "b8g.policy");
     if (!pol || pol->kind != B8G_BLOB_TXT || pol->blob_len == 0u ||
         pol->blob_off + pol->blob_len > vlen) {
@@ -710,7 +713,21 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
       if (tmp_vol[0]) remove(tmp_vol);
       return 1;
     }
-    printf("[policy] %.*s\n", (int)pol->blob_len, (const char *)(vol + pol->blob_off));
+    b8g_policy_t host_pol = {
+        B8G_BOUNDARY_HOST_WIN32, B8G_DISPLAY_HEADLESS, B8G_LIFETIME_DAEMON,
+        B8G_TRANSPORT_ARENA, B8G_LOCALITY_LOCAL_RAM, B8G_PERSONA_CONSUMER,
+        0u, 0u, 0u, 1u, 0u
+    };
+    uint32_t pol_viol = 0u;
+    if (!b8g_lattice_admit_json(&host_pol, (const char *)(vol + pol->blob_off),
+                                (size_t)pol->blob_len, NULL, &pol_viol)) {
+      fprintf(stderr, "[deny]   b8g-lattice rejected policy (violations=0x%x)\n",
+              (unsigned)pol_viol);
+      free(vol);
+      if (tmp_vol[0]) remove(tmp_vol);
+      return 1;
+    }
+    printf("[policy] ADMIT %.*s\n", (int)pol->blob_len, (const char *)(vol + pol->blob_off));
     uint64_t r_init = 0, r_ready = 0, r_req = 0;
     if (slab_run_fn(vol, vlen, "init", 0u, 0u, &r_init) &&
         slab_run_fn(vol, vlen, "readiness", 0x23u, 0u, &r_ready) &&

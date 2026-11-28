@@ -6,7 +6,7 @@
  *   1. Host silicon (`cc\`...\`` over LLVM 22): hardware `popcnt` / `ctz`
  *      compiled & cached by SHA-512 in microseconds.
  *   2. Native `b8g-b8g` ISA (`b8gGate` / `b8gAsm`): compiles a `.mts` module
- *      with raw 1-cycle `b8g-b8g` opcodes via `holo-build --target=b8g-b8g`
+ *      with raw 1-cycle `b8g-b8g` opcodes via `b8g-build --target=b8g-b8g`
  *      and executes it on `kernel/b8g-cpu.c`.
  */
 import assert from 'node:assert/strict';
@@ -48,18 +48,18 @@ export function rawXor(a: u64, b: u64): u64 {
 
 const ociOut = resolve(tmpDir, 'fast-gate-oci');
 execFileSync(
-  resolve(ociBin, 'holo-build.exe'),
+  resolve(ociBin, 'b8g-build.exe'),
   ['--target=b8g-b8g', asmMts, '--module=fast_gate', `--out=${ociOut}`],
   { stdio: 'pipe' },
 );
 
 const gateAllow = execFileSync(
-  resolve(ociBin, 'holo-run.exe'),
+  resolve(ociBin, 'b8g-run.exe'),
   [ociOut, 'fastGate', '15', '5'],
   { encoding: 'utf8' },
 ).trim();
 const xorOut = execFileSync(
-  resolve(ociBin, 'holo-run.exe'),
+  resolve(ociBin, 'b8g-run.exe'),
   [ociOut, 'rawXor', '15', '5'],
   { encoding: 'utf8' },
 ).trim();

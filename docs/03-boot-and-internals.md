@@ -17,7 +17,7 @@ you actually target (e.g. using `b8g-boot-libcontainer` in `wslc`/Docker require
 | **`b8g-boot-uefi`** | [`kernel/boot/uefi-boot.c`](../kernel/boot/uefi-boot.c) → `b8g-boot.efi` (`14.3 KB` PE32+) | Bare-metal UEFI / Hyper-V Gen 2 (`awesome-os.iso`) | `b8g-boot --uefi init.b8g --out=awesome-os.iso` |
 | **`b8g-boot-libcontainer`** | [`kernel/boot/linux-boot.c`](../kernel/boot/linux-boot.c) → `b8g-boot.elf` (`12.4 KB` static ELF, 4 raw syscalls, `0` libc) | `wslc` / Docker / Podman / K8s (`FROM scratch` OCI `.tar`) | `b8g-boot --libcontainer init.b8g --out=awesome-os-wslc.tar` |
 | **`b8g-boot-web`** | [`kernel/boot/web-boot.c`](../kernel/boot/web-boot.c) → `b8g-boot.wasm` (freestanding `wasm32`, `0` Emscripten) | Browser, Cloudflare Workers, Deno, Bun, WASI | `b8g-boot --web --out=b8g-boot.wasm` |
-| **`b8g-boot-node`** | [`interface/core/b8g-kernel/nodejs/`](../interface/core/b8g-kernel/nodejs/nodejs.md) (`b8g-abi.node` + `holo-jit.dll`) | Node.js ESM (`0` `node-gyp`) | See [Chapter 02](./02-stealify-and-js.md) |
+| **`b8g-boot-node`** | [`interface/core/b8g-kernel/nodejs/`](../interface/core/b8g-kernel/nodejs/nodejs.md) (`b8g-abi.node` + `b8g-jit.dll`) | Node.js ESM (`0` `node-gyp`) | See [Chapter 02](./02-stealify-and-js.md) |
 | **`b8g-boot-v8`** | `b8g-build --target=v8` (`v8::CFunction`) + [`lo/node-abi/`](../interface/core/b8g-kernel/lo/node-abi/node_abi_lo.c) | Direct V8 isolate (`0` `api.js` / `gen.js`) | `b8g-build --target=v8 src.mts --module=m --out=out` |
 
 Both bare-metal UEFI and Linux OCI share the single freestanding boot core
@@ -38,7 +38,7 @@ and in-kernel materialization of embedded child `vol` containers).
   - [`include/b8g-si.h`](../sysroot/include/b8g-si.h) / [`b8g-si.c`](../sysroot/b8g-si.c): 5 post-POSIX verbs (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`).
   - [`include/b8g-policy.h`](../sysroot/include/b8g-policy.h) / [`policy.mts`](../sysroot/policy.mts): 32-byte 7-axis execution policy gate.
 - **`compiler/`** — Pure C11 LLVM 22 toolchain (zero PowerShell, zero Node, zero Zig, zero OpenSSL):
-  - [`b8g-build/b8g-build.c`](../compiler/b8g-build/b8g-build.c): Multicall binary (`b8g-build`, `stealify-build`, `b8g-ls`, `b8g-boot`, `holo-build`, `holo-inspect`, `holo-run`, `bootstrap`, `check`, `gate`).
+  - [`b8g-build/b8g-build.c`](../compiler/b8g-build/b8g-build.c): Multicall binary (`b8g-build`, `stealify-build`, `b8g-ls`, `b8g-boot`, `b8g-build`, `b8g-inspect`, `b8g-run`, `bootstrap`, `check`, `gate`).
   - [`b8g-cc/b8g-cc.c`](../compiler/b8g-cc/b8g-cc.c): Raw C11/C++20 cross-compiler driver (`--target=<arch>-b8g`).
   - [`adapters/`](../compiler/adapters/rv64-adapter.mts): Pure StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`).
 - **`interface/`** — Legacy & ecosystem adapters layered strictly on top of `sysroot/` + `kernel/`:

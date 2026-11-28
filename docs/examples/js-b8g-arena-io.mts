@@ -42,34 +42,34 @@ export function wipeThenTrap(offset: u64): u64 {
 
 const ociOut = resolve(tmpDir, 'arena-io-oci');
 execFileSync(
-  resolve(ociBin, 'holo-build.exe'),
+  resolve(ociBin, 'b8g-build.exe'),
   ['--target=b8g-b8g', srcPath, '--module=arena_io', `--out=${ociOut}`],
   { stdio: 'pipe' },
 );
 
 const loaded = execFileSync(
-  resolve(ociBin, 'holo-run.exe'),
+  resolve(ociBin, 'b8g-run.exe'),
   [ociOut, 'storeAndLoad', '16', '1337'],
   { encoding: 'utf8' },
 ).trim();
 assert.equal(loaded, '1337');
 
 const kicked = execFileSync(
-  resolve(ociBin, 'holo-run.exe'),
+  resolve(ociBin, 'b8g-run.exe'),
   [ociOut, 'kickRing'],
   { encoding: 'utf8' },
 ).trim();
 assert.equal(kicked, '1');
 
 /* Out-of-bounds load (> 4096) MUST trap with B8G_TRAP_CAP_BOUNDS (3) */
-const oob = spawnSync(resolve(ociBin, 'holo-run.exe'), [ociOut, 'storeAndLoad', '8192', '1'], {
+const oob = spawnSync(resolve(ociBin, 'b8g-run.exe'), [ociOut, 'storeAndLoad', '8192', '1'], {
   encoding: 'utf8',
 });
 assert.notEqual(oob.status, 0);
 assert.match(oob.stderr, /CPU trap 3/);
 
 /* Load after b8gWipe(0) MUST trap with B8G_TRAP_CAP_TAG (2) */
-const uaf = spawnSync(resolve(ociBin, 'holo-run.exe'), [ociOut, 'wipeThenTrap', '16'], {
+const uaf = spawnSync(resolve(ociBin, 'b8g-run.exe'), [ociOut, 'wipeThenTrap', '16'], {
   encoding: 'utf8',
 });
 assert.notEqual(uaf.status, 0);

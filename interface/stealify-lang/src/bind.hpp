@@ -5,7 +5,7 @@
  * Lets native functions register directly via `mod.fn<add>("add")`:
  *   - Automatically deduces `component_type_t` param & return tags at compile time.
  *   - Generates the `component_args_t` unpacking trampoline with zero boilerplate.
- *   - Feeds exact typed metadata to `b8g-cc --b8g-emit-mts` & `holo-inspect`.
+ *   - Feeds exact typed metadata to `b8g-cc --b8g-emit-mts` & `b8g-inspect`.
  */
 #pragma once
 

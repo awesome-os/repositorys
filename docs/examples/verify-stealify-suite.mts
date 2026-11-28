@@ -3,8 +3,8 @@
 // docs/examples/verify-stealify-suite.mts
 //
 // Zero-dependency Node.js ESM end-to-end parity verifier for StealifyLang:
-// compiles each core `.mts` module with `holo-build --target=b8g-b8g`, executes
-// every test case on the Tier-1 x86_64 JIT (`holo-run`), and asserts 100%
+// compiles each core `.mts` module with `b8g-build --target=b8g-b8g`, executes
+// every test case on the Tier-1 x86_64 JIT (`b8g-run`), and asserts 100%
 // bit-exact parity against direct Node.js `await import(...)` execution.
 
 import { execFileSync } from 'node:child_process';
@@ -121,7 +121,7 @@ function parseHoloRunOutput(stdout: string): number {
   const last = lines[lines.length - 1] ?? '';
   const parsed = Number(last);
   if (!Number.isFinite(parsed)) {
-    throw new Error(`Unable to parse holo-run output: ${JSON.stringify(stdout)}`);
+    throw new Error(`Unable to parse b8g-run output: ${JSON.stringify(stdout)}`);
   }
   return normalizeU32(parsed);
 }
@@ -130,8 +130,8 @@ async function main(): Promise<void> {
   const scriptDir = dirname(fileURLToPath(import.meta.url));
   const repoRoot = resolve(scriptDir, '..', '..');
   const exeSuffix = process.platform === 'win32' ? '.exe' : '';
-  const holoBuildBin = join(repoRoot, 'compiler', 'out', 'oci', 'bin', `holo-build${exeSuffix}`);
-  const holoRunBin = join(repoRoot, 'compiler', 'out', 'oci', 'bin', `holo-run${exeSuffix}`);
+  const holoBuildBin = join(repoRoot, 'compiler', 'out', 'oci', 'bin', `b8g-build${exeSuffix}`);
+  const holoRunBin = join(repoRoot, 'compiler', 'out', 'oci', 'bin', `b8g-run${exeSuffix}`);
 
   const stageRoot = mkdtempSync(join(tmpdir(), 'stealify-verify-'));
   const rows: ResultRow[] = [];
@@ -211,7 +211,7 @@ async function main(): Promise<void> {
   const sep = widths.map((w) => '-'.repeat(w)).join('  ');
 
   console.log('');
-  console.log('StealifyLang End-to-End Parity Verification (Node.js ESM vs holo-build/holo-run Tier-1 JIT)');
+  console.log('StealifyLang End-to-End Parity Verification (Node.js ESM vs b8g-build/b8g-run Tier-1 JIT)');
   console.log(sep);
   console.log(fmtRow(headers));
   console.log(sep);

@@ -267,8 +267,8 @@ int main(int argc, char **argv) {
     char *sep = strrchr(inspect_path, '\\');
     char *fsep = strrchr(inspect_path, '/');
     if (fsep > sep) sep = fsep;
-    if (sep) snprintf(sep + 1, sizeof(inspect_path) - (size_t)(sep + 1 - inspect_path), "holo-inspect.exe");
-    else snprintf(inspect_path, sizeof(inspect_path), "holo-inspect.exe");
+    if (sep) snprintf(sep + 1, sizeof(inspect_path) - (size_t)(sep + 1 - inspect_path), "b8g-inspect.exe");
+    else snprintf(inspect_path, sizeof(inspect_path), "b8g-inspect.exe");
     char icmd[B8G_CMD_CAP];
     snprintf(icmd, sizeof(icmd), "\"\"%s\" \"%s\" \"%s\" --mts > \"%s\"\"",
              inspect_path, out_file, emit_module, emit_mts);

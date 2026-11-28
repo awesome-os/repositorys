@@ -5,7 +5,7 @@
 //
 // Maps b8g-b8g architectural registers r0..r15 1-to-1 onto physical AArch64
 // 64-bit registers x0..x15. All exports are standalone leaf functions so
-// holo-build emits independent `application/vnd.b8g.fn.v1` CAS blobs that
+// b8g-build emits independent `application/vnd.b8g.fn.v1` CAS blobs that
 // execute directly on the Tier-1 x86_64 W^X JIT.
 
 import type { u32 } from '../../interface/stealify-lang/types.mts';
@@ -42,7 +42,7 @@ export function arm64EncodeMovz(imm14: u32, rd: u32): u32 {
 }
 
 // Translate a single 32-bit b8g-b8g instruction word into a 32-bit AArch64 machine word.
-// Self-contained leaf function so holo-build emits a standalone `application/vnd.b8g.fn.v1`
+// Self-contained leaf function so b8g-build emits a standalone `application/vnd.b8g.fn.v1`
 // CAS blob that executes directly on the Tier-1 x86_64 W^X JIT.
 export function b8gToArm64(insn: u32): u32 {
   let op: u32 = (insn >> 26) & 0x3F;

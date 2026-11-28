@@ -38,13 +38,13 @@ static int dispatch_build_args(const char *root, int argc, char **argv, int star
   }
   if (is_volume) {
     if (!src || !out) {
-      fprintf(stderr, "usage: holo-build --volume <file> --out=<oci-dir>\n");
+      fprintf(stderr, "usage: b8g-build --volume <file> --out=<oci-dir>\n");
       return 1;
     }
     return cmd_oci_build_volume(src, out);
   }
   if (!src || !mod || !out) {
-    fprintf(stderr, "usage: holo-build [--target=b8g-b8g|b8g-si|v8] <src.c|src.cpp|src.mts> --module=<name> --out=<dir>\n");
+    fprintf(stderr, "usage: b8g-build [--target=b8g-b8g|b8g-si|v8] <src.c|src.cpp|src.mts> --module=<name> --out=<dir>\n");
     return 1;
   }
   if (target && strcmp(target, "b8g-b8g") == 0) return cmd_oci_build_b8g_isa(src, mod, out);
@@ -65,15 +65,14 @@ int main(int argc, char **argv) {
   char root[512], idx_path[640], llvm_bin[640];
   host_discover_root(root, sizeof(root));
 
-  /* Multicall argv[0] dispatch: holo-build, holo-run, holo-inspect */
+  /* Multicall argv[0] dispatch: b8g-build, stealify-build, b8g-run, b8g-inspect, b8g-ls, b8g-boot */
   const char *prog = (argc > 0 && argv[0]) ? holo_basename(argv[0]) : "b8g-build";
-  if (strncmp(prog, "holo-build", 10) == 0) return dispatch_build_args(root, argc, argv, 1);
-  if (strncmp(prog, "holo-run", 8) == 0) {
-    if (argc < 3) { fprintf(stderr, "usage: holo-run <oci-dir> <method> [args...]\n"); return 1; }
+  if (strncmp(prog, "b8g-run", 7) == 0) {
+    if (argc < 3) { fprintf(stderr, "usage: b8g-run <oci-dir> <method> [args...]\n"); return 1; }
     return cmd_oci_run(argv[1], argv[2], argc - 3, argv + 3);
   }
-  if (strncmp(prog, "holo-inspect", 12) == 0) {
-    if (argc < 2) { fprintf(stderr, "usage: holo-inspect <oci-dir | lib> [module] [--ts|--mts]\n"); return 1; }
+  if (strncmp(prog, "b8g-inspect", 11) == 0) {
+    if (argc < 2) { fprintf(stderr, "usage: b8g-inspect <oci-dir | lib> [module] [--ts|--mts]\n"); return 1; }
     const char *mod = (argc >= 3 && argv[2][0] != '-') ? argv[2] : NULL;
     return cmd_inspect_component(argv[1], mod, parse_inspect_fmt(argc, argv, 2));
   }

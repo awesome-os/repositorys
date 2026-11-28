@@ -1,10 +1,10 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /**
  * src/b8g-tag.mts - Zero-LLVM, zero-`node:*` StealifyLang tagged template
- * compiler (`b8g\`...\``) backed by the in-process `holo_jit` native component.
+ * compiler (`b8g\`...\``) backed by the in-process `b8g_jit` native component.
  *
  * Compiles and executes inline StealifyLang `.mts` template strings directly
- * in-process on the Tier-1 x86_64 W^X JIT via `b8g-abi.node` (`holo_jit`),
+ * in-process on the Tier-1 x86_64 W^X JIT via `b8g-abi.node` (`b8g_jit`),
  * with zero subprocess spawning and zero `node:*` imports.
  */
 import { loadB8gAbiAddon } from './addon-loader.mts';
@@ -32,7 +32,7 @@ function urlToNativePath(url: URL): string {
 }
 
 const holoJitLibPath = urlToNativePath(
-  new URL(`../../../compiler/out/oci/bin/holo-jit${libExt}`, import.meta.url),
+  new URL(`../../../compiler/out/oci/bin/b8g-jit${libExt}`, import.meta.url),
 );
 
 let cachedHoloJit: HoloJitComponent | null = null;
@@ -43,7 +43,7 @@ function getHoloJit(): HoloJitComponent {
     const addon = loadB8gAbiAddon();
     cachedHoloJit = addon.loadComponent<HoloJitComponent>(
       holoJitLibPath,
-      'holo_jit',
+      'b8g_jit',
     );
   }
   return cachedHoloJit;

@@ -7,7 +7,7 @@ zero `node_modules`, zero `tsc`, and zero hand-written `.d.ts` files**.
 
 ## 1. Zero-LLVM Start: Inline StealifyLang with ``b8g`...` ``
 
-Compile and run StealifyLang inline on the in-process Tier-1 x86_64 W^X JIT (`holo-jit.dll`) —
+Compile and run StealifyLang inline on the in-process Tier-1 x86_64 W^X JIT (`b8g-jit.dll`) —
 **zero `node:*` imports, zero C, zero LLVM, `< 0.01 ms` cache hit**:
 
 ```ts
@@ -34,7 +34,7 @@ node docs\examples\js-b8g-template.mts
 | :--- | :--- |
 | [`types.mts`](../interface/stealify-lang/types.mts) | Erasable machine scalar aliases (`bool`, `i32`, `u32`, `i64`, `u64`, `f64`) — erased in Node.js, lowered to exact widths by `stealify-build` / `b8g-build`. |
 | [`constants.mts`](../interface/stealify-lang/constants.mts) | 70 canonical typed B8G constants (`COMPONENT_*`, `B8G_VTABLE_*`, `B8G_SI_*`, `B8G_POLICY_*`) — zero `#define`. |
-| [`src/b8g-tag.mts`](../interface/stealify-lang/src/b8g-tag.mts) | Zero-Node ``b8g`...` `` tagged template compiler over `holo-jit.dll`. |
+| [`src/b8g-tag.mts`](../interface/stealify-lang/src/b8g-tag.mts) | Zero-Node ``b8g`...` `` tagged template compiler over `b8g-jit.dll`. |
 | [`index.mts`](../interface/stealify-lang/index.mts) | Outer JS/TS entry with C++20 ``cc`...` `` tagged template (`src/cc-tag.mts`, SHA-512 CAS cached). |
 | [`stealify.hpp`](../interface/stealify-lang/stealify.hpp) | Zero-STL C++20 strict-subset header (`-fno-exceptions -fno-rtti`, `stealify::Policy`, `operator^`, `STEALIFY_MODULE`). |
 | [`templates/README.md`](../interface/stealify-lang/templates/README.md) | Index of canonical zero-duplication StealifyLang modules (`policy.mts`, `holo-index.mts`, `holo-gate.mts`, etc.). |

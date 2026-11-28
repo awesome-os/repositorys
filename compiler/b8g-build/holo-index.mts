@@ -5,7 +5,7 @@
  * Pure StealifyLang B8G Volume/Executable (`.b8g`) binary index specification:
  * zero `#include`, zero `#define`, zero C duplication. Compiles directly to
  * Function-Granular OCI 1.1 CAS blobs (Tier-1 x86_64 JIT) or freestanding C11
- * via `holo-build --target=b8g-si`.
+ * via `b8g-build --target=b8g-si`.
  */
 import type { u32, u64 } from '../../interface/stealify-lang/types.mts';
 import { B8G_VTABLE_MAGIC_V3, B8G_LIFETIME_WARM_RAM } from '../../interface/stealify-lang/constants.mts';

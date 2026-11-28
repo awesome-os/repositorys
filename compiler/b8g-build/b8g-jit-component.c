@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * holo-jit-component.c - Programmatic B8G Component ABI v2 wrapper for the
+ * b8g-jit-component.c - Programmatic B8G Component ABI v2 wrapper for the
  * in-memory StealifyLang -> `b8g-b8g` ISA compiler + Tier-1 W^X x86_64 JIT.
  *
- * Exports `COMPONENT_MODULE(holo_jit, holo_jit_init)` with:
+ * Exports `COMPONENT_MODULE(b8g_jit, b8g_jit_init)` with:
  *   - `evalB8g(source: string, fnName: string, a0: f64, a1: f64, a2: f64) -> f64`
  *   - `sha512Hex(text: string) -> string`
  */
@@ -22,20 +22,20 @@ enum {
   HOLO_JIT_MAX_CPU_STEPS = 65536
 };
 
-typedef struct holo_jit_cache_entry {
+typedef struct b8g_jit_cache_entry {
   char sha512[HOLO_JIT_SHA512_BUF_LEN];
   b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
   uint32_t export_count;
   uint32_t code[B8G_BIN_MAX_INSNS];
   uint32_t code_len;
   bool used;
-} holo_jit_cache_entry_t;
+} b8g_jit_cache_entry_t;
 
-static holo_jit_cache_entry_t g_cache[HOLO_JIT_CACHE_CAP];
+static b8g_jit_cache_entry_t g_cache[HOLO_JIT_CACHE_CAP];
 static uint32_t g_cache_next = 0;
 static const component_api_t *g_api = NULL;
 
-static void holo_jit_sha512_hex(const uint8_t *data, size_t len,
+static void b8g_jit_sha512_hex(const uint8_t *data, size_t len,
                                 char out_hex[HOLO_JIT_SHA512_BUF_LEN]) {
   sha512_ctx_t ctx;
   sha512_init(&ctx);
@@ -43,7 +43,7 @@ static void holo_jit_sha512_hex(const uint8_t *data, size_t len,
   sha512_final_hex(&ctx, out_hex);
 }
 
-static const holo_jit_cache_entry_t *holo_jit_cache_lookup(const char *digest) {
+static const b8g_jit_cache_entry_t *b8g_jit_cache_lookup(const char *digest) {
   for (uint32_t i = 0; i < HOLO_JIT_CACHE_CAP; ++i) {
     if (g_cache[i].used && strcmp(g_cache[i].sha512, digest) == 0) {
       return &g_cache[i];
@@ -52,18 +52,18 @@ static const holo_jit_cache_entry_t *holo_jit_cache_lookup(const char *digest) {
   return NULL;
 }
 
-static const holo_jit_cache_entry_t *holo_jit_compile_cached(const char *src,
+static const b8g_jit_cache_entry_t *b8g_jit_compile_cached(const char *src,
                                                              size_t src_len) {
   char digest[HOLO_JIT_SHA512_BUF_LEN];
-  holo_jit_sha512_hex((const uint8_t *)src, src_len, digest);
+  b8g_jit_sha512_hex((const uint8_t *)src, src_len, digest);
 
-  const holo_jit_cache_entry_t *hit = holo_jit_cache_lookup(digest);
+  const b8g_jit_cache_entry_t *hit = b8g_jit_cache_lookup(digest);
   if (hit != NULL) return hit;
 
   uint32_t slot_idx = g_cache_next;
   g_cache_next = (g_cache_next + 1u) % HOLO_JIT_CACHE_CAP;
 
-  holo_jit_cache_entry_t *slot = &g_cache[slot_idx];
+  b8g_jit_cache_entry_t *slot = &g_cache[slot_idx];
   memset(slot, 0, sizeof(*slot));
 
   if (!stealify_compile_source_to_b8g(src, slot->exports, &slot->export_count,
@@ -85,7 +85,7 @@ static void fn_eval_b8g(component_args_t *args) {
   const char *src_raw = g_api->arg_string(args, 0, &src_len);
   char *src_buf = (char *)malloc(src_len + 1u);
   if (!src_buf) {
-    g_api->throw_error(args, "holo_jit.evalB8g: out of memory");
+    g_api->throw_error(args, "b8g_jit.evalB8g: out of memory");
     return;
   }
   if (src_len > 0u) memcpy(src_buf, src_raw, src_len);
@@ -109,10 +109,10 @@ static void fn_eval_b8g(component_args_t *args) {
     }
   }
 
-  const holo_jit_cache_entry_t *mod = holo_jit_compile_cached(src_buf, src_len);
+  const b8g_jit_cache_entry_t *mod = b8g_jit_compile_cached(src_buf, src_len);
   free(src_buf);
   if (!mod) {
-    g_api->throw_error(args, "holo_jit.evalB8g: stealify compilation failed");
+    g_api->throw_error(args, "b8g_jit.evalB8g: stealify compilation failed");
     return;
   }
 
@@ -124,7 +124,7 @@ static void fn_eval_b8g(component_args_t *args) {
     }
   }
   if (!found) {
-    g_api->throw_error(args, "holo_jit.evalB8g: exported function not found");
+    g_api->throw_error(args, "b8g_jit.evalB8g: exported function not found");
     return;
   }
 
@@ -174,7 +174,7 @@ static void fn_eval_b8g(component_args_t *args) {
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, mod->code, mod->code_len,
                                     HOLO_JIT_MAX_CPU_STEPS);
   if (trap != B8G_TRAP_HALTED) {
-    g_api->throw_error(args, "holo_jit.evalB8g: b8g_cpu_run trapped");
+    g_api->throw_error(args, "b8g_jit.evalB8g: b8g_cpu_run trapped");
     return;
   }
   g_api->return_f64(args, (double)cpu.r[0]);
@@ -185,7 +185,7 @@ static void fn_sha512_hex(component_args_t *args) {
   size_t len = 0;
   const char *text = g_api->arg_string(args, 0, &len);
   char hex[HOLO_JIT_SHA512_BUF_LEN];
-  holo_jit_sha512_hex((const uint8_t *)text, len, hex);
+  b8g_jit_sha512_hex((const uint8_t *)text, len, hex);
   g_api->return_string(args, hex, HOLO_JIT_SHA512_HEX_LEN);
 }
 
@@ -200,7 +200,7 @@ static const component_fast_call_def_t kEvalB8gDef = {
 static const component_fast_call_def_t kSha512HexDef = {
     "sha512Hex", NULL, fn_sha512_hex, COMPONENT_TYPE_STRING, 1, kSha512HexParams, false};
 
-static int holo_jit_init(component_env_t *env, component_module_t *exports,
+static int b8g_jit_init(component_env_t *env, component_module_t *exports,
                          const component_api_t *api) {
   (void)env;
   (void)stealify_compile_to_b8g_isa;
@@ -211,4 +211,4 @@ static int holo_jit_init(component_env_t *env, component_module_t *exports,
   return 0;
 }
 
-COMPONENT_MODULE(holo_jit, holo_jit_init)
+COMPONENT_MODULE(b8g_jit, b8g_jit_init)
