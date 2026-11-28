@@ -124,6 +124,38 @@ const SUITE: readonly ModuleSuite[] = [
     ],
   },
   {
+    moduleName: 'sha512',
+    relPath: 'compiler/holo-compiler/sha512.mts',
+    cases: [
+      { fn: 'rotr32', args: [0x12345678, 8], expected: 0x78123456, hex: true },
+      { fn: 'djb2Step32', args: [5381, 65], expected: 177638 },
+    ],
+  },
+  {
+    moduleName: 'b8g-c',
+    relPath: 'sysroot/b8g-c.mts',
+    cases: [
+      { fn: 'alignUp32', args: [65, 64], expected: 128 },
+      { fn: 'popcount32', args: [0xFF0F], expected: 12 },
+    ],
+  },
+  {
+    moduleName: 'stealify-lexer',
+    relPath: 'compiler/holo-compiler/stealify-lexer.mts',
+    cases: [
+      { fn: 'lexHexVal', args: [65], expected: 10 },
+      { fn: 'lexBinopPrec', args: [2], expected: 10 },
+    ],
+  },
+  {
+    moduleName: 'oci-policy',
+    relPath: 'compiler/holo-compiler/oci-policy.mts',
+    cases: [
+      { fn: 'ociTransportAllowed', args: [0xFF], expected: 0 },
+      { fn: 'ociContainerRunnable', args: [1, 7, 5, 0], expected: 1 },
+    ],
+  },
+  {
     moduleName: 'js-lifecycle-service',
     relPath: 'docs/examples/js-lifecycle-service.mts',
     cases: [
