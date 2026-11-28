@@ -314,6 +314,148 @@ static int cmd_pack_iso(const char *efi_path, const char *vol_path, const char *
   return 0;
 }
 
+/* ---- Minimal POSIX ustar + FROM scratch OCI `.tar` Builder (`wslc load`) ---- */
+
+typedef struct {
+  uint8_t *data;
+  size_t len, cap;
+} tar_buf_t;
+
+static bool tar_append(tar_buf_t *tb, const void *src, size_t n) {
+  if (tb->len + n > tb->cap) {
+    size_t ncap = tb->cap ? tb->cap * 2u : 65536u;
+    while (ncap < tb->len + n) ncap *= 2u;
+    uint8_t *p = (uint8_t *)realloc(tb->data, ncap);
+    if (!p) return false;
+    tb->data = p;
+    tb->cap = ncap;
+  }
+  memcpy(tb->data + tb->len, src, n);
+  tb->len += n;
+  return true;
+}
+
+static bool tar_add_file(tar_buf_t *tb, const char *name, const void *data,
+                         size_t sz, unsigned mode) {
+  uint8_t hdr[512];
+  memset(hdr, 0, sizeof(hdr));
+  snprintf((char *)hdr, 100u, "%s", name);
+  snprintf((char *)hdr + 100, 8u, "%07o", mode);
+  snprintf((char *)hdr + 108, 8u, "0000000");
+  snprintf((char *)hdr + 116, 8u, "0000000");
+  snprintf((char *)hdr + 124, 12u, "%011llo", (unsigned long long)sz);
+  snprintf((char *)hdr + 136, 12u, "00000000000");
+  memset(hdr + 148, ' ', 8u);
+  hdr[156] = '0'; /* regular file */
+  memcpy(hdr + 257, "ustar", 6u);
+  hdr[263] = '0'; hdr[264] = '0';
+  unsigned sum = 0;
+  for (size_t i = 0; i < 512u; ++i) sum += hdr[i];
+  snprintf((char *)hdr + 148, 8u, "%06o", sum);
+  hdr[154] = '\0'; hdr[155] = ' ';
+  if (!tar_append(tb, hdr, 512u)) return false;
+  if (sz > 0u && !tar_append(tb, data, sz)) return false;
+  size_t pad = (512u - (sz & 511u)) & 511u;
+  if (pad > 0u) {
+    uint8_t z[512];
+    memset(z, 0, pad);
+    if (!tar_append(tb, z, pad)) return false;
+  }
+  return true;
+}
+
+static bool tar_finish(tar_buf_t *tb) {
+  uint8_t z[1024];
+  memset(z, 0, sizeof(z));
+  return tar_append(tb, z, sizeof(z));
+}
+
+static int cmd_pack_oci_tar(const char *elf_path, const char *vol_path, const char *tar_path) {
+  size_t elf_len = 0, vol_len = 0;
+  uint8_t *elf = read_bin_all(elf_path, &elf_len);
+  uint8_t *vol = read_bin_all(vol_path, &vol_len);
+  if (!elf || !vol) {
+    free(elf); free(vol);
+    fprintf(stderr, "holo-compiler pack-oci-tar: failed to read %s or %s\n", elf_path, vol_path);
+    return 1;
+  }
+
+  /* 1. Build single FROM-scratch rootfs layer tar containing /b8g-boot + /init.b8g */
+  tar_buf_t layer = { NULL, 0, 0 };
+  bool ok = tar_add_file(&layer, "b8g-boot", elf, elf_len, 0755u) &&
+            tar_add_file(&layer, "init.b8g", vol, vol_len, 0644u) &&
+            tar_finish(&layer);
+  free(elf); free(vol);
+  if (!ok) { free(layer.data); return 1; }
+
+  char layer_sha[65] = {0};
+  sha256_mem(layer.data, layer.len, layer_sha);
+
+  /* 2. Build OCI image config + manifest + index.json + Docker manifest.json */
+  char cfg_json[1024];
+  int cfg_len = snprintf(
+      cfg_json, sizeof(cfg_json),
+      "{\"architecture\":\"amd64\",\"os\":\"linux\","
+      "\"config\":{\"Entrypoint\":[\"/b8g-boot\"]},"
+      "\"rootfs\":{\"type\":\"layers\",\"diff_ids\":[\"sha256:%s\"]}}\n",
+      layer_sha);
+  char cfg_sha[65] = {0};
+  sha256_mem(cfg_json, (size_t)cfg_len, cfg_sha);
+
+  char man_json[1024];
+  int man_len = snprintf(
+      man_json, sizeof(man_json),
+      "{\"schemaVersion\":2,\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\","
+      "\"config\":{\"mediaType\":\"application/vnd.oci.image.config.v1+json\","
+      "\"digest\":\"sha256:%s\",\"size\":%d},"
+      "\"layers\":[{\"mediaType\":\"application/vnd.oci.image.layer.v1.tar\","
+      "\"digest\":\"sha256:%s\",\"size\":%llu}]}\n",
+      cfg_sha, cfg_len, layer_sha, (unsigned long long)layer.len);
+  char man_sha[65] = {0};
+  sha256_mem(man_json, (size_t)man_len, man_sha);
+
+  char idx_json[1024];
+  int idx_len = snprintf(
+      idx_json, sizeof(idx_json),
+      "{\"schemaVersion\":2,\"mediaType\":\"application/vnd.oci.image.index.v1+json\","
+      "\"manifests\":[{\"mediaType\":\"application/vnd.oci.image.manifest.v1+json\","
+      "\"digest\":\"sha256:%s\",\"size\":%d,"
+      "\"annotations\":{\"org.opencontainers.image.ref.name\":\"awesome-os:b8g\"}}]}\n",
+      man_sha, man_len);
+
+  char docker_man[1024];
+  int dman_len = snprintf(
+      docker_man, sizeof(docker_man),
+      "[{\"Config\":\"blobs/sha256/%s\",\"RepoTags\":[\"awesome-os:b8g\"],"
+      "\"Layers\":[\"blobs/sha256/%s\"]}]\n",
+      cfg_sha, layer_sha);
+
+  const char *layout = "{\"imageLayoutVersion\":\"1.0.0\"}\n";
+  char p_layer[128], p_cfg[128], p_man[128];
+  snprintf(p_layer, sizeof(p_layer), "blobs/sha256/%s", layer_sha);
+  snprintf(p_cfg, sizeof(p_cfg), "blobs/sha256/%s", cfg_sha);
+  snprintf(p_man, sizeof(p_man), "blobs/sha256/%s", man_sha);
+
+  tar_buf_t out = { NULL, 0, 0 };
+  ok = tar_add_file(&out, "oci-layout", layout, strlen(layout), 0644u) &&
+       tar_add_file(&out, "index.json", idx_json, (size_t)idx_len, 0644u) &&
+       tar_add_file(&out, "manifest.json", docker_man, (size_t)dman_len, 0644u) &&
+       tar_add_file(&out, p_cfg, cfg_json, (size_t)cfg_len, 0644u) &&
+       tar_add_file(&out, p_man, man_json, (size_t)man_len, 0644u) &&
+       tar_add_file(&out, p_layer, layer.data, layer.len, 0644u) &&
+       tar_finish(&out);
+  free(layer.data);
+  if (!ok || !oci_write_bytes(tar_path, out.data, out.len)) {
+    free(out.data);
+    fprintf(stderr, "holo-compiler pack-oci-tar: failed writing %s\n", tar_path);
+    return 1;
+  }
+  printf("[holo-compiler] built FROM-scratch Linux OCI image -> %s (%llu bytes, awesome-os:b8g)\n",
+         tar_path, (unsigned long long)out.len);
+  free(out.data);
+  return 0;
+}
+
 /* ---- Flat-CAS `ls`: display `txt` / `bin` kind from metadata or content ---- */
 
 static bool ls_extract_u64(const char *obj, const char *key, uint64_t *out) {

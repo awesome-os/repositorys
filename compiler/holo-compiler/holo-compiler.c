@@ -103,6 +103,10 @@ int main(int argc, char **argv) {
     if (argc < 5) { fprintf(stderr, "usage: holo-compiler pack-iso <BOOTX64.EFI> <init.b8g> <out.iso>\n"); return 1; }
     return cmd_pack_iso(argv[2], argv[3], argv[4]);
   }
+  if (strcmp(argv[1], "pack-oci-tar") == 0) {
+    if (argc < 5) { fprintf(stderr, "usage: holo-compiler pack-oci-tar <b8g-boot.elf> <init.b8g> <out.tar>\n"); return 1; }
+    return cmd_pack_oci_tar(argv[2], argv[3], argv[4]);
+  }
   if (strcmp(argv[1], "inspect") == 0) {
     if (argc < 3) { fprintf(stderr, "usage: holo-compiler inspect <oci-dir | lib> [module] [--ts|--mts]\n"); return 1; }
     const char *mod = (argc >= 4 && argv[3][0] != '-') ? argv[3] : NULL;
