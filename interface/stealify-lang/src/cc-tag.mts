@@ -12,14 +12,18 @@
  *   `;
  *   makeScaler(3)(14); // => 42
  */
-import { execFileSync } from 'node:child_process';
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, writeFileSync } from 'node:fs';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  dirOf,
+  execFileSync,
+  existsSync,
+  mkdirSync,
+  resolve,
+  sha512Hex,
+  writeFileSync,
+} from '../host-node.mts';
 import { loadB8gAbiAddon } from './addon-loader.mts';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const __dirname = dirOf(import.meta.url);
 const repoRoot = resolve(__dirname, '../../..');
 const stealifyDir = resolve(__dirname, '..');
 const cacheRoot = resolve(stealifyDir, '.awesome-oci/cc-cache');
@@ -57,7 +61,7 @@ export function cc<T = unknown>(
   ...values: unknown[]
 ): T {
   const userSource = renderTemplate(strings, values);
-  const hash = createHash('sha512').update(userSource).digest('hex').slice(0, 16);
+  const hash = sha512Hex(userSource).slice(0, 16);
   const cached = loadedCache.get(hash);
   if (cached !== undefined) return cached as T;
 

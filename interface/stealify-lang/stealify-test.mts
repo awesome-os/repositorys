@@ -4,9 +4,7 @@
  *   Node.js -> b8g-abi.node -> stealify-demo.dll (StealifyLang C++20 subset)
  *   Node.js -> b8g-abi.node -> demo.dll (C11 vertical slice component)
  */
-import assert from 'node:assert/strict';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { assert, dirOf, resolve } from './host-node.mts';
 import {
   B8G_DISPLAY,
   B8G_POLICY_OK,
@@ -15,7 +13,7 @@ import {
   loadStealifyDemo,
 } from './index.mts';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const __dirname = dirOf(import.meta.url);
 
 const addon = loadB8gAbiAddon();
 assert.equal(addon.abiVersion, 2, 'b8g-abi.node must report Component ABI v2');

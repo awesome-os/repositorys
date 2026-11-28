@@ -2,12 +2,10 @@
 /**
  * src/addon-loader.mts - Locates and loads the native `b8g-abi.node` bridge.
  */
-import { createRequire } from 'node:module';
-import { dirname, resolve } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createRequire, dirOf, resolve } from '../host-node.mts';
 import type { B8gAbiAddon } from '../types.mts';
 
-const __dirname = dirname(fileURLToPath(import.meta.url));
+const __dirname = dirOf(import.meta.url);
 const require = createRequire(import.meta.url);
 
 export const DEFAULT_ADDON_PATH = resolve(

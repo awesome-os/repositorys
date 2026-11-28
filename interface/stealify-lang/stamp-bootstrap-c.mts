@@ -10,10 +10,16 @@
  *   node interface/stealify-lang/stamp-bootstrap-c.mts          # stamp all 7 files
  *   node interface/stealify-lang/stamp-bootstrap-c.mts --check  # verify zero drift
  */
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
+import {
+  dirOf,
+  existsSync,
+  join,
+  mkdirSync,
+  readFileSync,
+  resolve,
+  sha512Hex,
+  writeFileSync,
+} from './host-node.mts';
 import { ABI_STRUCTS } from './abi-schema.mts';
 import * as C from './constants.mts';
 import {
@@ -22,15 +28,14 @@ import {
   B8G_FONT_5X7,
 } from './display-tables.mts';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
-const REPO_ROOT = path.resolve(__dirname, '..', '..');
-const BOOTSTRAP_DIR = path.join(REPO_ROOT, 'bootstrap-c');
+const __dirname = dirOf(import.meta.url);
+const REPO_ROOT = resolve(__dirname, '..', '..');
+const BOOTSTRAP_DIR = join(REPO_ROOT, 'bootstrap-c');
 
 function sha512Short(relPath: string): string {
-  const fullPath = path.join(REPO_ROOT, relPath);
-  const raw = fs.readFileSync(fullPath);
-  return crypto.createHash('sha512').update(raw).digest('hex').slice(0, 16);
+  const fullPath = join(REPO_ROOT, relPath);
+  const raw = readFileSync(fullPath);
+  return sha512Hex(raw).slice(0, 16);
 }
 
 function banner(sourceRelPath: string, hash16: string): string {
@@ -677,12 +682,12 @@ const isCheck = process.argv.includes('--check');
 if (isCheck) {
   const mismatches: string[] = [];
   for (const [rel, expected] of outputs) {
-    const full = path.join(BOOTSTRAP_DIR, rel);
-    if (!fs.existsSync(full)) {
+    const full = join(BOOTSTRAP_DIR, rel);
+    if (!existsSync(full)) {
       mismatches.push(`MISSING: bootstrap-c/${rel}`);
       continue;
     }
-    const actual = fs.readFileSync(full, 'utf8');
+    const actual = readFileSync(full, 'utf8');
     if (actual !== expected) {
       mismatches.push(`DRIFT:   bootstrap-c/${rel}`);
     }
@@ -695,9 +700,9 @@ if (isCheck) {
   process.exit(0);
 } else {
   for (const [rel, content] of outputs) {
-    const full = path.join(BOOTSTRAP_DIR, rel);
-    fs.mkdirSync(path.dirname(full), { recursive: true });
-    fs.writeFileSync(full, content, 'utf8');
+    const full = join(BOOTSTRAP_DIR, rel);
+    mkdirSync(resolve(full, '..'), { recursive: true });
+    writeFileSync(full, content, 'utf8');
   }
   console.log(`[stamped] ${outputs.length} files into bootstrap-c/`);
 }
