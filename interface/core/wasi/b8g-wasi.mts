@@ -1,0 +1,168 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/**
+ * interface/core/wasi/b8g-wasi.mts
+ *
+ * Runtime-independent WASI Preview 1 host (`b8g-wasi`) — zero `node:*` imports,
+ * zero Wasmer, zero Emscripten. Runs unmodified `wasi_snapshot_preview1` `.wasm`
+ * binaries identically in Browser, Node.js, Deno, Bun, Workers, or `b8g-es` by
+ * projecting WASI syscalls onto pluggable B8G-SI host callbacks.
+ */
+
+export const WASI_ESUCCESS = 0;
+export const WASI_EBADF = 8;
+export const WASI_EINVAL = 28;
+export const WASI_ENOSYS = 52;
+
+export interface B8gWasiHost {
+  readonly args?: readonly string[];
+  readonly env?: Readonly<Record<string, string>>;
+  readonly onStdout?: (chunk: string) => void;
+  readonly onStderr?: (chunk: string) => void;
+  readonly nowNs?: () => bigint;
+  readonly randomFill?: (dst: Uint8Array) => void;
+}
+
+class WasiExit extends Error {
+  readonly code: number;
+  constructor(code: number) {
+    super(`wasi proc_exit(${code})`);
+    this.code = code;
+  }
+}
+
+export function createB8gWasiImports(
+  getMemory: () => WebAssembly.Memory,
+  host: B8gWasiHost = {},
+): Record<string, WebAssembly.ImportValue> {
+  const dec = new TextDecoder();
+  const enc = new TextEncoder();
+  const args = (host.args ?? ['b8g-wasi']).map((s) => enc.encode(`${s}\0`));
+  const envs = Object.entries(host.env ?? {}).map(([k, v]) => enc.encode(`${k}=${v}\0`));
+  const outFn = host.onStdout ?? ((s: string) => console.log(s));
+  const errFn = host.onStderr ?? ((s: string) => console.error(s));
+  const nowNs = host.nowNs ?? (() => BigInt(Math.floor(performance.now() * 1e6)));
+  const randFill = host.randomFill ?? ((b: Uint8Array) => { globalThis.crypto.getRandomValues(b); });
+
+  const view = (): DataView => new DataView(getMemory().buffer);
+  const bytes = (): Uint8Array => new Uint8Array(getMemory().buffer);
+
+  return {
+    args_sizes_get(argcPtr: number, bufSzPtr: number): number {
+      const dv = view();
+      let total = 0;
+      for (const a of args) total += a.length;
+      dv.setUint32(argcPtr, args.length, true);
+      dv.setUint32(bufSzPtr, total, true);
+      return WASI_ESUCCESS;
+    },
+    args_get(argvPtr: number, bufPtr: number): number {
+      const dv = view();
+      const mem = bytes();
+      let off = bufPtr;
+      for (let i = 0; i < args.length; ++i) {
+        dv.setUint32(argvPtr + i * 4, off, true);
+        mem.set(args[i], off);
+        off += args[i].length;
+      }
+      return WASI_ESUCCESS;
+    },
+    environ_sizes_get(cntPtr: number, bufSzPtr: number): number {
+      const dv = view();
+      let total = 0;
+      for (const e of envs) total += e.length;
+      dv.setUint32(cntPtr, envs.length, true);
+      dv.setUint32(bufSzPtr, total, true);
+      return WASI_ESUCCESS;
+    },
+    environ_get(envPtr: number, bufPtr: number): number {
+      const dv = view();
+      const mem = bytes();
+      let off = bufPtr;
+      for (let i = 0; i < envs.length; ++i) {
+        dv.setUint32(envPtr + i * 4, off, true);
+        mem.set(envs[i], off);
+        off += envs[i].length;
+      }
+      return WASI_ESUCCESS;
+    },
+    fd_write(fd: number, iovsPtr: number, iovsLen: number, nwrittenPtr: number): number {
+      if (fd !== 1 && fd !== 2) return WASI_EBADF;
+      const dv = view();
+      const mem = bytes();
+      let written = 0;
+      let text = '';
+      for (let i = 0; i < iovsLen; ++i) {
+        const ptr = dv.getUint32(iovsPtr + i * 8, true);
+        const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+        text += dec.decode(mem.subarray(ptr, ptr + len));
+        written += len;
+      }
+      if (text.length > 0) (fd === 1 ? outFn : errFn)(text);
+      dv.setUint32(nwrittenPtr, written, true);
+      return WASI_ESUCCESS;
+    },
+    fd_fdstat_get(fd: number, statPtr: number): number {
+      if (fd > 2) return WASI_EBADF;
+      const dv = view();
+      dv.setUint8(statPtr, 2); // filetype: character_device
+      dv.setUint16(statPtr + 2, 0, true);
+      dv.setBigUint64(statPtr + 8, 0n, true);
+      dv.setBigUint64(statPtr + 16, 0n, true);
+      return WASI_ESUCCESS;
+    },
+    fd_prestat_get(): number { return WASI_EBADF; },
+    fd_prestat_dir_name(): number { return WASI_EBADF; },
+    fd_close(): number { return WASI_ESUCCESS; },
+    fd_seek(): number { return WASI_ENOSYS; },
+    clock_time_get(_id: number, _prec: bigint, timePtr: number): number {
+      view().setBigUint64(timePtr, nowNs(), true);
+      return WASI_ESUCCESS;
+    },
+    random_get(bufPtr: number, bufLen: number): number {
+      randFill(bytes().subarray(bufPtr, bufPtr + bufLen));
+      return WASI_ESUCCESS;
+    },
+    proc_exit(code: number): never {
+      throw new WasiExit(code);
+    },
+  };
+}
+
+export interface B8gWasiResult {
+  readonly exitCode: number;
+  readonly stdout: string;
+  readonly stderr: string;
+}
+
+export async function runWasi(
+  wasmBytes: BufferSource,
+  host: B8gWasiHost = {},
+): Promise<B8gWasiResult> {
+  let stdout = '';
+  let stderr = '';
+  let memory: WebAssembly.Memory | null = null;
+  const imports = createB8gWasiImports(() => {
+    if (!memory) throw new Error('b8g-wasi: wasm module exports no memory');
+    return memory;
+  }, {
+    ...host,
+    onStdout: (s) => { stdout += s; host.onStdout?.(s); },
+    onStderr: (s) => { stderr += s; host.onStderr?.(s); },
+  });
+
+  const { instance } = await WebAssembly.instantiate(wasmBytes, {
+    wasi_snapshot_preview1: imports,
+  });
+  memory = instance.exports.memory as WebAssembly.Memory;
+  const start = instance.exports._start as (() => void) | undefined;
+  let exitCode = 0;
+  if (typeof start === 'function') {
+    try {
+      start();
+    } catch (err) {
+      if (err instanceof WasiExit) exitCode = err.code;
+      else throw err;
+    }
+  }
+  return { exitCode, stdout, stderr };
+}
