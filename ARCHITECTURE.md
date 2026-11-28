@@ -24,9 +24,8 @@ AwesomeOs is a **RAM-only, capability-based, post-Neumann operating system**:
    Tasks are consumer-counted (`b8g_kernel_retain` / `b8g_kernel_release`). When the last consumer
    releases, the kernel discards queued work, zeroes the task's RAM in place, bumps its generation,
    and notifies `guard.on_unloaded()`. Zombie processes are structurally impossible.
-4. **No V8 snapshot requirement:**
-   Startup is already `< 0.4 ms` via in-memory dynamic linking (`COMPONENT_MODULE` + external
-   reference table indices). Snapshots are optional, not a core dependency.
+4. **Auto-snapshottable `.b8g` core format (Btrfs-style seed volume + CoW diff, no V8 snapshot boilerplate):**
+   Startup is already `< 0.4 ms` without fragile V8 heap-snapshot pipelines — because the **`.b8g` format itself is natively auto-snapshottable**. Like a **Btrfs seed volume + self-deduplicating copy-on-write diff**, every `.b8g` slab is an immutable, 64-byte-aligned CAS image (`B8G_ARENA_V1` + SHA-512 blobs): live warm-RAM state or updates only emit the changed SHA-512 blocks as a tiny diff referencing the immutable seed `.b8g` (`arena-checkpoint.v3` OCI Referrer), giving instant clone, resume, and $O(1)$ rollback automatically.
 5. **Install = Run ($O(1)$) via OCI 1.1 CAS (Zero Tarballs):**
    An OCI 1.1 store (`blobs/sha512/` + `index.json`) is the single content-addressed registry for
    toolchains, compiled components, immutable `b8g_si_blob_t` assets, and 64-byte-aligned
@@ -127,7 +126,12 @@ AwesomeOs collapses Docker's separate Volume, Package, Image, and Container conc
 | :--- | :--- | :--- |
 | **B8G Volume (`.b8g`)** (`holo-build --volume <file>`) | **No** (`application/vnd.b8g.volume.v1`) | Single immutable, 64-byte-aligned `.b8g` layout across OCI, `mmap` `B8G_ARENA_V1`, bare-metal UEFI (`INIT.B8G`), and JS `SharedArrayBuffer` (`B8G_SI_OP_CAS_READ`). `holo-run` **fails closed** on passive Volumes. |
 | **Runnable Container** (`holo-build <src.c\|.cpp\|.mts>`) | **Yes** (`app.b8g.policy.*` + `interface.v1+json`) | SHA-512 verified → `b8g-policy` gated → runnable via `holo-run`, `b8g_kernel_materialize()`, or auto-generated JS/TS class (`<module>.mts`). |
-| **Warm Checkpoint** (`arena-checkpoint.v3`) | **Yes** (OCI Referrer) | Instant RAM resume on any node whose `b8g-policy` admits it. |
+| **Warm Checkpoint** (`arena-checkpoint.v3`) | **Yes** (OCI Referrer) | Auto-snapshot / CoW diff over the immutable seed `.b8g` — instant RAM resume or $O(1)$ rollback on any node whose `b8g-policy` admits it. |
+
+**Container & Btrfs Analogy:**
+- **Seed `.b8g` Volume** $\approx$ Btrfs read-only seed subvolume / immutable OCI base layers (zero-copy `mmap`, `SharedArrayBuffer`, or bare-metal `\INIT.B8G`).
+- **Runnable Container** $\approx$ Seed `.b8g` + `b8g-policy` admissibility guard + isolated `B8G_ARENA_V1` writable RAM arena.
+- **Auto-Snapshot (`arena-checkpoint.v3`)** $\approx$ Btrfs self-deduplicating CoW diff over the seed `.b8g` — only mutated SHA-512 blobs or 64-byte arena deltas are stored, so cloning, migrating, or rolling back a container is an $O(1)$ digest swap with zero re-serialization.
 
 ### 5.2 Four-Pillar Mental Model & The Non-C `b8g-b8g` Era
 
