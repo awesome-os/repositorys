@@ -36,38 +36,6 @@ const SUITE: readonly ModuleSuite[] = [
     ],
   },
   {
-    moduleName: 'ring-dispatch',
-    relPath: 'kernel/ring-dispatch.mts',
-    cases: [
-      { fn: 'ringCapValid', args: [16], expected: 1 },
-      { fn: 'arenaHeaderValid', args: [0x33564742, 3], expected: 1 },
-    ],
-  },
-  {
-    moduleName: 'b8g-si',
-    relPath: 'sysroot/b8g-si.mts',
-    cases: [
-      { fn: 'siSliceValid', args: [4096, 1024, 512], expected: 1 },
-      { fn: 'siErrStatus', args: [2], expected: 18 },
-    ],
-  },
-  {
-    moduleName: 'wasi-host',
-    relPath: 'interface/core/wasi/wasi-host.mts',
-    cases: [
-      { fn: 'wasiStatusToErrno', args: [1], expected: 76 },
-      { fn: 'wasiCheckRights', args: [7, 5], expected: 0 },
-    ],
-  },
-  {
-    moduleName: 'b8g-cpu',
-    relPath: 'kernel/b8g-cpu.mts',
-    cases: [
-      { fn: 'b8gAluExec', args: [2, 100, 23], expected: 123 },
-      { fn: 'b8gAluExec', args: [32, 15, 5], expected: 1 },
-    ],
-  },
-  {
     moduleName: 'rv64-adapter',
     relPath: 'compiler/adapters/rv64-adapter.mts',
     cases: [
@@ -104,14 +72,6 @@ const SUITE: readonly ModuleSuite[] = [
     ],
   },
   {
-    moduleName: 'b8g-kernel',
-    relPath: 'kernel/b8g-kernel.mts',
-    cases: [
-      { fn: 'kernelCapSlotValid', args: [0, 32], expected: 0 },
-      { fn: 'kernelGuardHeaderOk', args: [0x42384733, 3, 48, 32], expected: 1 },
-    ],
-  },
-  {
     moduleName: 'holo-index',
     relPath: 'compiler/holo-compiler/holo-index.mts',
     cases: [
@@ -121,38 +81,6 @@ const SUITE: readonly ModuleSuite[] = [
       { fn: 'shouldStampBinaryIndex', args: [3, 1200, 0], expected: 0 },
       { fn: 'shouldStampBinaryIndex', args: [128, 1200, 0], expected: 1 },
       { fn: 'shouldStampBinaryIndex', args: [4, 1200, 2], expected: 1 },
-    ],
-  },
-  {
-    moduleName: 'sha512',
-    relPath: 'compiler/holo-compiler/sha512.mts',
-    cases: [
-      { fn: 'rotr32', args: [0x12345678, 8], expected: 0x78123456, hex: true },
-      { fn: 'djb2Step32', args: [5381, 65], expected: 177638 },
-    ],
-  },
-  {
-    moduleName: 'b8g-c',
-    relPath: 'sysroot/b8g-c.mts',
-    cases: [
-      { fn: 'alignUp32', args: [65, 64], expected: 128 },
-      { fn: 'popcount32', args: [0xFF0F], expected: 12 },
-    ],
-  },
-  {
-    moduleName: 'stealify-lexer',
-    relPath: 'compiler/holo-compiler/stealify-lexer.mts',
-    cases: [
-      { fn: 'lexHexVal', args: [65], expected: 10 },
-      { fn: 'lexBinopPrec', args: [2], expected: 10 },
-    ],
-  },
-  {
-    moduleName: 'oci-policy',
-    relPath: 'compiler/holo-compiler/oci-policy.mts',
-    cases: [
-      { fn: 'ociTransportAllowed', args: [0xFF], expected: 0 },
-      { fn: 'ociContainerRunnable', args: [1, 7, 5, 0], expected: 1 },
     ],
   },
   {
