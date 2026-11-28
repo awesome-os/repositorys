@@ -8,13 +8,13 @@
 
 | Stamped File | StealifyLang Source | Source SHA-512 (16 hex) |
 | :--- | :--- | :--- |
-| `bootstrap-c/include/b8g-consts.h` | `interface/stealify-lang/constants.mts` | `sha512:66168b1ea693622d` |
-| `bootstrap-c/include/b8g-isa-ops.h` | `interface/stealify-lang/constants.mts` | `sha512:66168b1ea693622d` |
-| `bootstrap-c/include/b8g-lattice-tables.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:09e2ba0de8cf42e7` |
+| `bootstrap-c/include/b8g-consts.h` | `interface/stealify-lang/constants.mts` | `sha512:7e7364424d5efc33` |
+| `bootstrap-c/include/b8g-isa-ops.h` | `interface/stealify-lang/constants.mts` | `sha512:7e7364424d5efc33` |
+| `bootstrap-c/include/b8g-lattice-tables.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:533a7ff5c47df796` |
 | `bootstrap-c/include/b8g-fb-tables.h` | `interface/stealify-lang/display-tables.mts` | `sha512:3fc9e69e87cd0eef` |
-| `bootstrap-c/include/b8g-abi-types.h` | `interface/stealify-lang/abi-schema.mts` | `sha512:f7946f4888beb781` |
-| `bootstrap-c/include/b8g-policy-eval.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:09e2ba0de8cf42e7` |
-| `bootstrap-c/README.md` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:09e2ba0de8cf42e7` |
+| `bootstrap-c/include/b8g-abi-types.h` | `interface/stealify-lang/abi-schema.mts` | `sha512:4968fc7a36bfa756` |
+| `bootstrap-c/include/b8g-lattice-eval.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:533a7ff5c47df796` |
+| `bootstrap-c/README.md` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:533a7ff5c47df796` |
 
 ## Drift Verification & Re-stamping
 
