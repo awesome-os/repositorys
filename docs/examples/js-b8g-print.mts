@@ -33,7 +33,7 @@ export function readiness(caps: u64): u32 {
 
 export function main(caps: u64): u64 {
   if (((caps & B8G_SI_CAP_STREAM_PUSH) ^ B8G_SI_CAP_STREAM_PUSH) === 0) {
-    b8gPrint("[stealify] Hello from native .b8g over B8G-SI!\n");
+    b8gPrint("\x1b[38;2;46;204;113m[stealify] Hello from native .b8g (VT100/GOP)!\x1b[0m\n");
     return 42;
   }
   return 0;

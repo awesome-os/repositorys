@@ -6,6 +6,7 @@
  * from the EFI System Partition and delegates to shared `kernel/boot/b8g-boot.h`.
  */
 #include "b8g-boot.h"
+#include "b8g-fb.h"
 
 int _fltused = 0;
 
@@ -124,39 +125,46 @@ typedef struct {
   EFI_BOOT_SERVICES *BootServices;
 } EFI_SYSTEM_TABLE;
 
+static b8g_fb_t g_fb;
+static bool g_fb_ready = false;
+
 static void uefi_print_cb(void *ctx, const char *ascii) {
+  if (!ascii) return;
+  if (g_fb_ready) {
+    b8g_fb_write(&g_fb, ascii);
+    return;
+  }
   EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *con = (EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *)ctx;
+  if (!con) return;
   CHAR16 buf[128];
-  size_t i = 0;
-  for (; ascii[i] && i + 1u < 128u; ++i) buf[i] = (CHAR16)(unsigned char)ascii[i];
-  buf[i] = 0;
-  con->OutputString(con, buf);
+  size_t pos = 0u;
+  while (ascii[pos] != '\0') {
+    size_t i = 0u;
+    for (; ascii[pos] != '\0' && i + 1u < 128u; ++i, ++pos) {
+      buf[i] = (CHAR16)(unsigned char)ascii[pos];
+    }
+    buf[i] = 0;
+    con->OutputString(con, buf);
+  }
 }
 
-static void uefi_gop_status_bar(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop, bool passed) {
-  if (!gop || !gop->Mode || !gop->Mode->Info || gop->Mode->FrameBufferBase == 0u) return;
+static bool uefi_gop_init_fb(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop) {
+  if (!gop || !gop->Mode || !gop->Mode->Info || gop->Mode->FrameBufferBase == 0u) return false;
   const EFI_GRAPHICS_OUTPUT_MODE_INFORMATION *info = gop->Mode->Info;
-  if (info->PixelFormat == 3u) return; /* PixelBltOnly */
+  if (info->PixelFormat == 3u) return false; /* PixelBltOnly */
   uint32_t w = info->HorizontalResolution;
-  uint32_t h = info->VerticalResolution < 8u ? info->VerticalResolution : 8u;
+  uint32_t h = info->VerticalResolution;
   uint32_t stride = info->PixelsPerScanLine ? info->PixelsPerScanLine : w;
-  if (w == 0u || h == 0u || stride < w) return;
+  if (w == 0u || h == 0u || stride < w) return false;
   uint64_t need = (uint64_t)h * (uint64_t)stride * 4u;
-  if (gop->Mode->FrameBufferSize != 0u && need > gop->Mode->FrameBufferSize) return;
-  uint32_t rgb = passed ? 0x002ECC71u : 0x00E74C3Cu;
-  uint32_t px = (info->PixelFormat == 0u)
-      ? (((rgb & 0x000000FFu) << 16) | (rgb & 0x0000FF00u) | ((rgb >> 16) & 0x000000FFu))
-      : rgb;
-  volatile uint32_t *fb = (volatile uint32_t *)(uintptr_t)gop->Mode->FrameBufferBase;
-  for (uint32_t y = 0; y < h; ++y) {
-    volatile uint32_t *row = fb + (size_t)y * (size_t)stride;
-    for (uint32_t x = 0; x < w; ++x) row[x] = px;
-  }
+  if (gop->Mode->FrameBufferSize != 0u && need > gop->Mode->FrameBufferSize) return false;
+  b8g_fb_init(&g_fb, (volatile uint32_t *)(uintptr_t)gop->Mode->FrameBufferBase,
+              w, h, stride, info->PixelFormat);
+  return true;
 }
 
 EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
   EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *con = SystemTable->ConOut;
-  con->ClearScreen(con);
 
   EFI_GUID gLoadedImg = { 0x5B1B31A1u, 0x9562u, 0x11D2u, { 0x8Eu, 0x3Fu, 0x00u, 0xA0u, 0xC9u, 0x69u, 0x72u, 0x3Bu } };
   EFI_GUID gSimpleFs  = { 0x0964E5B22u, 0x6459u, 0x11D2u, { 0x8Eu, 0x39u, 0x00u, 0xA0u, 0xC9u, 0x69u, 0x72u, 0x3Bu } };
@@ -166,6 +174,9 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
   EFI_FILE_PROTOCOL *root = NULL, *f = NULL;
   EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = NULL;
   (void)SystemTable->BootServices->LocateProtocol(&gGop, NULL, (void **)&gop);
+
+  g_fb_ready = uefi_gop_init_fb(gop);
+  if (!g_fb_ready) con->ClearScreen(con);
 
   uint64_t vol_len = 0u;
   const uint8_t *vol_ptr = NULL;
@@ -183,7 +194,7 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
 
   bool ok = b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
                          vol_ptr, vol_len, "\\INIT.B8G");
-  uefi_gop_status_bar(gop, ok);
+  if (g_fb_ready) b8g_fb_status_bar(&g_fb, ok);
 
   uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
   for (;;) {
@@ -201,10 +212,11 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
       (void)b8g_boot_ls("\r\n", uefi_print_cb, con, vol_ptr, vol_len);
       uefi_print_cb(con, "\r\n> ");
     } else if (key.UnicodeChar == 'r' || key.UnicodeChar == 'R') {
-      con->ClearScreen(con);
+      if (g_fb_ready) b8g_fb_clear(&g_fb);
+      else con->ClearScreen(con);
       ok = b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
                         vol_ptr, vol_len, "\\INIT.B8G");
-      uefi_gop_status_bar(gop, ok);
+      if (g_fb_ready) b8g_fb_status_bar(&g_fb, ok);
       uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
     }
   }
