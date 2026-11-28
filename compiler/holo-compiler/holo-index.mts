@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /**
- * interface/core/holo-registry/holo-index.mts
+ * compiler/holo-compiler/holo-index.mts
  *
- * Pure StealifyLang binary OCI meta-registry (`holo-index.bin`) specification:
+ * Pure StealifyLang B8G Volume (`volume.b8g-vol`) binary index specification:
  * zero `#include`, zero `#define`, zero C duplication. Compiles directly to
  * Function-Granular OCI 1.1 CAS blobs (Tier-1 x86_64 JIT) or freestanding C11
  * via `holo-build --target=b8g-si`.

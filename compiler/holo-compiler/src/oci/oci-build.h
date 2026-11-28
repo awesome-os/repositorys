@@ -419,18 +419,18 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   oci_write_bytes(path, mod_mts, (size_t)m_mts_len);
 
   /* Dynamic rule (mirrors holo-index.mts shouldStampBinaryIndex):
-   * stamp holo-index.bin iff >=64 blobs, >=16 KB manifest, or warm-ram/daemon! */
+   * stamp volume.b8g-vol (B8G Volume) iff >=64 blobs, >=16 KB manifest, or warm-ram/daemon! */
   bool stamp_bin = (fn_cas_count >= 64u) || (mlen >= 16384) ||
                    (pol_lifetime_val >= B8G_LIFETIME_WARM_RAM);
   if (stamp_bin) {
-    snprintf(path, sizeof(path), "%s%sholo-index.bin", out_dir, HOLO_SEP_STR);
+    snprintf(path, sizeof(path), "%s%svolume.b8g-vol", out_dir, HOLO_SEP_STR);
     holo_write_bin_index(path, idx_entries, fn_cas_count);
   }
 
   printf("[holo-build] built universal b8g-b8g OCI Mem-Container '%s' -> %s\n", mod_name, out_dir);
   printf("  b8g-isa:  sha512:%.16s... (%ld bytes, 0 C, 0 LLVM)\n", bin_hex, bin_sz);
   printf("  fn-cas:   %u standalone function SHA-512 blobs (application/vnd.b8g.fn.v1%s)\n",
-         (unsigned)fn_cas_count, stamp_bin ? " + holo-index.bin" : "");
+         (unsigned)fn_cas_count, stamp_bin ? " + volume.b8g-vol" : "");
   return 0;
 }
 
