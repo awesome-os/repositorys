@@ -30,8 +30,10 @@ typedef struct {
 
 static size_t align64(size_t n) { return (n + 63u) & ~(size_t)63u; }
 
-/* Pack a StealifyLang .mts module directly into a single flat init.b8g-vol */
-static int cmd_pack_vol(const char *mts_path, const char *out_vol_path) {
+/* Pack a StealifyLang .mts module (+ optional `--embed=<name>:<file>` vol/txt/bin
+ * entries) directly into a single flat `.b8g` Volume. */
+static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
+                        int extra_argc, char **extra_argv) {
   char *src = host_read_text_file(mts_path);
   if (!src) {
     fprintf(stderr, "holo-compiler pack-vol: failed to read %s\n", mts_path);
@@ -56,12 +58,14 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path) {
 
   /* Slice each exported function into a position-independent b8g-b8g block */
   b8g_slab_entry_t entries[B8G_BIN_MAX_EXPORTS];
-  uint32_t fn_words[B8G_BIN_MAX_EXPORTS][256];
-  uint32_t fn_counts[B8G_BIN_MAX_EXPORTS];
+  uint8_t *payloads[B8G_BIN_MAX_EXPORTS];
+  memset(payloads, 0, sizeof(payloads));
   uint32_t n = 0;
   for (uint32_t i = 0; i < export_count && n < B8G_BIN_MAX_EXPORTS; ++i) {
     uint32_t base_pc = exports[i].pc, len = exports[i].insn_len;
     if (len == 0u || len > 256u) continue;
+    uint32_t *fw = (uint32_t *)malloc((size_t)len * sizeof(uint32_t));
+    if (!fw) continue;
     for (uint32_t k = 0; k < len; ++k) {
       uint32_t w = code[base_pc + k];
       uint32_t op = (w >> 26) & 0x3Fu;
@@ -70,33 +74,64 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path) {
         if (t >= base_pc) t -= base_pc;
         w = (w & ~0x3FFFu) | (t & 0x3FFFu);
       }
-      fn_words[n][k] = w;
+      fw[k] = w;
     }
     memset(&entries[n], 0, sizeof(entries[n]));
     entries[n].key_hash64 = holo_fnv1a64(exports[i].name);
     entries[n].blob_len = (uint64_t)len * sizeof(uint32_t);
     snprintf(entries[n].name, sizeof(entries[n].name), "%s", exports[i].name);
     entries[n].kind = B8G_BLOB_EXE;
-    fn_counts[n] = len;
+    payloads[n] = (uint8_t *)fw;
     n++;
   }
 
-  /* Sort entries by key_hash64 (keep parallel fn_words/fn_counts in sync) */
+  /* Optional `--embed=<name>:<file>` entries (auto-typed: vol / txt / exe / bin) */
+  for (int i = 0; i < extra_argc && n < B8G_BIN_MAX_EXPORTS; ++i) {
+    if (strncmp(extra_argv[i], "--embed=", 8) != 0) continue;
+    const char *spec = extra_argv[i] + 8;
+    const char *colon = strchr(spec, ':');
+    if (!colon || colon == spec || colon[1] == '\0') continue;
+    char ename[39] = {0};
+    size_t nlen = (size_t)(colon - spec);
+    if (nlen >= sizeof(ename)) nlen = sizeof(ename) - 1u;
+    memcpy(ename, spec, nlen);
+    const char *epath = colon + 1;
+    long esz = oci_file_size(epath);
+    if (esz <= 0 || esz > 1024 * 1024) {
+      fprintf(stderr, "holo-compiler pack-vol: failed to read embed %s\n", epath);
+      for (uint32_t j = 0; j < n; ++j) free(payloads[j]);
+      return 1;
+    }
+    uint8_t *ebuf = (uint8_t *)malloc((size_t)esz);
+    FILE *ef = fopen(epath, "rb");
+    if (!ebuf || !ef || fread(ebuf, 1u, (size_t)esz, ef) != (size_t)esz) {
+      if (ef) fclose(ef);
+      free(ebuf);
+      for (uint32_t j = 0; j < n; ++j) free(payloads[j]);
+      return 1;
+    }
+    fclose(ef);
+    memset(&entries[n], 0, sizeof(entries[n]));
+    entries[n].key_hash64 = holo_fnv1a64(ename);
+    entries[n].blob_len = (uint64_t)esz;
+    snprintf(entries[n].name, sizeof(entries[n].name), "%s", ename);
+    entries[n].kind = oci_detect_kind_bytes(ebuf, (size_t)esz);
+    payloads[n] = ebuf;
+    n++;
+  }
+
+  /* Sort entries by key_hash64 (keep payloads in sync) */
   for (uint32_t i = 1u; i < n; ++i) {
     b8g_slab_entry_t ke = entries[i];
-    uint32_t kc = fn_counts[i];
-    uint32_t kw[256];
-    memcpy(kw, fn_words[i], kc * sizeof(uint32_t));
+    uint8_t *kp = payloads[i];
     uint32_t j = i;
     while (j > 0u && ke.key_hash64 < entries[j - 1u].key_hash64) {
       entries[j] = entries[j - 1u];
-      fn_counts[j] = fn_counts[j - 1u];
-      memcpy(fn_words[j], fn_words[j - 1u], fn_counts[j - 1u] * sizeof(uint32_t));
+      payloads[j] = payloads[j - 1u];
       --j;
     }
     entries[j] = ke;
-    fn_counts[j] = kc;
-    memcpy(fn_words[j], kw, kc * sizeof(uint32_t));
+    payloads[j] = kp;
   }
 
   size_t off = align64(sizeof(b8g_slab_hdr_t) + (size_t)n * sizeof(b8g_slab_entry_t));
@@ -106,12 +141,16 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path) {
   }
 
   uint8_t *buf = (uint8_t *)calloc(1u, off);
-  if (!buf) return 1;
+  if (!buf) {
+    for (uint32_t i = 0; i < n; ++i) free(payloads[i]);
+    return 1;
+  }
   b8g_slab_hdr_t hdr = { (uint64_t)B8G_VTABLE_MAGIC_V3, 3u, (uint64_t)n, (uint64_t)off, { 0u, 0u } };
   memcpy(buf, &hdr, sizeof(hdr));
   memcpy(buf + sizeof(hdr), entries, (size_t)n * sizeof(b8g_slab_entry_t));
   for (uint32_t i = 0; i < n; ++i) {
-    memcpy(buf + entries[i].blob_off, fn_words[i], (size_t)entries[i].blob_len);
+    memcpy(buf + entries[i].blob_off, payloads[i], (size_t)entries[i].blob_len);
+    free(payloads[i]);
   }
 
   bool wrote = oci_write_bytes(out_vol_path, buf, off);
@@ -120,7 +159,7 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path) {
     fprintf(stderr, "holo-compiler pack-vol: failed writing %s\n", out_vol_path);
     return 1;
   }
-  printf("[holo-compiler] packed B8G Volume -> %s (%u fn blobs, %llu bytes)\n",
+  printf("[holo-compiler] packed B8G Volume -> %s (%u entries, %llu bytes)\n",
          out_vol_path, (unsigned)n, (unsigned long long)off);
   return 0;
 }
@@ -555,7 +594,7 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
   if (host_has_suffix(input, ".mts") || host_has_suffix(input, ".ts")) {
     snprintf(tmp_vol, sizeof(tmp_vol), "%s%scompiler%sout%sboot%s.holo-boot-tmp.b8g",
              root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR);
-    if (cmd_pack_vol(input, tmp_vol) != 0) return 1;
+    if (cmd_pack_vol(input, tmp_vol, 0, NULL) != 0) return 1;
     vol_path = tmp_vol;
   }
 
@@ -597,6 +636,26 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
       printf("[b8g]    init()                => %llu\n", (unsigned long long)r_init);
       printf("[b8g]    readiness(0x23)       => %llu\n", (unsigned long long)r_ready);
       printf("[b8g]    handleRequest(10, 12) => %llu\n", (unsigned long long)r_req);
+      /* Materialize & boot any nested `vol` (.b8g) child containers embedded in this volume */
+      const b8g_slab_entry_t *ents = (const b8g_slab_entry_t *)(vol + sizeof(b8g_slab_hdr_t));
+      for (uint64_t i = 0; i < vh->count; ++i) {
+        if (ents[i].kind != B8G_BLOB_VOL) continue;
+        if (ents[i].blob_off + ents[i].blob_len > vlen) continue;
+        const uint8_t *cv = vol + ents[i].blob_off;
+        size_t clen = (size_t)ents[i].blob_len;
+        const b8g_slab_hdr_t *ch = (const b8g_slab_hdr_t *)cv;
+        if (clen < sizeof(b8g_slab_hdr_t) || ch->magic != (uint64_t)B8G_VTABLE_MAGIC_V3) continue;
+        uint64_t cres = 0;
+        if (slab_run_fn(cv, clen, "policyAllowsCaps", 7u, 5u, &cres)) {
+          printf("[vol]    nested %s.b8g (%llu B, %llu blobs) policyAllowsCaps(7, 5) => %llu\n",
+                 ents[i].name, (unsigned long long)clen, (unsigned long long)ch->count,
+                 (unsigned long long)cres);
+        } else if (slab_run_fn(cv, clen, "init", 0u, 0u, &cres)) {
+          printf("[vol]    nested %s.b8g (%llu B, %llu blobs) init() => %llu\n",
+                 ents[i].name, (unsigned long long)clen, (unsigned long long)ch->count,
+                 (unsigned long long)cres);
+        }
+      }
       (void)slab_run_fn(vol, vlen, "preStop", 0u, 0u, NULL);
       (void)slab_run_fn(vol, vlen, "dispose", 0u, 0u, NULL);
       printf("[ok]     AwesomeOs native holo-boot PASSED!\n");

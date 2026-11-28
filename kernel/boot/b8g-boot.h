@@ -132,6 +132,42 @@ static bool b8g_boot_run(const char *platform, const char *nl,
     print(ctx, "[b8g]    init()                => "); b8g_boot_print_u64(print, ctx, r_init); print(ctx, nl);
     print(ctx, "[b8g]    readiness(0x23)       => "); b8g_boot_print_u64(print, ctx, r_ready); print(ctx, nl);
     print(ctx, "[b8g]    handleRequest(10, 12) => "); b8g_boot_print_u64(print, ctx, r_req); print(ctx, nl);
+
+    /* In-kernel holo-boot: materialize & run any embedded child `.b8g` (`kind == 3` / `vol`) */
+    const b8g_vol_entry_t *ents = (const b8g_vol_entry_t *)(vol + sizeof(b8g_vol_hdr_t));
+    for (uint64_t i = 0; i < vh->count; ++i) {
+      if (ents[i].kind != 3u) continue;
+      if (ents[i].blob_off + ents[i].blob_len > vol_len) continue;
+      const uint8_t *cv = vol + ents[i].blob_off;
+      uint64_t clen = ents[i].blob_len;
+      if (clen < sizeof(b8g_vol_hdr_t)) continue;
+      const b8g_vol_hdr_t *ch = (const b8g_vol_hdr_t *)cv;
+      if (ch->magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || ch->version != 3u) continue;
+
+      /* Materialize an isolated b8g-kernel child task (zero-zombie release after run) */
+      static const b8g_task_spec_t kChildSpec = {
+          B8G_TASK_SPEC_HEADER_INIT(0u, 0u), NULL, NULL, 0u, 1u
+      };
+      uint32_t child_tid = 0u;
+      (void)b8g_kernel_materialize(&g_b8g_kernel, &kChildSpec, NULL, 0u, &child_tid);
+
+      uint64_t cres = 0;
+      if (b8g_boot_vol_run_fn(cv, "policyAllowsCaps", 7u, 5u, &cres)) {
+        print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
+        b8g_boot_print_u64(print, ctx, clen); print(ctx, " B, ");
+        b8g_boot_print_u64(print, ctx, ch->count);
+        print(ctx, " blobs) policyAllowsCaps(7, 5) => ");
+        b8g_boot_print_u64(print, ctx, cres); print(ctx, nl);
+      } else if (b8g_boot_vol_run_fn(cv, "init", 0u, 0u, &cres)) {
+        print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
+        b8g_boot_print_u64(print, ctx, clen); print(ctx, " B, ");
+        b8g_boot_print_u64(print, ctx, ch->count);
+        print(ctx, " blobs) init() => ");
+        b8g_boot_print_u64(print, ctx, cres); print(ctx, nl);
+      }
+      if (child_tid != 0u) (void)b8g_kernel_release(&g_b8g_kernel, child_tid);
+    }
+
     (void)b8g_boot_vol_run_fn(vol, "preStop", 0u, 0u, NULL);
     (void)b8g_boot_vol_run_fn(vol, "dispose", 0u, 0u, NULL);
     print(ctx, "[ok]     AwesomeOs B8G boot PASSED!"); print(ctx, nl);
