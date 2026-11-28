@@ -215,7 +215,7 @@ static int cmd_oci_build_b8g_si(const char *root, const char *src_path,
   return 0;
 }
 
-/* Binary holo-index.bin layout (mirrors compiler/b8g-compile/holo-index.mts):
+/* Binary holo-index.bin layout (mirrors compiler/b8g-build/holo-index.mts):
  * 48-byte header + N * 144-byte sorted (key_hash64, size, sha512_hex[128]) entries. */
 typedef struct {
   uint64_t magic;   /* B8G_VTABLE_MAGIC_V3 */

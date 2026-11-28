@@ -29,7 +29,7 @@ void *memcpy(void *dst, const void *src, size_t n) {
   return dst;
 }
 
-/* B8G Volume (`.b8g`) layout (matches compiler/b8g-compile/src/oci/oci-volume.h) */
+/* B8G Volume (`.b8g`) layout (matches compiler/b8g-build/src/oci/oci-volume.h) */
 typedef struct {
   uint64_t magic, version, count, total_bytes, reserved[2];
 } b8g_vol_hdr_t;

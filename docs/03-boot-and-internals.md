@@ -17,7 +17,7 @@ you actually target (e.g. using `b8g-boot-libcontainer` in `wslc`/Docker require
 | **`b8g-boot-uefi`** | [`kernel/boot/uefi-boot.c`](../kernel/boot/uefi-boot.c) → `b8g-boot.efi` (`14.3 KB` PE32+) | Bare-metal UEFI / Hyper-V Gen 2 (`awesome-os.iso`) | `b8g-boot --uefi init.b8g --out=awesome-os.iso` |
 | **`b8g-boot-libcontainer`** | [`kernel/boot/linux-boot.c`](../kernel/boot/linux-boot.c) → `b8g-boot.elf` (`12.4 KB` static ELF, 4 raw syscalls, `0` libc) | `wslc` / Docker / Podman / K8s (`FROM scratch` OCI `.tar`) | `b8g-boot --libcontainer init.b8g --out=awesome-os-wslc.tar` |
 | **`b8g-boot-node`** | [`interface/core/b8g-kernel/nodejs/`](../interface/core/b8g-kernel/nodejs/nodejs.md) (`b8g-abi.node` + `holo-jit.dll`) | Node.js ESM (`0` `node-gyp`) | See [Chapter 02](./02-stealify-and-js.md) |
-| **`b8g-boot-v8`** | `b8g-compile --target=v8` (`v8::CFunction`) + [`lo/node-abi/`](../interface/core/b8g-kernel/lo/node-abi/node_abi_lo.c) | Direct V8 isolate (`0` `api.js` / `gen.js`) | `b8g-compile --target=v8 src.mts --module=m --out=out` |
+| **`b8g-boot-v8`** | `b8g-build --target=v8` (`v8::CFunction`) + [`lo/node-abi/`](../interface/core/b8g-kernel/lo/node-abi/node_abi_lo.c) | Direct V8 isolate (`0` `api.js` / `gen.js`) | `b8g-build --target=v8 src.mts --module=m --out=out` |
 
 Both bare-metal UEFI and Linux OCI share the single freestanding boot core
 [`kernel/boot/b8g-boot.h`](../kernel/boot/b8g-boot.h) (`0` libc, real `b8g_guard_vtable_t`,
@@ -37,7 +37,7 @@ and in-kernel materialization of embedded child `vol` containers).
   - [`include/b8g-si.h`](../sysroot/include/b8g-si.h) / [`b8g-si.c`](../sysroot/b8g-si.c): 5 post-POSIX verbs (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`).
   - [`include/b8g-policy.h`](../sysroot/include/b8g-policy.h) / [`policy.mts`](../sysroot/policy.mts): 32-byte 7-axis execution policy gate.
 - **`compiler/`** — Pure C11 LLVM 22 toolchain (zero PowerShell, zero Node, zero Zig, zero OpenSSL):
-  - [`b8g-compile/b8g-compile.c`](../compiler/b8g-compile/b8g-compile.c): Multicall binary (`b8g-compile`, `stealify-compile`, `b8g-ls`, `b8g-boot`, `holo-build`, `holo-inspect`, `holo-run`, `bootstrap`, `check`, `gate`).
+  - [`b8g-build/b8g-build.c`](../compiler/b8g-build/b8g-build.c): Multicall binary (`b8g-build`, `stealify-build`, `b8g-ls`, `b8g-boot`, `holo-build`, `holo-inspect`, `holo-run`, `bootstrap`, `check`, `gate`).
   - [`b8g-cc/b8g-cc.c`](../compiler/b8g-cc/b8g-cc.c): Raw C11/C++20 cross-compiler driver (`stealify-cc` hardlink).
   - [`adapters/`](../compiler/adapters/rv64-adapter.mts): Pure StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`).
 - **`interface/`** — Legacy & ecosystem adapters layered strictly on top of `sysroot/` + `kernel/`:
@@ -53,13 +53,13 @@ self-hosted LLVM 22 (`clang` + `lld-link` + `ld.lld` + `wasm-ld`):
 ```powershell
 # 1. Seed & self-host local OCI 1.1 CAS (7 deduplicated SHA-512 LLVM 22.1.8 blobs)
 cd compiler
-clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror b8g-compile\b8g-compile.c -o b8g-compile-seed.exe
-.\b8g-compile-seed.exe bootstrap
+clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror b8g-build\b8g-build.c -o b8g-build-seed.exe
+.\b8g-build-seed.exe bootstrap
 cd ..
 
 # 2. Verify CAS integrity & 3-gate SHA-512 hashes (ABI / AST / impl)
-.\compiler\out\oci\bin\b8g-compile.exe check --verify-cas
-.\compiler\out\oci\bin\b8g-compile.exe gate kernel\b8g-kernel.c --freestanding
+.\compiler\out\oci\bin\b8g-build.exe check --verify-cas
+.\compiler\out\oci\bin\b8g-build.exe gate kernel\b8g-kernel.c --freestanding
 
 # 3. Cross-compile freestanding kernel for all 4 native <arch>-b8g targets
 .\compiler\out\oci\bin\b8g-cc.exe --target=x86_64-b8g  -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-x64.o

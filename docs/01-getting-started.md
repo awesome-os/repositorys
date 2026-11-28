@@ -1,7 +1,7 @@
 # 01 — Getting Started: Why AwesomeOs Exists & The 3 Core Cycles
 
 > **Keep it simple:** As a user, you write and audit plain **StealifyLang** (`.mts`), compile
-> with `stealify-compile`, and inspect/boot `.b8g` with `b8g-ls` & `b8g-boot`. Raw systems
+> with `stealify-build`, and inspect/boot `.b8g` with `b8g-ls` & `b8g-boot`. Raw systems
 > tooling (`b8g-cc`) and deep kernel specs live in [Chapter 03](./03-boot-and-internals.md)
 > and [`ARCHITECTURE.md`](../ARCHITECTURE.md) — or let any LLM audit the whole ~13k-line
 > codebase directly in seconds.
@@ -30,14 +30,14 @@ all of them into **four small, orthogonal primitives**:
 ```text
   src.mts (StealifyLang)
      │
-     ├──► stealify-compile <src.mts> <out.b8g> [--embed=child:child.b8g]
+     ├──► stealify-build <src.mts> <out.b8g> [--embed=child:child.b8g]
      │       └──► self-contained .b8g Volume
      │              ├─ exe : exported functions (init, readiness, main, ...)
      │              ├─ vol : nested child .b8g containers (e.g. policy.b8g, node.b8g)
      │              ├─ txt : UTF-8 configs / JSON metadata
      │              └─ bin : opaque non-executable binary assets
      │
-     └──► b8g-compile --target=b8g-b8g <src.mts> --module=M --out=D
+     └──► b8g-build --target=b8g-b8g <src.mts> --module=M --out=D
              └──► Flat OCI 1.1 CAS (blobs/sha512/<sha>, --cas / --store=flat)
 ```
 
@@ -94,8 +94,8 @@ $bin  = '.\compiler\out\oci\bin'
 $boot = '.\compiler\out\boot'
 
 # 1. Compile a child .b8g Volume (policy.b8g) and embed it inside init.b8g
-& "$bin\stealify-compile.exe" .\sysroot\policy.mts "$boot\policy.b8g"
-& "$bin\stealify-compile.exe" .\docs\examples\js-lifecycle-service.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
+& "$bin\stealify-build.exe" .\sysroot\policy.mts "$boot\policy.b8g"
+& "$bin\stealify-build.exe" .\docs\examples\js-lifecycle-service.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
 
 # 2. Inspect content-typed entries (`exe` + nested `vol`) with b8g-ls
 & "$bin\b8g-ls.exe" "$boot\init.b8g"

@@ -44,7 +44,7 @@ sysroot/       ← ONE sysroot: b8g-c + 5-verb B8G-SI + 32-byte 7-tuple context 
     ↓
 kernel/        ← Pure freestanding C11 ABI (b8g-abi.h) + microkernel (b8g-kernel.c) (zero deps)
 
-compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + b8g-compile + oci-index.json)
+compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + b8g-build + oci-index.json)
 ```
 
 | Directory | Owns | Must NEVER Depend On |
@@ -52,7 +52,7 @@ compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + b8g-compile + oci-index.
 | [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c`, `b8g-isa.h` / `b8g-cpu.c` (`b8g-b8g` ISA), aligned [`boot/`](docs/03-boot-and-internals.md) (`b8g-boot.h` + `uefi-boot.c` + `linux-boot.c`) | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
 | [`sysroot/`](sysroot/README.md) | Single AwesomeOs sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte execution policy gate (`b8g-policy.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
 | [`interface/`](interface/README.md) | Adapters & language bridges: [`interface/stealify-lang/`](interface/stealify-lang/README.md) (zero-Node `b8g\`...\`` + C++20 `cc\`...\`` + `constants.mts`), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE`, `b8g-abi.node`, `lo/node-abi`), [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI) | Direct host syscalls bypassing `kernel/` + `sysroot/` |
-| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `b8g-compile` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `stealify-compile`, `b8g-ls`, `b8g-boot`, `holo-jit.dll`, `holo-index.mts` dynamic `volume.b8g`) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
+| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `b8g-build` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `stealify-build`, `b8g-ls`, `b8g-boot`, `holo-jit.dll`, `holo-index.mts` dynamic `volume.b8g`) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
 | [`docs/`](docs/README.md) | Unified 3-chapter user & systems book ([`01-getting-started.md`](docs/01-getting-started.md), [`02-stealify-and-js.md`](docs/02-stealify-and-js.md), [`03-boot-and-internals.md`](docs/03-boot-and-internals.md)) + runnable `examples/` | Internal build scripts |
 
 ---
@@ -113,7 +113,7 @@ External Guard (b8g_guard_vtable_t: constant-time gate + quaternion rollback + r
 kernel/b8g-kernel.c ──► Mode B Batched Ring (b8g_kick) ──► sysroot/ B8G-SI (5 verbs) ──► interface/ (WASI, Node, V8)
 ```
 
-Before rolling any upstream dependency (such as LLVM or `libv8`), `b8g-compile gate` enforces **3 ordered SHA-512 gates**:
+Before rolling any upstream dependency (such as LLVM or `libv8`), `b8g-build gate` enforces **3 ordered SHA-512 gates**:
 1. **`app.b8g.gate.abi_hash`:** C-ABI record layouts (`-fdump-record-layouts`) — if unchanged, zero downstream consumers rebuild.
 2. **`app.b8g.gate.ast_hash`:** Normalized semantic AST (`-ast-dump=json`, stripping source locs/ids) — skips comment/format-only commits.
 3. **`app.b8g.gate.impl_hash`:** Compiled `-O2` object SHA-512 + runtime test verification.
@@ -138,7 +138,7 @@ AwesomeOs collapses Docker's separate Volume, Package, Image, and Container conc
 | Pillar | User-Facing | Raw / Internal | Role |
 | :--- | :--- | :--- | :--- |
 | **Language** | **StealifyLang** (`.mts`) | `stealify-ast.h` | Erasable typed TS with machine scalars (`i32`–`u64`, `f64`), zero `@` decorators, `Policy`, and `wedge ^`. |
-| **Compiler** | **`stealify-compile`** | **`b8g-compile`** + raw **`b8g-cc`** | Compiles `.mts` directly to `.b8g` (`0` C, `0` LLVM); raw `b8g-cc` cross-compiles C11/C++20 to `<arch>-b8g` over LLVM 22. |
+| **Compiler** | **`stealify-build`** | **`b8g-build`** + raw **`b8g-cc`** | Compiles `.mts` directly to `.b8g` (`0` C, `0` LLVM); raw `b8g-cc` cross-compiles C11/C++20 to `<arch>-b8g` over LLVM 22. |
 | **Format & CAS** | **`.b8g`** + **`b8g-ls`** | Flat OCI 1.1 `blobs/sha512/` | Single 64-byte-aligned Volume/Container format (`bin` / `txt` / `exe` / `vol` byte-detected kinds; auto-snapshottable CoW diffs). |
 | **Boot & Runtime** | **`b8g-boot`** | `kernel/boot/b8g-boot.h` + `b8g-kernel.c` | Materializes & runs `.b8g` (+ nested `vol` children) on host, bare-metal UEFI, `libcontainer`/`wslc`, Node.js, or V8. |
 
@@ -166,13 +166,13 @@ One `.b8g` artifact scales across **three execution tiers** without recompiling:
 ```powershell
 # 1. Seed & bootstrap local OCI 1.1 CAS (7 deduplicated SHA-512 LLVM 22.1.8 blobs -> 22 hardlinked tools + audit-receipt.json)
 cd compiler
-clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror b8g-compile\b8g-compile.c -o b8g-compile-seed.exe
-.\b8g-compile-seed.exe bootstrap
+clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror b8g-build\b8g-build.c -o b8g-build-seed.exe
+.\b8g-build-seed.exe bootstrap
 cd ..
 
 # 2. Verify self-hosted OCI CAS & 3-gate hashes
-.\compiler\out\oci\bin\b8g-compile.exe check --verify-cas
-.\compiler\out\oci\bin\b8g-compile.exe gate kernel\b8g-kernel.c --freestanding
+.\compiler\out\oci\bin\b8g-build.exe check --verify-cas
+.\compiler\out\oci\bin\b8g-build.exe gate kernel\b8g-kernel.c --freestanding
 
 # 3. Cross-compile freestanding kernel for all 4 native <arch>-b8g targets
 .\compiler\out\oci\bin\b8g-cc.exe --target=x86_64-b8g  -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-x64.o

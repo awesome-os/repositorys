@@ -32,7 +32,7 @@ node docs\examples\js-b8g-template.mts
 
 | File | Role |
 | :--- | :--- |
-| [`types.mts`](../interface/stealify-lang/types.mts) | Erasable machine scalar aliases (`bool`, `i32`, `u32`, `i64`, `u64`, `f64`) — erased in Node.js, lowered to exact widths by `stealify-compile` / `b8g-compile`. |
+| [`types.mts`](../interface/stealify-lang/types.mts) | Erasable machine scalar aliases (`bool`, `i32`, `u32`, `i64`, `u64`, `f64`) — erased in Node.js, lowered to exact widths by `stealify-build` / `b8g-build`. |
 | [`constants.mts`](../interface/stealify-lang/constants.mts) | 70 canonical typed B8G constants (`COMPONENT_*`, `B8G_VTABLE_*`, `B8G_SI_*`, `B8G_POLICY_*`) — zero `#define`. |
 | [`src/b8g-tag.mts`](../interface/stealify-lang/src/b8g-tag.mts) | Zero-Node ``b8g`...` `` tagged template compiler over `holo-jit.dll`. |
 | [`index.mts`](../interface/stealify-lang/index.mts) | Outer JS/TS entry with C++20 ``cc`...` `` tagged template (`src/cc-tag.mts`, SHA-512 CAS cached). |
@@ -80,7 +80,7 @@ $cc = "E:\awesome-os-repositorys\compiler\out\oci\bin\b8g-cc.exe"
 ```powershell
 $bin = "E:\awesome-os-repositorys\compiler\out\oci\bin"
 
-& "$bin\b8g-compile.exe" interface\stealify-lang\src\stealify-demo.cpp `
+& "$bin\b8g-build.exe" interface\stealify-lang\src\stealify-demo.cpp `
   --module=stealify_demo `
   --out=interface\stealify-lang\.awesome-oci\stealify-demo
 ```
@@ -103,7 +103,7 @@ See [`docs/examples/js-consume-native.mts`](./examples/js-consume-native.mts) an
 
 ### Direct V8 Fast-API Boot (`b8g-boot-v8`)
 ```powershell
-& "$bin\b8g-compile.exe" --target=v8 sysroot\policy.mts --module=b8g_policy --out=out\v8-policy
+& "$bin\b8g-build.exe" --target=v8 sysroot\policy.mts --module=b8g_policy --out=out\v8-policy
 ```
 Emits direct `v8::CFunction` bindings (`_register_b8g_policy`) with zero `api.js` / `gen.js` glue.
 

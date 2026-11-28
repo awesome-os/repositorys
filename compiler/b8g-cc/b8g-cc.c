@@ -17,8 +17,8 @@
  *     `--b8g-wasi`, `--b8g-abi-dump`, `--b8g-ast-dump`, `--b8g-print-config`.
  */
 #include "host-util.h"
-#include "../b8g-compile/src/stealify/stealify-to-c11.h"
-#include "../b8g-compile/src/stealify/stealify-to-b8g.h"
+#include "../b8g-build/src/stealify/stealify-to-c11.h"
+#include "../b8g-build/src/stealify/stealify-to-b8g.h"
 
 #if defined(_WIN32)
 #include <process.h>

@@ -3,7 +3,7 @@
  * compiler/src/b8g-prelude.h - Central C11 host prelude for AwesomeOs compilers.
  *
  * Eliminates duplicated `_CRT_SECURE_NO_WARNINGS` and stdlib `#include` lists
- * across `compiler/b8g-cc/` and `compiler/b8g-compile/src/`.
+ * across `compiler/b8g-cc/` and `compiler/b8g-build/src/`.
  */
 #pragma once
 

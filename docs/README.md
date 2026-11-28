@@ -4,7 +4,7 @@ Everything you need in **3 short chapters** (plus [`ARCHITECTURE.md`](../ARCHITE
 
 | Chapter | Audience | Covers |
 | :--- | :--- | :--- |
-| [**01 — Getting Started**](./01-getting-started.md) | Everyone (start here) | Why AwesomeOs exists, the 3 core cycles (Build/CAS, Zero-Zombie Lifecycle, Auto-Snapshot), and a 30-second `stealify-compile` → `b8g-ls` → `b8g-boot` walkthrough. |
+| [**01 — Getting Started**](./01-getting-started.md) | Everyone (start here) | Why AwesomeOs exists, the 3 core cycles (Build/CAS, Zero-Zombie Lifecycle, Auto-Snapshot), and a 30-second `stealify-build` → `b8g-ls` → `b8g-boot` walkthrough. |
 | [**02 — StealifyLang, JS/TS & Node/V8 Boot**](./02-stealify-and-js.md) | JS / TS & StealifyLang devs | Zero-LLVM ``b8g`...` `` (`holo-jit.dll`), C++20 ``cc`...` ``, zero-`node-gyp` `b8g-boot-node` (`b8g-abi.node`), and `b8g-boot-v8` (`--target=v8`). |
 | [**03 — Boot Editions & Raw Internals**](./03-boot-and-internals.md) | Systems engineers & LLM audits | All 5 `b8g-boot-*` editions (host, UEFI, `libcontainer`/`wslc`, Node, V8), `kernel/boot/`, `sysroot/B8G-SI`, raw `b8g-cc` cross-compilation, and self-hosting bootstrap. |
 
