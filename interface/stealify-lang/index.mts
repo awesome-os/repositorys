@@ -15,6 +15,7 @@ import type { StealifyDemoComponent } from './src/types.mts';
 export { B8G_DISPLAY, B8G_POLICY_OK } from './src/types.mts';
 export type { B8gAbiAddon, StealifyDemoComponent } from './src/types.mts';
 export { DEFAULT_ADDON_PATH, loadB8gAbiAddon } from './src/addon-loader.mts';
+export { cc } from './src/cc-tag.mts';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
