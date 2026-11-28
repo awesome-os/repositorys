@@ -38,6 +38,13 @@ export function handleRequest(a: u64, b: u64): u64 {
   return (a * 3) + b;
 }
 
+export function main(caps: u64): u64 {
+  if (((caps & B8G_SI_CAP_CAS_READ) ^ B8G_SI_CAP_CAS_READ) === 0) {
+    return 42;
+  }
+  return 0;
+}
+
 export function preStop(): u32 {
   return 0;
 }

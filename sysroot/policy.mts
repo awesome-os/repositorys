@@ -24,6 +24,13 @@ export function policyAllowsCaps(callerMask: u64, reqMask: u64): u32 {
   return 0;
 }
 
+export function main(caps: u64): u32 {
+  if (((caps & 1) ^ 1) === 0) {
+    return 1;
+  }
+  return 0;
+}
+
 export function policyAdmissible(
   callerMask: u64,
   reqMask: u64,

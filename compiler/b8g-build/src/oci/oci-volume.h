@@ -728,14 +728,15 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
       return 1;
     }
     printf("[policy] ADMIT %.*s\n", (int)pol->blob_len, (const char *)(vol + pol->blob_off));
-    uint64_t r_init = 0, r_ready = 0, r_req = 0;
+    const uint64_t boot_caps = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
+    uint64_t r_init = 0, r_ready = 0, r_main = 0;
     if (slab_run_fn(vol, vlen, "init", 0u, 0u, &r_init) &&
-        slab_run_fn(vol, vlen, "readiness", 0x23u, 0u, &r_ready) &&
+        slab_run_fn(vol, vlen, "readiness", boot_caps, 0u, &r_ready) &&
         r_init != 0u && r_ready != 0u &&
-        slab_run_fn(vol, vlen, "handleRequest", 10u, 12u, &r_req)) {
+        slab_run_fn(vol, vlen, "main", boot_caps, 0u, &r_main)) {
       printf("[b8g]    init()                => %llu\n", (unsigned long long)r_init);
-      printf("[b8g]    readiness(0x23)       => %llu\n", (unsigned long long)r_ready);
-      printf("[b8g]    handleRequest(10, 12) => %llu\n", (unsigned long long)r_req);
+      printf("[b8g]    readiness(caps)       => %llu\n", (unsigned long long)r_ready);
+      printf("[b8g]    main(caps)            => %llu\n", (unsigned long long)r_main);
       /* Materialize & boot any nested `vol` (.b8g) child containers embedded in this volume */
       const b8g_slab_entry_t *ents = (const b8g_slab_entry_t *)(vol + sizeof(b8g_slab_hdr_t));
       for (uint64_t i = 0; i < vh->count; ++i) {
@@ -746,8 +747,8 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
         const b8g_slab_hdr_t *ch = (const b8g_slab_hdr_t *)cv;
         if (clen < sizeof(b8g_slab_hdr_t) || ch->magic != (uint64_t)B8G_VTABLE_MAGIC_V3) continue;
         uint64_t cres = 0;
-        if (slab_run_fn(cv, clen, "policyAllowsCaps", 7u, 5u, &cres)) {
-          printf("[vol]    nested %s.b8g (%llu B, %llu blobs) policyAllowsCaps(7, 5) => %llu\n",
+        if (slab_run_fn(cv, clen, "main", boot_caps, 0u, &cres)) {
+          printf("[vol]    nested %s.b8g (%llu B, %llu blobs) main(caps) => %llu\n",
                  ents[i].name, (unsigned long long)clen, (unsigned long long)ch->count,
                  (unsigned long long)cres);
         } else if (slab_run_fn(cv, clen, "init", 0u, 0u, &cres)) {

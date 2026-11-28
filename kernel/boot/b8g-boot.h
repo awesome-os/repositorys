@@ -215,22 +215,15 @@ static bool b8g_boot_run(const char *platform, const char *nl,
   }
 
   b8g_boot_io_t io = { print, ctx };
-  uint64_t r_init = 0, r_ready = 0, r_req = 0;
-  bool ran_main = false;
+  const uint64_t boot_caps = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
+  uint64_t r_init = 0, r_ready = 0, r_main = 0;
   if (b8g_boot_vol_run_fn(vol, "init", 0u, 0u, &r_init, &io) &&
-      b8g_boot_vol_run_fn(vol, "readiness", 0x23u, 0u, &r_ready, &io) &&
-      r_init != 0u && r_ready != 0u) {
+      b8g_boot_vol_run_fn(vol, "readiness", boot_caps, 0u, &r_ready, &io) &&
+      r_init != 0u && r_ready != 0u &&
+      b8g_boot_vol_run_fn(vol, "main", boot_caps, 0u, &r_main, &io)) {
     print(ctx, "[b8g]    init()                => "); b8g_boot_print_u64(print, ctx, r_init); print(ctx, nl);
-    print(ctx, "[b8g]    readiness(0x23)       => "); b8g_boot_print_u64(print, ctx, r_ready); print(ctx, nl);
-    if (b8g_boot_vol_run_fn(vol, "main", 0u, 0u, &r_req, &io)) {
-      print(ctx, "[b8g]    main()                => "); b8g_boot_print_u64(print, ctx, r_req); print(ctx, nl);
-      ran_main = true;
-    } else if (b8g_boot_vol_run_fn(vol, "handleRequest", 10u, 12u, &r_req, &io)) {
-      print(ctx, "[b8g]    handleRequest(10, 12) => "); b8g_boot_print_u64(print, ctx, r_req); print(ctx, nl);
-      ran_main = true;
-    }
-  }
-  if (ran_main) {
+    print(ctx, "[b8g]    readiness(caps)       => "); b8g_boot_print_u64(print, ctx, r_ready); print(ctx, nl);
+    print(ctx, "[b8g]    main(caps)            => "); b8g_boot_print_u64(print, ctx, r_main); print(ctx, nl);
 
     /* In-kernel b8g-boot: materialize & run any embedded child `.b8g` (`kind == 3` / `vol`) */
     const b8g_vol_entry_t *ents = (const b8g_vol_entry_t *)(vol + sizeof(b8g_vol_hdr_t));
@@ -244,17 +237,11 @@ static bool b8g_boot_run(const char *platform, const char *nl,
       if (ch->magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || ch->version != 3u) continue;
 
       uint64_t cres = 0;
-      if (b8g_boot_vol_run_fn(cv, "main", 0u, 0u, &cres, &io)) {
+      if (b8g_boot_vol_run_fn(cv, "main", boot_caps, 0u, &cres, &io)) {
         print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
         b8g_boot_print_u64(print, ctx, clen); print(ctx, " B, ");
         b8g_boot_print_u64(print, ctx, ch->count);
-        print(ctx, " blobs) main() => ");
-        b8g_boot_print_u64(print, ctx, cres); print(ctx, nl);
-      } else if (b8g_boot_vol_run_fn(cv, "policyAllowsCaps", 7u, 5u, &cres, &io)) {
-        print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
-        b8g_boot_print_u64(print, ctx, clen); print(ctx, " B, ");
-        b8g_boot_print_u64(print, ctx, ch->count);
-        print(ctx, " blobs) policyAllowsCaps(7, 5) => ");
+        print(ctx, " blobs) main(caps) => ");
         b8g_boot_print_u64(print, ctx, cres); print(ctx, nl);
       } else if (b8g_boot_vol_run_fn(cv, "init", 0u, 0u, &cres, &io)) {
         print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
