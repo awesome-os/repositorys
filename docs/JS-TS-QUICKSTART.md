@@ -4,6 +4,22 @@ Use native C11 or StealifyLang C++20 components directly from JavaScript / TypeS
 
 ---
 
+## 5-Second Start: Inline Native Code with ``cc`...` ``
+
+Compile and call native code inline using the `cc` tagged template literal (compiled once per unique source and cached by SHA-512 in CAS):
+
+```ts
+import { cc } from '../../interface/stealify-lang/index.mts';
+const makeScaler = (factor: number) => cc<(x: number) => number>`
+  int64_t scale(int64_t x) { return x * ${factor}; }
+`;
+makeScaler(3)(14); // => 42 (compiled once, cached by SHA-512)
+```
+
+See the full runnable example in [`docs/examples/js-cc-template.mts`](./examples/js-cc-template.mts).
+
+---
+
 ## How It Works (3 Clean Layers)
 
 1. **Native Component (`.c` / `.cpp`):** Exports a single `COMPONENT_MODULE(name, init_fn)` descriptor with typed methods.
