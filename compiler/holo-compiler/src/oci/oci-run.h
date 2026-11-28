@@ -63,6 +63,31 @@ static bool exec_b8g_fn_cas_blob(const char *blob_path, int call_argc,
   return true;
 }
 
+/* Resolve a CAS blob across: 1) local <oci-dir>/blobs, 2) HOLO_CAS_STORE / --cas,
+ * 3) per-volume <drive>:\.awesome-oci\blobs on Windows (zero-copy flat fallback). */
+static bool oci_resolve_blob_path(const char *oci_dir, const char *hex,
+                                  char *out, size_t cap) {
+  snprintf(out, cap, "%s%sblobs%ssha512%s%s",
+           oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hex);
+  if (holo_exists(out)) return true;
+
+  const char *store = (g_cas_store_dir && g_cas_store_dir[0] != '\0')
+                          ? g_cas_store_dir
+                          : getenv("HOLO_CAS_STORE");
+  if (store && store[0] != '\0') {
+    snprintf(out, cap, "%s%sblobs%ssha512%s%s",
+             store, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hex);
+    if (holo_exists(out)) return true;
+  }
+#if defined(_WIN32)
+  if (oci_dir && isalpha((unsigned char)oci_dir[0]) && oci_dir[1] == ':') {
+    snprintf(out, cap, "%c:\\.awesome-oci\\blobs\\sha512\\%s", oci_dir[0], hex);
+    if (holo_exists(out)) return true;
+  }
+#endif
+  return false;
+}
+
 /* O(log N) binary lookup in holo-index.bin when stamped (mirrors holo-index.mts). */
 static bool find_fn_cas_in_bin_index(const char *oci_dir, const char *method_name,
                                      char out_hex[129]) {
@@ -424,9 +449,8 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
       char hook_hex[129] = {0}, hook_blob[768], hook_actual[129] = {0};
       uint64_t hook_val = 0;
       if (find_fn_cas_digest(manifest, "init", hook_hex)) {
-        snprintf(hook_blob, sizeof(hook_blob), "%s%sblobs%ssha512%s%s",
-                 oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hook_hex);
-        if (!sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
+        if (!oci_resolve_blob_path(oci_dir, hook_hex, hook_blob, sizeof(hook_blob)) ||
+            !sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
             !exec_b8g_fn_cas_blob(hook_blob, 0, NULL, &hook_val) || hook_val == 0u) {
           free(manifest);
           fprintf(stderr, "holo-run: lifecycle hook 'init' failed (fail-closed)\n");
@@ -434,13 +458,12 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
         }
       }
       if (find_fn_cas_digest(manifest, "readiness", hook_hex)) {
-        snprintf(hook_blob, sizeof(hook_blob), "%s%sblobs%ssha512%s%s",
-                 oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hook_hex);
         char caps_buf[32];
         snprintf(caps_buf, sizeof(caps_buf), "%u",
                  (unsigned)(B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE));
         char *r_argv[1] = { caps_buf };
-        if (!sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
+        if (!oci_resolve_blob_path(oci_dir, hook_hex, hook_blob, sizeof(hook_blob)) ||
+            !sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
             !exec_b8g_fn_cas_blob(hook_blob, 1, r_argv, &hook_val) || hook_val == 0u) {
           free(manifest);
           fprintf(stderr, "holo-run: lifecycle probe 'readiness' denied (fail-closed)\n");
@@ -450,10 +473,9 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
     }
 
     char fn_blob[768], fn_actual[129] = {0};
-    snprintf(fn_blob, sizeof(fn_blob), "%s%sblobs%ssha512%s%s",
-             oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, fn_cas_hex);
     uint64_t fn_res = 0;
-    if (!sha512_file(fn_blob, fn_actual) || strcmp(fn_actual, fn_cas_hex) != 0 ||
+    if (!oci_resolve_blob_path(oci_dir, fn_cas_hex, fn_blob, sizeof(fn_blob)) ||
+        !sha512_file(fn_blob, fn_actual) || strcmp(fn_actual, fn_cas_hex) != 0 ||
         !exec_b8g_fn_cas_blob(fn_blob, call_argc, call_argv, &fn_res)) {
       free(manifest);
       fprintf(stderr, "holo-run (fn-cas): verification/execution FAILED for %s\n", fn_blob);
@@ -465,9 +487,8 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
       for (int h = 0; h < 2; ++h) {
         char hook_hex[129] = {0}, hook_blob[768], hook_actual[129] = {0};
         if (find_fn_cas_digest(manifest, teardown[h], hook_hex)) {
-          snprintf(hook_blob, sizeof(hook_blob), "%s%sblobs%ssha512%s%s",
-                   oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hook_hex);
-          if (sha512_file(hook_blob, hook_actual) && strcmp(hook_actual, hook_hex) == 0) {
+          if (oci_resolve_blob_path(oci_dir, hook_hex, hook_blob, sizeof(hook_blob)) &&
+              sha512_file(hook_blob, hook_actual) && strcmp(hook_actual, hook_hex) == 0) {
             (void)exec_b8g_fn_cas_blob(hook_blob, 0, NULL, NULL);
           }
         }
@@ -481,9 +502,8 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
 
   /* 3. Verify SHA-512 integrity of the whole binary blob (fail closed!) */
   char blob_path[768], actual_hex[129] = {0};
-  snprintf(blob_path, sizeof(blob_path), "%s%sblobs%ssha512%s%s",
-           oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, layer_dig + 7);
-  if (!sha512_file(blob_path, actual_hex) || strcmp(actual_hex, layer_dig + 7) != 0) {
+  if (!oci_resolve_blob_path(oci_dir, layer_dig + 7, blob_path, sizeof(blob_path)) ||
+      !sha512_file(blob_path, actual_hex) || strcmp(actual_hex, layer_dig + 7) != 0) {
     fprintf(stderr, "holo-run: SHA-512 verification FAILED for %s (refusing to execute)\n",
             blob_path);
     return 1;

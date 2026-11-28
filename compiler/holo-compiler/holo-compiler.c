@@ -24,8 +24,12 @@ static const char *holo_basename(const char *p) {
 static int dispatch_build_args(const char *root, int argc, char **argv, int start) {
   const char *src = NULL, *mod = NULL, *out = NULL, *target = NULL;
   bool is_volume = false;
+  g_cas_store_dir = getenv("HOLO_CAS_STORE");
+  g_cas_flat_only = false;
   for (int i = start; i < argc; ++i) {
     if (strcmp(argv[i], "--volume") == 0) is_volume = true;
+    else if (strcmp(argv[i], "--store=flat") == 0) g_cas_flat_only = true;
+    else if (strncmp(argv[i], "--cas=", 6) == 0) g_cas_store_dir = argv[i] + 6;
     else if (strncmp(argv[i], "--target=", 9) == 0) target = argv[i] + 9;
     else if (strncmp(argv[i], "--module=", 9) == 0) mod = argv[i] + 9;
     else if (strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;

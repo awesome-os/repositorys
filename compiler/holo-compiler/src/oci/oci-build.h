@@ -49,6 +49,54 @@ static bool oci_copy_file(const char *src, const char *dst) {
   return ok;
 }
 
+/* Flexible CAS storage driver:
+ *   - default (`dir`):          <out>/blobs/sha512/<hex>
+ *   - `--cas=<store>` (dev):    <store>/blobs/sha512/<hex> + NTFS/POSIX hardlink into <out>
+ *   - `--cas=<store> --store=flat` (deploy): <store>/blobs/sha512/<hex> only (0 local blobs) */
+static const char *g_cas_store_dir = NULL;
+static bool g_cas_flat_only = false;
+
+static void oci_ensure_sha_dir(const char *root_dir, char *out_sha_dir, size_t cap) {
+  char blobs_dir[640];
+  holo_mkdir(root_dir);
+  snprintf(blobs_dir, sizeof(blobs_dir), "%s%sblobs", root_dir, HOLO_SEP_STR);
+  holo_mkdir(blobs_dir);
+  snprintf(out_sha_dir, cap, "%s%ssha512", blobs_dir, HOLO_SEP_STR);
+  holo_mkdir(out_sha_dir);
+}
+
+static bool oci_put_blob_bytes(const char *local_sha_dir, const char *hex,
+                               const void *data, size_t len) {
+  char local_path[768];
+  snprintf(local_path, sizeof(local_path), "%s%s%s", local_sha_dir, HOLO_SEP_STR, hex);
+  if (g_cas_store_dir && g_cas_store_dir[0] != '\0') {
+    char shared_sha[640], shared_path[768];
+    oci_ensure_sha_dir(g_cas_store_dir, shared_sha, sizeof(shared_sha));
+    snprintf(shared_path, sizeof(shared_path), "%s%s%s", shared_sha, HOLO_SEP_STR, hex);
+    if (!holo_exists(shared_path) && !oci_write_bytes(shared_path, data, len)) return false;
+    if (g_cas_flat_only) return true;
+    remove(local_path);
+    if (holo_hardlink(local_path, shared_path)) return true;
+  }
+  return oci_write_bytes(local_path, data, len);
+}
+
+static bool oci_put_blob_file(const char *local_sha_dir, const char *hex,
+                              const char *src_path) {
+  char local_path[768];
+  snprintf(local_path, sizeof(local_path), "%s%s%s", local_sha_dir, HOLO_SEP_STR, hex);
+  if (g_cas_store_dir && g_cas_store_dir[0] != '\0') {
+    char shared_sha[640], shared_path[768];
+    oci_ensure_sha_dir(g_cas_store_dir, shared_sha, sizeof(shared_sha));
+    snprintf(shared_path, sizeof(shared_path), "%s%s%s", shared_sha, HOLO_SEP_STR, hex);
+    if (!holo_exists(shared_path) && !oci_copy_file(src_path, shared_path)) return false;
+    if (g_cas_flat_only) return true;
+    remove(local_path);
+    if (holo_hardlink(local_path, shared_path)) return true;
+  }
+  return oci_copy_file(src_path, local_path);
+}
+
 static void oci_sha512_mem(const void *data, size_t len, char out_hex[129]) {
   sha512_ctx_t ctx;
   sha512_init(&ctx);
@@ -168,12 +216,13 @@ static bool holo_write_bin_index(const char *path, holo_bin_idx_entry_t *entries
 
 static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
                                  const char *out_dir) {
-  char blobs_dir[640], sha_dir[640];
+  char sha_dir[640];
   holo_mkdir(out_dir);
-  snprintf(blobs_dir, sizeof(blobs_dir), "%s%sblobs", out_dir, HOLO_SEP_STR);
-  holo_mkdir(blobs_dir);
-  snprintf(sha_dir, sizeof(sha_dir), "%s%ssha512", blobs_dir, HOLO_SEP_STR);
-  holo_mkdir(sha_dir);
+  if (!g_cas_flat_only) {
+    oci_ensure_sha_dir(out_dir, sha_dir, sizeof(sha_dir));
+  } else {
+    snprintf(sha_dir, sizeof(sha_dir), "%s", out_dir);
+  }
 
   char tmp_b8g[640];
   snprintf(tmp_b8g, sizeof(tmp_b8g), "%s%s.build-%s.b8g", out_dir, HOLO_SEP_STR, mod_name);
@@ -186,9 +235,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   }
   long bin_sz = oci_file_size(tmp_b8g);
 
-  char bin_blob[768];
-  snprintf(bin_blob, sizeof(bin_blob), "%s%s%s", sha_dir, HOLO_SEP_STR, bin_hex);
-  if (!oci_copy_file(tmp_b8g, bin_blob)) {
+  if (!oci_put_blob_file(sha_dir, bin_hex, tmp_b8g)) {
     remove(tmp_b8g);
     return 1;
   }
@@ -235,9 +282,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
           size_t fbytes = (size_t)len * sizeof(uint32_t);
           char fhex[129] = {0};
           oci_sha512_mem(fn_code, fbytes, fhex);
-          char fblob[768];
-          snprintf(fblob, sizeof(fblob), "%s%s%s", sha_dir, HOLO_SEP_STR, fhex);
-          oci_write_bytes(fblob, fn_code, fbytes);
+          oci_put_blob_bytes(sha_dir, fhex, fn_code, fbytes);
           fl_pos += (size_t)snprintf(
               fn_layers_json + fl_pos, sizeof(fn_layers_json) - fl_pos,
               ",\n    {\n"
@@ -276,9 +321,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
       mod_name, bin_hex);
   char cfg_hex[129] = {0};
   oci_sha512_mem(cfg_json, (size_t)cfg_len, cfg_hex);
-  char cfg_blob[768];
-  snprintf(cfg_blob, sizeof(cfg_blob), "%s%s%s", sha_dir, HOLO_SEP_STR, cfg_hex);
-  oci_write_bytes(cfg_blob, cfg_json, (size_t)cfg_len);
+  oci_put_blob_bytes(sha_dir, cfg_hex, cfg_json, (size_t)cfg_len);
 
   char path[640];
   const char *layout = "{\"imageLayoutVersion\":\"1.0.0\"}\n";
