@@ -1,26 +1,31 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * src/oci/oci-volume.h - Self-contained B8G Volume (`.b8g-vol`) packer &
- * zero-dependency El Torito UEFI ISO 9660 (`awesome-os.iso`) builder.
+ * src/oci/oci-volume.h - Self-contained B8G Volume/Executable (`.b8g`) packer,
+ * zero-dependency El Torito UEFI ISO 9660 (`awesome-os.iso`) builder, and
+ * flat-CAS `ls` inspector (`txt` / `bin` content-kind metadata).
  */
 #pragma once
 
 #include "oci-build.h"
+#if !defined(_WIN32)
+#include <dirent.h>
+#endif
 
 /* Single-slab B8G Volume layout (shared by bare-metal UEFI, mmap, and JS SAB) */
 typedef struct {
   uint64_t magic;       /* B8G_VTABLE_MAGIC_V3 = 0x42384733 */
   uint64_t version;     /* 3 */
-  uint64_t count;       /* number of sorted function entries */
+  uint64_t count;       /* number of sorted entries */
   uint64_t total_bytes; /* total byte length of the volume */
   uint64_t reserved[2]; /* 48 bytes */
 } b8g_slab_hdr_t;
 
 typedef struct {
-  uint64_t key_hash64;  /* FNV-1a 64-bit hash of function name */
+  uint64_t key_hash64;  /* FNV-1a 64-bit hash of entry name */
   uint64_t blob_off;    /* 64-byte-aligned byte offset from start of volume */
-  uint64_t blob_len;    /* byte length of raw b8g-b8g instructions */
-  char     name[40];    /* NUL-terminated function name */
+  uint64_t blob_len;    /* byte length of payload */
+  char     name[39];    /* NUL-terminated entry name */
+  uint8_t  kind;        /* B8G_BLOB_BIN (0) or B8G_BLOB_TXT (1) */
 } b8g_slab_entry_t;     /* 64 bytes */
 
 static size_t align64(size_t n) { return (n + 63u) & ~(size_t)63u; }
@@ -71,6 +76,7 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path) {
     entries[n].key_hash64 = holo_fnv1a64(exports[i].name);
     entries[n].blob_len = (uint64_t)len * sizeof(uint32_t);
     snprintf(entries[n].name, sizeof(entries[n].name), "%s", exports[i].name);
+    entries[n].kind = B8G_BLOB_BIN;
     fn_counts[n] = len;
     n++;
   }
@@ -305,5 +311,187 @@ static int cmd_pack_iso(const char *efi_path, const char *vol_path, const char *
   }
   printf("[holo-compiler] built bootable UEFI ISO -> %s (%llu bytes, El Torito 0xEF + FAT12 ESP)\n",
          iso_path, (unsigned long long)((size_t)TOTAL_ISO_SECS * ISO_SEC));
+  return 0;
+}
+
+/* ---- Flat-CAS `ls`: display `txt` / `bin` kind from metadata or content ---- */
+
+static bool ls_extract_u64(const char *obj, const char *key, uint64_t *out) {
+  char pat[64];
+  snprintf(pat, sizeof(pat), "\"%s\"", key);
+  const char *p = strstr(obj, pat);
+  if (!p) return false;
+  p += strlen(pat);
+  while (*p == ' ' || *p == '\t' || *p == ':') ++p;
+  if (*p < '0' || *p > '9') return false;
+  *out = (uint64_t)strtoull(p, NULL, 10);
+  return true;
+}
+
+static const char *ls_print_oci_desc(const char *oci_dir, const char *obj_start,
+                                     const char *obj_end) {
+  size_t len = (size_t)(obj_end - obj_start);
+  char *slice = (char *)malloc(len + 1u);
+  if (!slice) return obj_end;
+  memcpy(slice, obj_start, len);
+  slice[len] = '\0';
+
+  char mt[128] = {0}, dig[160] = {0}, kind[16] = {0}, fn_name[64] = {0};
+  uint64_t sz = 0;
+  extract_json_str(slice, "mediaType", mt, sizeof(mt));
+  extract_json_str(slice, "digest", dig, sizeof(dig));
+  ls_extract_u64(slice, "size", &sz);
+  bool has_kind = extract_json_str(slice, "app.b8g.kind", kind, sizeof(kind));
+  bool has_fn = extract_json_str(slice, "app.b8g.fn", fn_name, sizeof(fn_name));
+  free(slice);
+
+  if (!has_kind && strncmp(dig, "sha512:", 7) == 0) {
+    char bpath[768];
+    snprintf(bpath, sizeof(bpath), "%s%sblobs%ssha512%s%s",
+             oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, dig + 7);
+    if (!holo_exists(bpath)) {
+      const char *st = getenv("HOLO_CAS_STORE");
+      if (st && st[0] != '\0') {
+        snprintf(bpath, sizeof(bpath), "%s%sblobs%ssha512%s%s",
+                 st, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, dig + 7);
+      }
+    }
+    snprintf(kind, sizeof(kind), "%s",
+             holo_exists(bpath) ? oci_kind_str(oci_detect_kind_file(bpath)) : "bin");
+  }
+  if (dig[0] != '\0') {
+    char short_dig[24] = {0};
+    snprintf(short_dig, sizeof(short_dig), "%.19s", dig);
+    if (has_fn) {
+      printf("%-4s  %-8llu  %-19s  %s (%s)\n",
+             kind[0] ? kind : "bin", (unsigned long long)sz, short_dig, mt, fn_name);
+    } else {
+      printf("%-4s  %-8llu  %-19s  %s\n",
+             kind[0] ? kind : "bin", (unsigned long long)sz, short_dig, mt);
+    }
+  }
+  return obj_end;
+}
+
+static const char *ls_find_obj_end(const char *p) {
+  int depth = 0;
+  bool in_str = false;
+  for (; *p; ++p) {
+    if (*p == '"' && (p[-1] != '\\')) in_str = !in_str;
+    if (in_str) continue;
+    if (*p == '{') depth++;
+    else if (*p == '}') {
+      depth--;
+      if (depth == 0) return p + 1;
+    }
+  }
+  return p;
+}
+
+static int cmd_oci_ls(const char *target) {
+  /* 1. OCI 1.1 directory with manifest.json */
+  char man_path[640];
+  snprintf(man_path, sizeof(man_path), "%s%smanifest.json", target, HOLO_SEP_STR);
+  if (holo_exists(man_path)) {
+    char *man = host_read_text_file(man_path);
+    if (!man) return 1;
+    printf("KIND  SIZE      DIGEST               MEDIA / NAME\n");
+    const char *cfg = strstr(man, "\"config\"");
+    if (cfg) {
+      const char *ob = strchr(cfg, '{');
+      if (ob) ls_print_oci_desc(target, ob, ls_find_obj_end(ob));
+    }
+    const char *lay = strstr(man, "\"layers\"");
+    if (lay) {
+      const char *arr = strchr(lay, '[');
+      if (arr) {
+        const char *p = arr + 1;
+        while (*p && *p != ']') {
+          if (*p == '{') {
+            const char *end = ls_find_obj_end(p);
+            ls_print_oci_desc(target, p, end);
+            p = end;
+          } else {
+            ++p;
+          }
+        }
+      }
+    }
+    free(man);
+    return 0;
+  }
+
+  /* 2. Raw flat CAS store directory (<target>/blobs/sha512) */
+  char sha_dir[640];
+  snprintf(sha_dir, sizeof(sha_dir), "%s%sblobs%ssha512", target, HOLO_SEP_STR, HOLO_SEP_STR);
+  if (holo_exists(sha_dir)) {
+    printf("KIND  SIZE      DIGEST\n");
+#if defined(_WIN32)
+    char pat[704];
+    snprintf(pat, sizeof(pat), "%s\\*", sha_dir);
+    WIN32_FIND_DATAA fd;
+    HANDLE h = FindFirstFileA(pat, &fd);
+    if (h != INVALID_HANDLE_VALUE) {
+      do {
+        if (fd.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) continue;
+        char fp[768];
+        snprintf(fp, sizeof(fp), "%s\\%s", sha_dir, fd.cFileName);
+        uint8_t k = oci_detect_kind_file(fp);
+        long sz = oci_file_size(fp);
+        printf("%-4s  %-8ld  sha512:%.16s...\n", oci_kind_str(k), sz, fd.cFileName);
+      } while (FindNextFileA(h, &fd));
+      FindClose(h);
+    }
+#else
+    DIR *d = opendir(sha_dir);
+    if (d) {
+      struct dirent *ent;
+      while ((ent = readdir(d)) != NULL) {
+        if (ent->d_name[0] == '.') continue;
+        char fp[768];
+        snprintf(fp, sizeof(fp), "%s/%s", sha_dir, ent->d_name);
+        uint8_t k = oci_detect_kind_file(fp);
+        long sz = oci_file_size(fp);
+        printf("%-4s  %-8ld  sha512:%.16s...\n", oci_kind_str(k), sz, ent->d_name);
+      }
+      closedir(d);
+    }
+#endif
+    return 0;
+  }
+
+  /* 3. Single `.b8g` Volume or binary index file */
+  FILE *f = fopen(target, "rb");
+  if (!f) {
+    fprintf(stderr, "holo-ls: cannot open %s\n", target);
+    return 1;
+  }
+  b8g_slab_hdr_t hdr;
+  if (fread(&hdr, sizeof(hdr), 1u, f) != 1u ||
+      hdr.magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || hdr.version != 3u) {
+    fclose(f);
+    fprintf(stderr, "holo-ls: '%s' is not an OCI dir, CAS store, or .b8g Volume\n", target);
+    return 1;
+  }
+  if (hdr.total_bytes > 0u) {
+    printf("KIND  SIZE      OFFSET    NAME\n");
+    for (uint64_t i = 0; i < hdr.count; ++i) {
+      b8g_slab_entry_t e;
+      if (fread(&e, sizeof(e), 1u, f) != 1u) break;
+      printf("%-4s  %-8llu  0x%06llx  %s\n",
+             oci_kind_str(e.kind), (unsigned long long)e.blob_len,
+             (unsigned long long)e.blob_off, e.name);
+    }
+  } else {
+    printf("KIND  SIZE      DIGEST               KEY_HASH64\n");
+    for (uint64_t i = 0; i < hdr.count; ++i) {
+      holo_bin_idx_entry_t e;
+      if (fread(&e, sizeof(e), 1u, f) != 1u) break;
+      printf("%-4s  %-8llu  sha512:%.12s  0x%016llx\n",
+             "bin", (unsigned long long)e.blob_size, e.sha512_hex,
+             (unsigned long long)e.key_hash64);
+    }
+  }
+  fclose(f);
   return 0;
 }

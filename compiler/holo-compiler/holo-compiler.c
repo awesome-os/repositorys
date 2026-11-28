@@ -77,10 +77,18 @@ int main(int argc, char **argv) {
     const char *mod = (argc >= 3 && argv[2][0] != '-') ? argv[2] : NULL;
     return cmd_inspect_component(argv[1], mod, parse_inspect_fmt(argc, argv, 2));
   }
+  if (strncmp(prog, "holo-ls", 7) == 0) {
+    if (argc < 2) { fprintf(stderr, "usage: holo-ls <oci-dir | file.b8g | cas-dir>\n"); return 1; }
+    return cmd_oci_ls(argv[1]);
+  }
 
   if (argc < 2) {
-    printf("usage: holo-compiler <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
+    printf("usage: holo-compiler <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | ls <oci|vol.b8g|cas> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
     return 1;
+  }
+  if (strcmp(argv[1], "ls") == 0) {
+    if (argc < 3) { fprintf(stderr, "usage: holo-compiler ls <oci-dir | file.b8g | cas-dir>\n"); return 1; }
+    return cmd_oci_ls(argv[2]);
   }
   if (strcmp(argv[1], "build") == 0) return dispatch_build_args(root, argc, argv, 2);
   if (strcmp(argv[1], "run") == 0) {

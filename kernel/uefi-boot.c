@@ -104,14 +104,15 @@ typedef struct {
   EFI_BOOT_SERVICES *BootServices;
 } EFI_SYSTEM_TABLE;
 
-/* ---- B8G Volume (.b8g-vol) Layout (matches compiler/holo-compiler/src/oci/oci-volume.h) ---- */
+/* ---- B8G Volume (.b8g) Layout (matches compiler/holo-compiler/src/oci/oci-volume.h) ---- */
 typedef struct {
   uint64_t magic, version, count, total_bytes, reserved[2];
 } b8g_vol_hdr_t;
 
 typedef struct {
   uint64_t key_hash64, blob_off, blob_len;
-  char name[40];
+  char name[39];
+  uint8_t kind;
 } b8g_vol_entry_t;
 
 static uint64_t uefi_fnv1a64(const char *s) {

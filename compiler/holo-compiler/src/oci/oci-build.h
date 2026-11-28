@@ -104,6 +104,33 @@ static void oci_sha512_mem(const void *data, size_t len, char out_hex[129]) {
   sha512_final_hex(&ctx, out_hex);
 }
 
+/* Content-based CAS blob kind (`txt` vs `bin`) — never inferred from file extensions. */
+enum { B8G_BLOB_BIN = 0u, B8G_BLOB_TXT = 1u };
+
+static uint8_t oci_detect_kind_bytes(const void *data, size_t len) {
+  const uint8_t *p = (const uint8_t *)data;
+  size_t n = len < 4096u ? len : 4096u;
+  for (size_t i = 0; i < n; ++i) {
+    uint8_t c = p[i];
+    if (c == 0u || c == 0x7Fu) return B8G_BLOB_BIN;
+    if (c < 0x20u && c != '\t' && c != '\n' && c != '\r' && c != '\f') return B8G_BLOB_BIN;
+  }
+  return B8G_BLOB_TXT;
+}
+
+static uint8_t oci_detect_kind_file(const char *path) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return B8G_BLOB_BIN;
+  uint8_t buf[4096];
+  size_t n = fread(buf, 1u, sizeof(buf), f);
+  fclose(f);
+  return oci_detect_kind_bytes(buf, n);
+}
+
+static const char *oci_kind_str(uint8_t k) {
+  return (k == B8G_BLOB_TXT) ? "txt" : "bin";
+}
+
 static const char *oci_display_str(int64_t v) {
   if (v == B8G_DISPLAY_BACKGROUND) return "background";
   if (v == B8G_DISPLAY_INTERACTIVE) return "interactive";
@@ -289,7 +316,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
               "      \"mediaType\": \"application/vnd.b8g.fn.v1\",\n"
               "      \"digest\": \"sha512:%s\",\n"
               "      \"size\": %llu,\n"
-              "      \"annotations\": { \"app.b8g.fn\": \"%s\" }\n"
+              "      \"annotations\": { \"app.b8g.fn\": \"%s\", \"app.b8g.kind\": \"bin\" }\n"
               "    }",
               fhex, (unsigned long long)fbytes, exps[i].name);
           fa_pos += (size_t)snprintf(
@@ -377,13 +404,15 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
       "  \"config\": {\n"
       "    \"mediaType\": \"application/vnd.b8g.interface.v1+json\",\n"
       "    \"digest\": \"sha512:%s\",\n"
-      "    \"size\": %d\n"
+      "    \"size\": %d,\n"
+      "    \"annotations\": { \"app.b8g.kind\": \"txt\" }\n"
       "  },\n"
       "  \"layers\": [\n"
       "    {\n"
       "      \"mediaType\": \"application/vnd.b8g.isa.v1\",\n"
       "      \"digest\": \"sha512:%s\",\n"
-      "      \"size\": %ld\n"
+      "      \"size\": %ld,\n"
+      "      \"annotations\": { \"app.b8g.kind\": \"bin\" }\n"
       "    }%s\n"
       "  ],\n"
       "  \"annotations\": {\n"
@@ -448,6 +477,7 @@ static int cmd_oci_build_volume(const char *file_path, const char *out_dir) {
     return 1;
   }
   long sz = oci_file_size(file_path);
+  uint8_t blob_kind = oci_detect_kind_file(file_path);
 
   char blob_path[768];
   snprintf(blob_path, sizeof(blob_path), "%s%s%s", sha_dir, HOLO_SEP_STR, hex);
@@ -479,23 +509,25 @@ static int cmd_oci_build_volume(const char *file_path, const char *out_dir) {
       "  \"config\": {\n"
       "    \"mediaType\": \"application/vnd.oci.empty.v1+json\",\n"
       "    \"digest\": \"sha512:%s\",\n"
-      "    \"size\": %llu\n"
+      "    \"size\": %llu,\n"
+      "    \"annotations\": { \"app.b8g.kind\": \"txt\" }\n"
       "  },\n"
       "  \"layers\": [\n"
       "    {\n"
       "      \"mediaType\": \"application/vnd.b8g.cas-blob.v1\",\n"
       "      \"digest\": \"sha512:%s\",\n"
-      "      \"size\": %ld\n"
+      "      \"size\": %ld,\n"
+      "      \"annotations\": { \"app.b8g.kind\": \"%s\" }\n"
       "    }\n"
       "  ]\n"
       "}\n",
-      empty_hex, (unsigned long long)strlen(empty_cfg), hex, sz);
+      empty_hex, (unsigned long long)strlen(empty_cfg), hex, sz, oci_kind_str(blob_kind));
 
   snprintf(path, sizeof(path), "%s%smanifest.json", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, manifest, (size_t)mlen);
 
   printf("[holo-build] packed passive OCI 1.1 Volume (no b8g-policy) -> %s\n", out_dir);
-  printf("  blob: sha512:%.16s... (%ld bytes)\n", hex, sz);
+  printf("  blob: sha512:%.16s... (%ld bytes, %s)\n", hex, sz, oci_kind_str(blob_kind));
   return 0;
 }
 
@@ -609,13 +641,15 @@ static int cmd_oci_build(const char *root, const char *src_path,
       "  \"config\": {\n"
       "    \"mediaType\": \"application/vnd.b8g.interface.v1+json\",\n"
       "    \"digest\": \"sha512:%s\",\n"
-      "    \"size\": %llu\n"
+      "    \"size\": %llu,\n"
+      "    \"annotations\": { \"app.b8g.kind\": \"txt\" }\n"
       "  },\n"
       "  \"layers\": [\n"
       "    {\n"
       "      \"mediaType\": \"application/vnd.b8g.component.v3\",\n"
       "      \"digest\": \"sha512:%s\",\n"
-      "      \"size\": %ld\n"
+      "      \"size\": %ld,\n"
+      "      \"annotations\": { \"app.b8g.kind\": \"bin\" }\n"
       "    }\n"
       "  ],\n"
       "  \"annotations\": {\n"
