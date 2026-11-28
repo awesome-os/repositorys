@@ -2,7 +2,7 @@
 /**
  * compiler/holo-compiler/holo-index.mts
  *
- * Pure StealifyLang B8G Volume (`volume.b8g-vol`) binary index specification:
+ * Pure StealifyLang B8G Volume/Executable (`.b8g`) binary index specification:
  * zero `#include`, zero `#define`, zero C duplication. Compiles directly to
  * Function-Granular OCI 1.1 CAS blobs (Tier-1 x86_64 JIT) or freestanding C11
  * via `holo-build --target=b8g-si`.

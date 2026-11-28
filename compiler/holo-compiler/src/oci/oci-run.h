@@ -88,11 +88,11 @@ static bool oci_resolve_blob_path(const char *oci_dir, const char *hex,
   return false;
 }
 
-/* O(log N) binary lookup in volume.b8g-vol (B8G Volume) when stamped (mirrors holo-index.mts). */
+/* O(log N) binary lookup in volume.b8g when stamped (mirrors holo-index.mts). */
 static bool find_fn_cas_in_bin_index(const char *oci_dir, const char *method_name,
                                      char out_hex[129]) {
   char idx_path[640];
-  snprintf(idx_path, sizeof(idx_path), "%s%svolume.b8g-vol", oci_dir, HOLO_SEP_STR);
+  snprintf(idx_path, sizeof(idx_path), "%s%svolume.b8g", oci_dir, HOLO_SEP_STR);
   FILE *fp = fopen(idx_path, "rb");
   if (!fp) return false;
   holo_bin_idx_hdr_t hdr;

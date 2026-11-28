@@ -125,7 +125,7 @@ AwesomeOs collapses Docker's separate Volume, Package, Image, and Container conc
 
 | OCI 1.1 Artifact | Policy Attached? | Behavior |
 | :--- | :--- | :--- |
-| **B8G Volume (`.b8g-vol`)** (`holo-build --volume <file>`) | **No** (`application/vnd.b8g.volume.v1`) | Single immutable, 64-byte-aligned CAS layout across OCI, `mmap` `B8G_ARENA_V1`, and JS `SharedArrayBuffer` (`B8G_SI_OP_CAS_READ`). `holo-run` **fails closed** on passive Volumes. |
+| **B8G Volume (`.b8g`)** (`holo-build --volume <file>`) | **No** (`application/vnd.b8g.volume.v1`) | Single immutable, 64-byte-aligned `.b8g` layout across OCI, `mmap` `B8G_ARENA_V1`, bare-metal UEFI (`INIT.B8G`), and JS `SharedArrayBuffer` (`B8G_SI_OP_CAS_READ`). `holo-run` **fails closed** on passive Volumes. |
 | **Runnable Container** (`holo-build <src.c\|.cpp\|.mts>`) | **Yes** (`app.b8g.policy.*` + `interface.v1+json`) | SHA-512 verified → `b8g-policy` gated → runnable via `holo-run`, `b8g_kernel_materialize()`, or auto-generated JS/TS class (`<module>.mts`). |
 | **Warm Checkpoint** (`arena-checkpoint.v3`) | **Yes** (OCI Referrer) | Instant RAM resume on any node whose `b8g-policy` admits it. |
 

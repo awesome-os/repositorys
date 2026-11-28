@@ -88,11 +88,11 @@ int main(int argc, char **argv) {
     return cmd_oci_run(argv[2], argv[3], argc - 4, argv + 4);
   }
   if (strcmp(argv[1], "pack-vol") == 0) {
-    if (argc < 4) { fprintf(stderr, "usage: holo-compiler pack-vol <src.mts> <out.b8g-vol>\n"); return 1; }
+    if (argc < 4) { fprintf(stderr, "usage: holo-compiler pack-vol <src.mts> <out.b8g>\n"); return 1; }
     return cmd_pack_vol(argv[2], argv[3]);
   }
   if (strcmp(argv[1], "pack-iso") == 0) {
-    if (argc < 5) { fprintf(stderr, "usage: holo-compiler pack-iso <BOOTX64.EFI> <init.b8g-vol> <out.iso>\n"); return 1; }
+    if (argc < 5) { fprintf(stderr, "usage: holo-compiler pack-iso <BOOTX64.EFI> <init.b8g> <out.iso>\n"); return 1; }
     return cmd_pack_iso(argv[2], argv[3], argv[4]);
   }
   if (strcmp(argv[1], "inspect") == 0) {
