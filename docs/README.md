@@ -2,6 +2,15 @@
 
 Welcome to the AwesomeOs guides and runnable examples.
 
+| Pillar | Name | Role |
+| :--- | :--- | :--- |
+| **Language** | **StealifyLang** (`.mts`) | Erasable typed TS with machine scalars (`i32`–`u64`, `f64`), `Policy`, and `wedge ^` (replaces C/C++). |
+| **Compiler** | **StealifyCc** (`stealify-cc` / `b8g-cc`) | Compiles directly to native **`b8g-b8g`** ISA (zero C, zero LLVM), with `b8g-c` as the silicon bridge for x86/ARM/RISC-V/WASM. |
+| **OCI Runtime** | **Holo** (`holo-build` · `holo-inspect` · `holo-run`) | SHA-512 OCI 1.1 **Volumes** (no policy) and **Containers** (with `b8g-policy` + JS/TS class). |
+| **Architecture** | **B8G** (`b8g-b8g` · `b8g-abi` · `b8g-si` · `b8g-policy`) | Capability-native 32-bit ISA, frozen ABI, 5 post-POSIX verbs, and admissibility gate. |
+
+## Guides
+
 | Guide | Audience | What You'll Learn |
 | :--- | :--- | :--- |
 | [**JS & TypeScript Quickstart**](./JS-TS-QUICKSTART.md) | JS / TS developers | Build a native component into a self-describing OCI 1.1 image, inspect its API, generate a **runtime-agnostic `.mts`** module, and `import { add, greet }` directly — zero `node-gyp`, zero `node_modules`, zero `tsc`. |

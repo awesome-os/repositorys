@@ -129,10 +129,17 @@ AwesomeOs collapses Docker's separate Volume, Package, Image, and Container conc
 | **Runnable Container** (`holo-build <src.c\|.cpp\|.mts>`) | **Yes** (`app.b8g.policy.*` + `interface.v1+json`) | SHA-512 verified → `b8g-policy` gated → runnable via `holo-run`, `b8g_kernel_materialize()`, or auto-generated JS/TS class (`<module>.mts`). |
 | **Warm Checkpoint** (`arena-checkpoint.v3`) | **Yes** (OCI Referrer) | Instant RAM resume on any node whose `b8g-policy` admits it. |
 
-### 5.2 StealifyLang Self-Bootstrap Path
+### 5.2 Four-Pillar Mental Model & The Non-C `b8g-b8g` Era
 
-- **Stage 1 (Live):** Pure C11 `holo-build` lowers erasable StealifyLang `.mts` sources (such as [`sysroot/policy.mts`](sysroot/policy.mts)) directly to freestanding C11 → `b8g-cc` (LLVM 22) → native OCI 1.1 container + idiomatic JS/TS class.
-- **Stage 2 (Next):** Rewrite `holo-compiler` (`holo-build` / `holo-inspect` / `holo-run`) and higher kernel/interface layers in StealifyLang `.mts`, keeping only the frozen `kernel/b8g-abi.h` wire contract as the permanent C-ABI anchor.
+| Pillar | Name | Role | Replaces |
+| :--- | :--- | :--- | :--- |
+| **Language** | **StealifyLang** (`.mts`) | Erasable typed TS with machine scalars (`i32`–`u64`, `f64`), `Policy`, and `wedge ^`. | C / C++ |
+| **Compiler** | **StealifyCc** (`stealify-cc` / `b8g-cc` / `new B8gCc()`) | Native `StealifyLang → b8g-b8g` ISA compiler (zero C, zero LLVM), plus `b8g-c` bridge over LLVM 22 for today's x86/ARM/RISC-V/WASM silicon. | `clang` / `gcc` / `tsc` |
+| **OCI Runtime** | **Holo** (`holo-build` · `holo-inspect` · `holo-run`) | Packs, verifies, inspects, and runs SHA-512 OCI 1.1 **Volumes** and **Containers** (+ auto-generated JS/TS classes). | Docker + npm + `node-gyp` |
+| **Architecture** | **B8G** (`b8g-b8g` · `b8g-abi` · `b8g-si` · `b8g-policy`) | Capability-native 32-bit ISA (`kernel/b8g-isa.h`), frozen ABI, 5 post-POSIX verbs, and admissibility policy. | POSIX + WASI + syscalls |
+
+- **Native Non-C Path (`--target=b8g-b8g`):** `stealify-cc --target=b8g-b8g sysroot/policy.mts -o policy.b8g` lowers StealifyLang directly to 32-bit `b8g-b8g` machine instructions (including 1-cycle hardware `B8G_OP_GATE`), bypassing C and LLVM completely.
+- **Silicon Bridge (`b8g-c`):** Today's x86_64/aarch64/riscv64/wasm32 hardware is bridged via `b8g-c` (C11) + LLVM 22 so every StealifyLang module runs at full native speed today while evolving cleanly into the non-C `b8g-b8g` era.
 
 ---
 

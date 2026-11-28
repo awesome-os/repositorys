@@ -26,6 +26,7 @@
 #include <string.h>
 
 #include "../holo-compiler/src/stealify-to-c11.h"
+#include "../holo-compiler/src/stealify-to-b8g.h"
 
 static bool b8g_has_suffix(const char *s, const char *suf) {
   size_t ls = strlen(s), lf = strlen(suf);
@@ -167,6 +168,8 @@ int main(int argc, char **argv) {
   const char *emit_mts = NULL;
   const char *emit_module = NULL;
   const char *out_file = NULL;
+  bool target_b8g_native = false;
+  const char *mts_input = NULL;
 
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "--legacy") == 0) legacy = true;
@@ -180,6 +183,8 @@ int main(int argc, char **argv) {
     else if (strncmp(argv[i], "--b8g-emit-mts=", 15) == 0) emit_mts = argv[i] + 15;
     else if (strncmp(argv[i], "--b8g-module=", 13) == 0) emit_module = argv[i] + 13;
     else if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out_file = argv[i + 1];
+    else if (strcmp(argv[i], "--target=b8g-b8g") == 0) target_b8g_native = true;
+    else if (b8g_has_suffix(argv[i], ".mts") || b8g_has_suffix(argv[i], ".ts")) mts_input = argv[i];
     else if (strcmp(argv[i], "--target=b8g") == 0 || strcmp(argv[i], "--target=x86_64-b8g") == 0) {
       b8g_mapped_target = "--target=x86_64-unknown-none-elf";
       b8g_target_arg_idx = i;
@@ -200,6 +205,14 @@ int main(int argc, char **argv) {
     } else if (strncmp(argv[i], "--target=riscv64", 16) == 0) {
       is_riscv = true;
     }
+  }
+
+  if (target_b8g_native) {
+    if (!mts_input || !out_file) {
+      fprintf(stderr, "stealify-cc: --target=b8g-b8g requires <file.mts> and -o <out.b8g>\n");
+      return 1;
+    }
+    return stealify_compile_to_b8g_isa(mts_input, out_file) ? 0 : 1;
   }
 
   char tool_path[512];
