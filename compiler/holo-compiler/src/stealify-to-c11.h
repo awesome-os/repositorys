@@ -39,6 +39,7 @@ typedef struct {
   char ret_type[16];
   sl_param_t params[SL_MAX_PARAMS];
   uint32_t param_count;
+  bool exported;
   char body[4096];
 } sl_func_t;
 
@@ -124,7 +125,8 @@ static void sl_emit_body_c11(FILE *fp, const char *body) {
   while (*p) {
     /* Rewrite `let name: type =` or `const name: type =` into C11 declarations */
     if ((strncmp(p, "let ", 4) == 0 || strncmp(p, "const ", 6) == 0) &&
-        (p == body || isspace((unsigned char)p[-1]) || p[-1] == '{' || p[-1] == ';')) {
+        (p == body || isspace((unsigned char)p[-1]) || p[-1] == '{' ||
+         p[-1] == ';' || p[-1] == '(')) {
       bool is_const = (p[0] == 'c');
       const char *q = p + (is_const ? 6 : 4);
       char vname[64], vtype[16];
@@ -200,6 +202,7 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
         p += 8;
         sl_func_t *fn = &funcs[func_count];
         memset(fn, 0, sizeof(*fn));
+        fn->exported = true;
         if (!sl_read_ident(&p, fn->name, sizeof(fn->name))) break;
         sl_skip_ws(&p);
         if (*p == '(') p++;
@@ -240,6 +243,53 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
         continue;
       }
     }
+
+    /* Non-exported internal helper function */
+    if (strncmp(p, "function", 8) == 0 && isspace((unsigned char)p[8]) &&
+        func_count < SL_MAX_FUNCS) {
+      p += 8;
+      sl_func_t *fn = &funcs[func_count];
+      memset(fn, 0, sizeof(*fn));
+      fn->exported = false;
+      if (!sl_read_ident(&p, fn->name, sizeof(fn->name))) break;
+      sl_skip_ws(&p);
+      if (*p == '(') p++;
+      while (*p && *p != ')') {
+        sl_skip_ws(&p);
+        if (*p == ')') break;
+        if (fn->param_count >= SL_MAX_PARAMS) break;
+        sl_param_t *pr = &fn->params[fn->param_count];
+        if (!sl_read_ident(&p, pr->name, sizeof(pr->name))) break;
+        sl_skip_ws(&p);
+        if (*p == ':') { p++; sl_read_ident(&p, pr->ts_type, sizeof(pr->ts_type)); }
+        else snprintf(pr->ts_type, sizeof(pr->ts_type), "i64");
+        fn->param_count++;
+        sl_skip_ws(&p);
+        if (*p == ',') p++;
+      }
+      if (*p == ')') p++;
+      sl_skip_ws(&p);
+      if (*p == ':') { p++; sl_read_ident(&p, fn->ret_type, sizeof(fn->ret_type)); }
+      else snprintf(fn->ret_type, sizeof(fn->ret_type), "i64");
+      sl_skip_ws(&p);
+      if (*p == '{') {
+        p++;
+        int depth = 1;
+        size_t bn = 0;
+        while (*p && depth > 0) {
+          if (*p == '{') depth++;
+          else if (*p == '}') {
+            depth--;
+            if (depth == 0) { p++; break; }
+          }
+          if (bn + 1u < sizeof(fn->body)) fn->body[bn++] = *p;
+          p++;
+        }
+        fn->body[bn] = '\0';
+      }
+      func_count++;
+      continue;
+    }
     p++;
   }
   free(src);
@@ -262,7 +312,7 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
 
   for (uint32_t i = 0; i < func_count; ++i) {
     const sl_func_t *fn = &funcs[i];
-    fprintf(fp, "static %s sl_impl_%s(", sl_c_type(fn->ret_type), fn->name);
+    fprintf(fp, "static %s %s(", sl_c_type(fn->ret_type), fn->name);
     if (fn->param_count == 0) fprintf(fp, "void");
     for (uint32_t j = 0; j < fn->param_count; ++j) {
       fprintf(fp, "%s%s %s", j > 0 ? ", " : "",
@@ -272,6 +322,8 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
     sl_emit_body_c11(fp, fn->body);
     fprintf(fp, "}\n\n");
 
+    if (!fn->exported) continue;
+
     fprintf(fp, "static void sl_wrap_%s(component_args_t *args) {\n", fn->name);
     fprintf(fp, "  if (!g_api) return;\n");
     for (uint32_t j = 0; j < fn->param_count; ++j) {
@@ -279,7 +331,7 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
               sl_c_type(fn->params[j].ts_type), j,
               sl_arg_fn(fn->params[j].ts_type), j);
     }
-    fprintf(fp, "  g_api->%s(args, sl_impl_%s(", sl_ret_fn(fn->ret_type), fn->name);
+    fprintf(fp, "  g_api->%s(args, %s(", sl_ret_fn(fn->ret_type), fn->name);
     for (uint32_t j = 0; j < fn->param_count; ++j) {
       fprintf(fp, "%sp%u", j > 0 ? ", " : "", j);
     }
@@ -307,6 +359,7 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
             sl_const_fn(consts[i].ts_type), consts[i].name, consts[i].name);
   }
   for (uint32_t i = 0; i < func_count; ++i) {
+    if (!funcs[i].exported) continue;
     fprintf(fp, "  api->set_fast_method(exports, &sl_def_%s);\n", funcs[i].name);
   }
   fprintf(fp, "  return 0;\n}\n\n");
