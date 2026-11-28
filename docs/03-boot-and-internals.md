@@ -38,7 +38,7 @@ and in-kernel materialization of embedded child `vol` containers).
   - [`include/b8g-policy.h`](../sysroot/include/b8g-policy.h) / [`policy.mts`](../sysroot/policy.mts): 32-byte 7-axis execution policy gate.
 - **`compiler/`** — Pure C11 LLVM 22 toolchain (zero PowerShell, zero Node, zero Zig, zero OpenSSL):
   - [`b8g-build/b8g-build.c`](../compiler/b8g-build/b8g-build.c): Multicall binary (`b8g-build`, `stealify-build`, `b8g-ls`, `b8g-boot`, `holo-build`, `holo-inspect`, `holo-run`, `bootstrap`, `check`, `gate`).
-  - [`b8g-cc/b8g-cc.c`](../compiler/b8g-cc/b8g-cc.c): Raw C11/C++20 cross-compiler driver (`stealify-cc` hardlink).
+  - [`b8g-cc/b8g-cc.c`](../compiler/b8g-cc/b8g-cc.c): Raw C11/C++20 cross-compiler driver (`--target=<arch>-b8g`).
   - [`adapters/`](../compiler/adapters/rv64-adapter.mts): Pure StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`).
 - **`interface/`** — Legacy & ecosystem adapters layered strictly on top of `sysroot/` + `kernel/`:
   - `stealify-lang/`, `core/b8g-kernel/` (`nodejs/`, `lo/node-abi/`, `example/`), `core/wasi/`.

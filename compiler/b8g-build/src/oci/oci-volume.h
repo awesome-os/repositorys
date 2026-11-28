@@ -49,6 +49,27 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
   if (!prog) { free(src); return 1; }
   bool ok = sl_parse_mts_file(mts_path, prog) &&
             stealify_compile_prog_to_b8g(prog, exports, &export_count, code, &code_len);
+
+  /* Extract optional run policy (`export const CONTAINER_*`) before freeing AST */
+  bool has_policy = false;
+  const char *pol_display = "headless";
+  const char *pol_locality = "local-ram";
+  const char *pol_persona = "consumer";
+  const char *pol_lifetime = "oneshot";
+  if (ok) {
+    for (uint32_t i = 0; i < prog->const_count; ++i) {
+      if (!prog->consts[i].exported) continue;
+      if (strcmp(prog->consts[i].name, "CONTAINER_DISPLAY") == 0) {
+        pol_display = oci_display_str(prog->consts[i].val); has_policy = true;
+      } else if (strcmp(prog->consts[i].name, "CONTAINER_LOCALITY") == 0) {
+        pol_locality = oci_locality_str(prog->consts[i].val); has_policy = true;
+      } else if (strcmp(prog->consts[i].name, "CONTAINER_PERSONA") == 0) {
+        pol_persona = oci_persona_str(prog->consts[i].val); has_policy = true;
+      } else if (strcmp(prog->consts[i].name, "CONTAINER_LIFETIME") == 0) {
+        pol_lifetime = oci_lifetime_str(prog->consts[i].val); has_policy = true;
+      }
+    }
+  }
   free(prog);
   free(src);
   if (!ok || export_count == 0u) {
@@ -83,6 +104,26 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
     entries[n].kind = B8G_BLOB_EXE;
     payloads[n] = (uint8_t *)fw;
     n++;
+  }
+
+  /* Auto-stamp `b8g.policy` (txt) iff `export const CONTAINER_*` is declared */
+  if (has_policy && n < B8G_BIN_MAX_EXPORTS) {
+    char pjson[256];
+    int plen = snprintf(
+        pjson, sizeof(pjson),
+        "{\"display\":\"%s\",\"locality\":\"%s\",\"persona\":\"%s\",\"lifetime\":\"%s\"}",
+        pol_display, pol_locality, pol_persona, pol_lifetime);
+    uint8_t *pbuf = (uint8_t *)malloc((size_t)plen);
+    if (pbuf) {
+      memcpy(pbuf, pjson, (size_t)plen);
+      memset(&entries[n], 0, sizeof(entries[n]));
+      entries[n].key_hash64 = holo_fnv1a64("b8g.policy");
+      entries[n].blob_len = (uint64_t)plen;
+      snprintf(entries[n].name, sizeof(entries[n].name), "b8g.policy");
+      entries[n].kind = B8G_BLOB_TXT;
+      payloads[n] = pbuf;
+      n++;
+    }
   }
 
   /* Optional `--embed=<name>:<file>` entries (auto-typed: vol / txt / exe / bin) */
@@ -626,8 +667,19 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
     printf("=======================================================\n");
     printf(" AwesomeOs B8G Microkernel (Native b8g-boot Host)\n");
     printf("=======================================================\n");
-    printf("[boot]   loaded %s (%llu bytes, %llu fn blobs)\n",
+    printf("[boot]   loaded %s (%llu bytes, %llu entries)\n",
            vol_path, (unsigned long long)vlen, (unsigned long long)vh->count);
+
+    /* Fail closed on passive .b8g Volumes (no `b8g.policy` entry) */
+    const b8g_slab_entry_t *pol = slab_find_fn(vol, vlen, "b8g.policy");
+    if (!pol || pol->kind != B8G_BLOB_TXT || pol->blob_len == 0u ||
+        pol->blob_off + pol->blob_len > vlen) {
+      fprintf(stderr, "[deny]   passive .b8g Volume (no b8g.policy) — refusing to boot\n");
+      free(vol);
+      if (tmp_vol[0]) remove(tmp_vol);
+      return 1;
+    }
+    printf("[policy] %.*s\n", (int)pol->blob_len, (const char *)(vol + pol->blob_off));
     uint64_t r_init = 0, r_ready = 0, r_req = 0;
     if (slab_run_fn(vol, vlen, "init", 0u, 0u, &r_init) &&
         slab_run_fn(vol, vlen, "readiness", 0x23u, 0u, &r_ready) &&

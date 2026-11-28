@@ -10,4 +10,4 @@ Zero-duplication index of the five canonical StealifyLang (`.mts`) modules repla
 | [`abi-negotiator.mts`](./abi-negotiator.mts) | `b8g-abi.h`, `b8g-abi.hpp`, `b8g-abi-node.c` | `vtableCompatible`, `descriptorCompatible` |
 | [`quaternion-lock.mts`](./quaternion-lock.mts) | `b8g-isa.h`, `b8g-cpu.c` | `quatNormSq`, `quatMulW`, `quatIsUnit` |
 
-Every module runs **directly in Node.js** as erasable TypeScript, compiles via **`holo-build`** to a verified OCI 1.1 container + idiomatic JS/TS class, and compiles via **`stealify-cc --target=b8g-b8g`** to zero-C native `b8g-b8g` ISA instructions.
+Every module runs **directly in Node.js** as erasable TypeScript and builds via **`stealify-build`** / **`b8g-build`** into a verified `.b8g` Volume or OCI 1.1 Container.

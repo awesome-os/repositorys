@@ -182,7 +182,22 @@ static bool b8g_boot_run(const char *platform, const char *nl,
   b8g_boot_print_u64(print, ctx, vol_len);
   print(ctx, " bytes, ");
   b8g_boot_print_u64(print, ctx, vh->count);
-  print(ctx, " fn blobs)"); print(ctx, nl);
+  print(ctx, " entries)"); print(ctx, nl);
+
+  /* Fail closed on passive .b8g Volumes (no `b8g.policy` entry) */
+  const b8g_vol_entry_t *pol = b8g_boot_vol_find(vol, "b8g.policy");
+  if (!pol || pol->kind != 1u || pol->blob_len == 0u ||
+      pol->blob_off + pol->blob_len > vol_len) {
+    print(ctx, "[deny]   passive .b8g Volume (no b8g.policy) — refusing to boot"); print(ctx, nl);
+    return false;
+  }
+  {
+    char pbuf[128];
+    uint64_t pn = pol->blob_len < 127u ? pol->blob_len : 127u;
+    for (uint64_t i = 0; i < pn; ++i) pbuf[i] = (char)vol[pol->blob_off + i];
+    pbuf[pn] = '\0';
+    print(ctx, "[policy] "); print(ctx, pbuf); print(ctx, nl);
+  }
 
   b8g_boot_io_t io = { print, ctx };
   uint64_t r_init = 0, r_ready = 0, r_req = 0;
