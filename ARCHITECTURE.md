@@ -133,29 +133,21 @@ AwesomeOs collapses Docker's separate Volume, Package, Image, and Container conc
 - **Runnable Container** $\approx$ Seed `.b8g` + `b8g-policy` admissibility guard + isolated `B8G_ARENA_V1` writable RAM arena.
 - **Auto-Snapshot (`arena-checkpoint.v3`)** $\approx$ Btrfs self-deduplicating CoW diff over the seed `.b8g` — only mutated SHA-512 blobs or 64-byte arena deltas are stored, so cloning, migrating, or rolling back a container is an $O(1)$ digest swap with zero re-serialization.
 
-### 5.2 Four-Pillar Mental Model & The Non-C `b8g-b8g` Era
+### 5.2 Four-Pillar Mental Model & Execution Tiers
 
-| Pillar | Name | Role | Replaces |
+| Pillar | User-Facing | Raw / Internal | Role |
 | :--- | :--- | :--- | :--- |
-| **Language** | **StealifyLang** (`.mts`) | Erasable typed TS with machine scalars (`i32`–`u64`, `f64`), `Policy`, and `wedge ^`. | C / C++ |
-| **Compiler** | **StealifyCc** (`stealify-cc` / `b8g-cc` / `new B8gCc()`) | Native `StealifyLang → b8g-b8g` ISA compiler (zero C, zero LLVM), plus `b8g-c` bridge over LLVM 22 for today's x86/ARM/RISC-V/WASM silicon. | `clang` / `gcc` / `tsc` |
-| **OCI Runtime** | **Holo / B8G** (`holo-build` · `holo-inspect` · `holo-run` · `b8g-ls` · `b8g-boot`) | Packs, verifies, inspects, lists (`bin`/`txt`/`exe`/`vol`), runs, and boots SHA-512 OCI 1.1 **Volumes** (`.b8g`) and **Containers**. | Docker + npm + `node-gyp` |
-| **Architecture** | **B8G** (`b8g-b8g` · `b8g-abi` · `b8g-si` · `b8g-policy`) | Capability-native 32-bit ISA (`kernel/b8g-isa.h`), frozen ABI, 5 post-POSIX verbs, and admissibility policy. | POSIX + WASI + syscalls |
+| **Language** | **StealifyLang** (`.mts`) | `stealify-ast.h` | Erasable typed TS with machine scalars (`i32`–`u64`, `f64`), zero `@` decorators, `Policy`, and `wedge ^`. |
+| **Compiler** | **`stealify-compile`** | **`b8g-compile`** + raw **`b8g-cc`** | Compiles `.mts` directly to `.b8g` (`0` C, `0` LLVM); raw `b8g-cc` cross-compiles C11/C++20 to `<arch>-b8g` over LLVM 22. |
+| **Format & CAS** | **`.b8g`** + **`b8g-ls`** | Flat OCI 1.1 `blobs/sha512/` | Single 64-byte-aligned Volume/Container format (`bin` / `txt` / `exe` / `vol` byte-detected kinds; auto-snapshottable CoW diffs). |
+| **Boot & Runtime** | **`b8g-boot`** | `kernel/boot/b8g-boot.h` + `b8g-kernel.c` | Materializes & runs `.b8g` (+ nested `vol` children) on host, bare-metal UEFI, `libcontainer`/`wslc`, Node.js, or V8. |
 
-- **Native Non-C Path (`--target=b8g-b8g`):** `stealify-cc --target=b8g-b8g sysroot/policy.mts -o policy.b8g` lowers StealifyLang directly to 32-bit `b8g-b8g` machine instructions (including 1-cycle hardware `B8G_OP_GATE`), bypassing C and LLVM completely.
-- **Silicon Bridge (`b8g-c`):** Today's x86_64/aarch64/riscv64/wasm32 hardware is bridged via `b8g-c` (C11) + LLVM 22 so every StealifyLang module runs at full native speed today while evolving cleanly into the non-C `b8g-b8g` era.
+One `.b8g` artifact scales across **three execution tiers** without recompiling:
+- **Tier-0:** ~15 KB freestanding `b8g-cpu` ([`kernel/b8g-cpu.c`](kernel/b8g-cpu.c)) — runs on bare-metal UEFI, `FROM scratch` Linux ELF, or any arch.
+- **Tier-1:** In-process W^X x86_64 Template JIT (`b8g-jit-x64.h` / `holo-jit.dll`, ~95% native speed, `0` LLVM).
+- **Tier-2:** Native `b8g-b8g` silicon — executes the exact same 32-bit machine words in hardware with 1-cycle `B8G_OP_GATE`.
 
-### 5.3 Universal `b8g-b8g` Mem-Containers (`application/vnd.b8g.isa.v1`) + Thin Host Stubs
-
-Build **ONCE** for `--target=b8g-b8g` to produce a **156-byte** OCI 1.1 Mem-Container (`application/vnd.b8g.isa.v1`) with **0 C, 0 LLVM, and 0 DLL** — one architecture-independent SHA-512 artifact that scales across three execution tiers without recompiling:
-
-| Tier | Execution Engine | Characteristics |
-| :--- | :--- | :--- |
-| **Tier-0 (Today)** | ~15 KB freestanding `b8g-cpu` thin host stub ([`kernel/b8g-cpu.c`](kernel/b8g-cpu.c), embedded in `holo-run`) | Runs any `application/vnd.b8g.isa.v1` Mem-Container directly on x86_64, aarch64, riscv64, or wasm32 with zero host SDKs or dynamic libraries. |
-| **Tier-1** | Template JIT | Lowers `b8g-b8g` 32-bit machine words directly to host native registers on load (still 0 C, 0 LLVM). |
-| **Tier-2** | Native `b8g-b8g` silicon | Executes the exact same OCI Mem-Container directly in hardware with 1-cycle `B8G_OP_GATE` capability checks. |
-
-### 5.4 Aligned Boot Stack (`b8g-boot-*`) & Content-Typed Flat CAS (`b8g-ls`)
+### 5.3 Aligned Boot Stack (`b8g-boot-*`) & Content-Typed Flat CAS (`b8g-ls`)
 
 - **No separate `holo-ffi` or `holo-pm`:** Package management is simply the flat OCI 1.1 CAS (`holo-build --cas`, `b8g-ls`, `holo-run`), and **FFI is just a host-runtime bootloader** that boots a `.b8g` Volume inside Node.js or V8.
 - **One internal `.b8g` format, five aligned `b8g-boot-*` editions (materialize only what you need):** If you use `b8g-boot-libcontainer` (`wslc` / Docker), you don't need `b8g-boot.exe` or `b8g-boot.efi` at all:

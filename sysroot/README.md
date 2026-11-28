@@ -17,7 +17,7 @@ kernel/                ← b8g-abi.h + freestanding b8g-kernel.c (zero deps)
 | [`b8g-si.c`](b8g-si.c) | Freestanding C11 host implementation over `kernel/b8g-kernel.c`. |
 | [`include/b8g-c.h`](include/b8g-c.h) | Guest-side freestanding C11 primitives (`b8g_c_*`, `b8g_memcpy`/`memset`/`memcmp`/`strlen`). |
 | [`include/b8g-policy.h`](include/b8g-policy.h) | Outer book entry joining [`src/policy-axes.h`](src/policy-axes.h), [`src/policy-admissibility.h`](src/policy-admissibility.h), [`src/policy-meet.h`](src/policy-meet.h), and [`src/policy-guard.h`](src/policy-guard.h) (32-byte execution policy, monotonic meet $\sqcap$, and `b8g_guard_vtable_t` adapter). |
-| [`policy.mts`](policy.mts) | Stage-1 StealifyLang policy module compiling via `holo-build` to both a 156 B `b8g-b8g` Mem-Container (`--target=b8g-b8g`) and an OCI 1.1 Container. |
+| [`policy.mts`](policy.mts) | Canonical StealifyLang policy module compiling via `stealify-compile` / `b8g-compile` to both a standalone `.b8g` Volume and a flat OCI 1.1 Container (`--target=b8g-b8g`). |
 | [`b8g-c-test.c`](b8g-c-test.c) | Standalone B8G-SI test (depends **only** on `kernel/` + `sysroot/`). |
 | [`b8g-policy-test.c`](b8g-policy-test.c) | End-to-end policy gate → `b8g_kernel_materialize()` → Mode B ring test. |
 
