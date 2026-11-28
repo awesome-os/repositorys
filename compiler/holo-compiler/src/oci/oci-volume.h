@@ -76,7 +76,7 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path) {
     entries[n].key_hash64 = holo_fnv1a64(exports[i].name);
     entries[n].blob_len = (uint64_t)len * sizeof(uint32_t);
     snprintf(entries[n].name, sizeof(entries[n].name), "%s", exports[i].name);
-    entries[n].kind = B8G_BLOB_BIN;
+    entries[n].kind = B8G_BLOB_EXE;
     fn_counts[n] = len;
     n++;
   }
@@ -488,7 +488,7 @@ static int cmd_oci_ls(const char *target) {
       holo_bin_idx_entry_t e;
       if (fread(&e, sizeof(e), 1u, f) != 1u) break;
       printf("%-4s  %-8llu  sha512:%.12s  0x%016llx\n",
-             "bin", (unsigned long long)e.blob_size, e.sha512_hex,
+             "exe", (unsigned long long)e.blob_size, e.sha512_hex,
              (unsigned long long)e.key_hash64);
     }
   }

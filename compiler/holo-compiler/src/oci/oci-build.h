@@ -104,11 +104,25 @@ static void oci_sha512_mem(const void *data, size_t len, char out_hex[129]) {
   sha512_final_hex(&ctx, out_hex);
 }
 
-/* Content-based CAS blob kind (`txt` vs `bin`) — never inferred from file extensions. */
-enum { B8G_BLOB_BIN = 0u, B8G_BLOB_TXT = 1u };
+/* Content-based CAS blob kind (`bin` | `txt` | `exe` | `vol`) — zero extension guessing.
+ * Richer types (json, png, custom schemas) live in OCI mediaType / annotations. */
+enum { B8G_BLOB_BIN = 0u, B8G_BLOB_TXT = 1u, B8G_BLOB_EXE = 2u, B8G_BLOB_VOL = 3u };
 
 static uint8_t oci_detect_kind_bytes(const void *data, size_t len) {
   const uint8_t *p = (const uint8_t *)data;
+  if (len >= 4u) {
+    uint32_t m = (uint32_t)p[0] | ((uint32_t)p[1] << 8) |
+                 ((uint32_t)p[2] << 16) | ((uint32_t)p[3] << 24);
+    if (m == (uint32_t)B8G_VTABLE_MAGIC_V3) return B8G_BLOB_VOL;
+    if (m == (uint32_t)B8G_BIN_MAGIC) return B8G_BLOB_EXE;
+    if (p[0] == 0x7Fu && p[1] == 'E' && p[2] == 'L' && p[3] == 'F') return B8G_BLOB_EXE;
+    if (p[0] == 0x00u && p[1] == 'a' && p[2] == 's' && p[3] == 'm') return B8G_BLOB_EXE;
+    if ((p[0] == 0xCFu && p[1] == 0xFAu && p[2] == 0xEDu && p[3] == 0xFEu) ||
+        (p[0] == 0xFEu && p[1] == 0xEDu && p[2] == 0xFAu && p[3] == 0xCFu)) {
+      return B8G_BLOB_EXE;
+    }
+  }
+  if (len >= 2u && p[0] == 'M' && p[1] == 'Z') return B8G_BLOB_EXE;
   size_t n = len < 4096u ? len : 4096u;
   for (size_t i = 0; i < n; ++i) {
     uint8_t c = p[i];
@@ -128,7 +142,10 @@ static uint8_t oci_detect_kind_file(const char *path) {
 }
 
 static const char *oci_kind_str(uint8_t k) {
-  return (k == B8G_BLOB_TXT) ? "txt" : "bin";
+  if (k == B8G_BLOB_TXT) return "txt";
+  if (k == B8G_BLOB_EXE) return "exe";
+  if (k == B8G_BLOB_VOL) return "vol";
+  return "bin";
 }
 
 static const char *oci_display_str(int64_t v) {
@@ -316,7 +333,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
               "      \"mediaType\": \"application/vnd.b8g.fn.v1\",\n"
               "      \"digest\": \"sha512:%s\",\n"
               "      \"size\": %llu,\n"
-              "      \"annotations\": { \"app.b8g.fn\": \"%s\", \"app.b8g.kind\": \"bin\" }\n"
+              "      \"annotations\": { \"app.b8g.fn\": \"%s\", \"app.b8g.kind\": \"exe\" }\n"
               "    }",
               fhex, (unsigned long long)fbytes, exps[i].name);
           fa_pos += (size_t)snprintf(
@@ -412,7 +429,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
       "      \"mediaType\": \"application/vnd.b8g.isa.v1\",\n"
       "      \"digest\": \"sha512:%s\",\n"
       "      \"size\": %ld,\n"
-      "      \"annotations\": { \"app.b8g.kind\": \"bin\" }\n"
+      "      \"annotations\": { \"app.b8g.kind\": \"exe\" }\n"
       "    }%s\n"
       "  ],\n"
       "  \"annotations\": {\n"
@@ -649,7 +666,7 @@ static int cmd_oci_build(const char *root, const char *src_path,
       "      \"mediaType\": \"application/vnd.b8g.component.v3\",\n"
       "      \"digest\": \"sha512:%s\",\n"
       "      \"size\": %ld,\n"
-      "      \"annotations\": { \"app.b8g.kind\": \"bin\" }\n"
+      "      \"annotations\": { \"app.b8g.kind\": \"exe\" }\n"
       "    }\n"
       "  ],\n"
       "  \"annotations\": {\n"
