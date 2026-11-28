@@ -21,9 +21,11 @@ you actually target (e.g. using `b8g-boot-libcontainer` in `wslc`/Docker require
 | **`b8g-boot-v8`** | `b8g-build --target=v8` (`v8::CFunction`) + [`lo/node-abi/`](../interface/core/b8g-kernel/lo/node-abi/node_abi_lo.c) | Direct V8 isolate (`0` `api.js` / `gen.js`) | `b8g-build --target=v8 src.mts --module=m --out=out` |
 
 Both bare-metal UEFI and Linux OCI share the single freestanding boot core
-[`kernel/boot/b8g-boot.h`](../kernel/boot/b8g-boot.h) (`0` libc, real `b8g_guard_vtable_t`,
-live 4 KB `B8G_ARENA_V1` + `B8G_SI_OP_STREAM_PUSH` console ring, `init → readiness → main`,
-and in-kernel materialization of embedded child `vol` containers).
+[`kernel/boot/b8g-boot.h`](../kernel/boot/b8g-boot.h) (`0` libc, freestanding 7-axis
+[`b8g-lattice.h`](../sysroot/include/b8g-lattice.h) admissibility gate, live 4 KB `B8G_ARENA_V1`
++ `B8G_SI_OP_STREAM_PUSH` console ring for `b8gPrint("...")`, generic `init → readiness(caps) → main(caps)`,
+and in-kernel materialization of embedded child `vol` containers). On UEFI, [`uefi-boot.c`](../kernel/boot/uefi-boot.c)
+adds a GOP framebuffer status bar and an interactive `[r] re-boot · [l] b8g-ls · [q] exit` shell.
 
 ---
 

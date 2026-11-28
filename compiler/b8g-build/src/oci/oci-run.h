@@ -88,7 +88,7 @@ static bool oci_resolve_blob_path(const char *oci_dir, const char *hex,
   return false;
 }
 
-/* O(log N) binary lookup in volume.b8g when stamped (mirrors holo-index.mts). */
+/* O(log N) binary lookup in volume.b8g when stamped (mirrors b8g-index.mts). */
 static bool find_fn_cas_in_bin_index(const char *oci_dir, const char *method_name,
                                      char out_hex[129]) {
   char idx_path[640];

@@ -215,7 +215,7 @@ static int cmd_oci_build_b8g_si(const char *root, const char *src_path,
   return 0;
 }
 
-/* Binary holo-index.bin layout (mirrors compiler/b8g-build/holo-index.mts):
+/* Binary holo-index.bin layout (mirrors compiler/b8g-build/b8g-index.mts):
  * 48-byte header + N * 144-byte sorted (key_hash64, size, sha512_hex[128]) entries. */
 typedef struct {
   uint64_t magic;   /* B8G_VTABLE_MAGIC_V3 */
@@ -464,7 +464,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   snprintf(path, sizeof(path), "%s%s%s.mts", out_dir, HOLO_SEP_STR, mod_name);
   oci_write_bytes(path, mod_mts, (size_t)m_mts_len);
 
-  /* Dynamic rule (mirrors holo-index.mts shouldStampBinaryIndex):
+  /* Dynamic rule (mirrors b8g-index.mts shouldStampBinaryIndex):
    * stamp volume.b8g (B8G Volume) iff >=64 blobs, >=16 KB manifest, or warm-ram/daemon! */
   bool stamp_bin = (fn_cas_count >= 64u) || (mlen >= 16384) ||
                    (pol_lifetime_val >= B8G_LIFETIME_WARM_RAM);

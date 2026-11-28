@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /**
- * compiler/b8g-build/holo-gate.mts
+ * compiler/b8g-build/b8g-gate.mts
  *
  * Stage-2 StealifyLang self-hosted decision logic for `b8g-build`:
  *   1. Artifact classification: Volume (no policy) vs Runnable Container vs Checkpoint

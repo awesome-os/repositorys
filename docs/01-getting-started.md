@@ -93,23 +93,31 @@ Run from the repository root (`E:\awesome-os-repositorys`):
 $bin  = '.\compiler\out\oci\bin'
 $boot = '.\compiler\out\boot'
 
-# 1. Compile a child .b8g Volume (policy.b8g) and embed it inside init.b8g
+# 1. Build a child .b8g Volume (policy.b8g) and embed it inside init.b8g (prints live over B8G-SI!)
 & "$bin\stealify-build.exe" .\sysroot\policy.mts "$boot\policy.b8g"
-& "$bin\stealify-build.exe" .\docs\examples\js-lifecycle-service.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
+& "$bin\stealify-build.exe" .\docs\examples\js-b8g-print.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
 
-# 2. Inspect content-typed entries (`exe` + nested `vol`) with b8g-ls
+# 2. Inspect content-typed entries (`exe` + `txt` b8g.policy + nested `vol`) with b8g-ls
 & "$bin\b8g-ls.exe" "$boot\init.b8g"
 
-# 3. Boot natively on your host
+# 3. Diff & create a CoW Code Snapshot (`b8g-diff` / `b8g-snapshot` / `--restore`)
+& "$bin\b8g-diff.exe" "$boot\policy.b8g" "$boot\init.b8g"
+& "$bin\b8g-snapshot.exe" "$boot\policy.b8g" "$boot\init.b8g" "$boot\delta.b8g"
+& "$bin\b8g-snapshot.exe" --restore "$boot\policy.b8g" "$boot\delta.b8g" "$boot\restored.b8g"
+
+# 4. Boot natively on your host (enforces 7-axis b8g-lattice!)
 & "$bin\b8g-boot.exe" "$boot\init.b8g"
 
-# 4. Materialize a 23 KB FROM-scratch Linux OCI image and run LIVE in wslc (or Docker)
+# 5. Materialize a 30 KB FROM-scratch Linux OCI image and run LIVE in wslc (or Docker)
 & "$bin\b8g-boot.exe" --libcontainer "$boot\init.b8g" --out="$boot\awesome-os-wslc.tar"
 wslc load -i "$boot\awesome-os-wslc.tar"
 wslc run --rm awesome-os:b8g
 
-# 5. Materialize a bootable bare-metal UEFI ISO for Hyper-V / QEMU / USB
+# 6. Materialize a bootable bare-metal UEFI ISO (GOP status bar + interactive [r]/[l]/[q] shell)
 & "$bin\b8g-boot.exe" --uefi "$boot\init.b8g" --out="$boot\awesome-os.iso"
+
+# 7. Materialize a 14 KB WebAssembly boot adapter for browsers / Workers / WASI
+& "$bin\b8g-boot.exe" --web --out="$boot\b8g-boot.wasm"
 ```
 
 Next: **[Chapter 02 — StealifyLang, JS/TS & Node/V8 Boot →](./02-stealify-and-js.md)**

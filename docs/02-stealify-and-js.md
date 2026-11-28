@@ -37,7 +37,7 @@ node docs\examples\js-b8g-template.mts
 | [`src/b8g-tag.mts`](../interface/stealify-lang/src/b8g-tag.mts) | Zero-Node ``b8g`...` `` tagged template compiler over `b8g-jit.dll`. |
 | [`index.mts`](../interface/stealify-lang/index.mts) | Outer JS/TS entry with C++20 ``cc`...` `` tagged template (`src/cc-tag.mts`, SHA-512 CAS cached). |
 | [`stealify.hpp`](../interface/stealify-lang/stealify.hpp) | Zero-STL C++20 strict-subset header (`-fno-exceptions -fno-rtti`, `stealify::Policy`, `operator^`, `STEALIFY_MODULE`). |
-| [`templates/README.md`](../interface/stealify-lang/templates/README.md) | Index of canonical zero-duplication StealifyLang modules (`policy.mts`, `holo-index.mts`, `holo-gate.mts`, etc.). |
+| [`templates/README.md`](../interface/stealify-lang/templates/README.md) | Index of canonical zero-duplication StealifyLang modules (`policy.mts`, `b8g-index.mts`, `b8g-gate.mts`, etc.). |
 
 Verify `Node.js ESM == Tier-1 JIT` parity across all canonical modules:
 ```powershell
@@ -107,8 +107,8 @@ See [`docs/examples/js-consume-native.mts`](./examples/js-consume-native.mts) an
 ```
 Emits direct `v8::CFunction` bindings (`_register_b8g_policy`) with zero `api.js` / `gen.js` glue.
 
-> **Inverse on bare-metal B8G:** Node.js itself compiles for `--target=<arch>-b8g` (`b8g-cc` +
-> `sysroot/b8g-c`) and ships as a composable `node.b8g` child `vol` materialized directly inside
-> `b8g-kernel`.
+> **Node-like DX & Zero-Wasmer WASI (Zero `node:*` imports):**
+> - [`interface/core/b8g-kernel/nodejs/node-b8g.mts`](../interface/core/b8g-kernel/nodejs/node-b8g.mts) — Executable StealifyLang manifest & zero-Node runtime (`createNodeB8g(volBytes)` exposing familiar `fs.readFileSync`, `crypto.randomBytes`, `process.stdout.write` directly over `.b8g` + `B8G-SI`, stripping `deps/v8` & `deps/uv`).
+> - [`interface/core/wasi/b8g-wasi.mts`](../interface/core/wasi/b8g-wasi.mts) — Zero-Wasmer WASI Preview 1 host (`runWasi()` + `mountB8gVolume()` mounting `.b8g` as `/` for unmodified `.wasm` binaries).
 
 Next: **[Chapter 03 — Boot Editions & Raw Internals →](./03-boot-and-internals.md)**
