@@ -112,6 +112,15 @@ const SUITE: readonly ModuleSuite[] = [
     ],
   },
   {
+    moduleName: 'holo-index',
+    relPath: 'interface/core/holo-registry/holo-index.mts',
+    cases: [
+      { fn: 'entryOffset', args: [2], expected: 240 },
+      { fn: 'poolBoundsOk', args: [2, 240, 64, 304], expected: 1 },
+      { fn: 'entryCompare', args: [100, 1, 100, 1], expected: 1 },
+    ],
+  },
+  {
     moduleName: 'js-lifecycle-service',
     relPath: 'docs/examples/js-lifecycle-service.mts',
     cases: [

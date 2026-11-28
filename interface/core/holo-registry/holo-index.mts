@@ -2,15 +2,17 @@
 /**
  * interface/core/holo-registry/holo-index.mts
  *
- * Zero-`#include`, zero-`#define`, erasable StealifyLang `.mts` binary OCI
- * header validator & counter. The `HoloHeader` interface lowers to
- * hardware-tagged capability memory (`B8G_OP_CLD` / `B8G_OP_CST`), and
- * constants fit cleanly in 14-bit `MOVI` immediates (`0..16383`) on `b8g-b8g`.
+ * Pure StealifyLang binary OCI meta-registry (`holo-index.bin`) specification:
+ * zero `#include`, zero `#define`, zero C duplication. Compiles directly to
+ * Function-Granular OCI 1.1 CAS blobs (Tier-1 x86_64 JIT) or freestanding C11
+ * via `holo-build --target=b8g-si`.
  */
 import type { u32, u64 } from '../../stealify-lang/types.mts';
+import { B8G_VTABLE_MAGIC_V3 } from '../../stealify-lang/constants.mts';
 
-export const HOLO_INDEX_MAGIC: u64 = 8191;
-export const HOLO_INDEX_VERSION: u64 = 3;
+export const HOLO_INDEX_ABI_VERSION: u32 = 3;
+export const HOLO_INDEX_HDR_SIZE: u32 = 48;
+export const HOLO_INDEX_ENTRY_SIZE: u32 = 96;
 
 export interface HoloHeader {
   magic: u64;
@@ -19,20 +21,49 @@ export interface HoloHeader {
 }
 
 export function initHeader(hdr: HoloHeader, count: u64): u64 {
-  hdr.magic = HOLO_INDEX_MAGIC;
-  hdr.version = HOLO_INDEX_VERSION;
+  hdr.magic = B8G_VTABLE_MAGIC_V3;
+  hdr.version = HOLO_INDEX_ABI_VERSION;
   hdr.count = count;
   return hdr.count;
 }
 
 export function isValidHeader(hdr: HoloHeader): u32 {
-  if (hdr.magic === HOLO_INDEX_MAGIC && hdr.version === HOLO_INDEX_VERSION) {
+  if (hdr.magic === B8G_VTABLE_MAGIC_V3 && hdr.version === HOLO_INDEX_ABI_VERSION) {
     return 1;
   }
   return 0;
 }
 
-export function bumpCount(hdr: HoloHeader, delta: u64): u64 {
-  hdr.count = hdr.count + delta;
-  return hdr.count;
+export function entryOffset(index: u32): u32 {
+  return HOLO_INDEX_HDR_SIZE + (index * HOLO_INDEX_ENTRY_SIZE);
+}
+
+export function poolBoundsOk(
+  entryCount: u32,
+  poolOff: u32,
+  poolLen: u32,
+  bufLen: u32,
+): u32 {
+  let entriesEnd: u32 = HOLO_INDEX_HDR_SIZE + (entryCount * HOLO_INDEX_ENTRY_SIZE);
+  if (poolOff >= entriesEnd && (poolOff + poolLen) <= bufLen) {
+    return 1;
+  }
+  return 0;
+}
+
+export function entryCompare(
+  keyA: u64,
+  targetA: u32,
+  keyB: u64,
+  targetB: u32,
+): u32 {
+  if (keyA < keyB) { return 0; }
+  if (keyA > keyB) { return 2; }
+  if (targetA < targetB) { return 0; }
+  if (targetA > targetB) { return 2; }
+  return 1; // exact match
+}
+
+export function bsearchMid(lo: u32, hi: u32): u32 {
+  return lo + ((hi - lo) >> 1);
 }
