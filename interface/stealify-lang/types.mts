@@ -26,6 +26,21 @@ export function b8gKick(maxOps: u32): u32 {
   return maxOps;
 }
 
+/** Bounds- & tag-checked 64-bit capability load (`B8G_OP_CLD` on `b8g-b8g`). */
+export function b8gLoad(_capReg: u32, _byteOffset: u64): u64 {
+  return 0;
+}
+
+/** Bounds- & tag-checked 64-bit capability store (`B8G_OP_CST` on `b8g-b8g`). */
+export function b8gStore(_capReg: u32, _byteOffset: u64, value: u64): u64 {
+  return value;
+}
+
+/** Zero-zombie RAM wipe + clear capability tag (`B8G_OP_CWIPE` on `b8g-b8g`). */
+export function b8gWipe(_capReg: u32): u32 {
+  return 0;
+}
+
 /** Raw 32-bit `b8g-b8g` instruction emit (`b8g_insn(op, rd, ra, rb, imm14)`). */
 export function b8gAsm(
   op: u32,

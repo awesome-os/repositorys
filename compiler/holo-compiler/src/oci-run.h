@@ -20,8 +20,16 @@
 #include "b8g-abi.h"
 #include "b8g-isa.h"
 #include "b8g-policy.h"
+#include "b8g-si.h"
 #include "inspect-component.h"
 #include "oci-build.h"
+
+static uint32_t oci_b8g_si_handler(void *ctx, b8g_ring_entry_t *entry, void *arena) {
+  (void)ctx;
+  (void)arena;
+  entry->tag[0] = entry->payload_len;
+  return B8G_STATUS_OK;
+}
 
 static int run_b8g_isa_mem_container(const char *blob_path, const char *method_name,
                                      int call_argc, char **call_argv) {
@@ -68,13 +76,56 @@ static int run_b8g_isa_mem_container(const char *blob_path, const char *method_n
     return 1;
   }
 
+  /* Attach a live 4 KB B8G_ARENA_V1 + Mode B ring + b8g-policy guard to b8g-cpu */
+  uint8_t arena_mem[4096];
+  memset(arena_mem, 0, sizeof(arena_mem));
+  b8g_task_arena_t ext_arena;
+  memset(&ext_arena, 0, sizeof(ext_arena));
+  ext_arena.magic = B8G_ARENA_MAGIC_V3;
+  ext_arena.abi_version = B8G_ARENA_VERSION;
+  ext_arena.state = B8G_TASK_STATE_LIVE;
+
+  b8g_ring_entry_t sq[4], cq[4];
+  memset(sq, 0, sizeof(sq));
+  memset(cq, 0, sizeof(cq));
+  /* Pre-seed one B8G-SI STREAM_PUSH entry so `b8gKick(1)` drains it live */
+  sq[0].opcode = B8G_SI_OP_STREAM_PUSH;
+  sq[0].cap_handle = 1u;
+  sq[0].payload_len = 16u;
+  ext_arena.sq_tail = 1u;
+
+  b8g_policy_guard_t gstate;
+  memset(&gstate, 0, sizeof(gstate));
+  gstate.effective.cap_mask = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
+  b8g_guard_vtable_t gvt = b8g_policy_make_guard(&gstate);
+
+  b8g_kernel_t k;
+  b8g_kernel_init(&k, &gvt);
+  static const b8g_cap_spec_t kCaps[1] = {
+      { 1u, 0u, oci_b8g_si_handler, NULL, 0x101u, B8G_SI_CAP_STREAM_PUSH }
+  };
+  static const b8g_task_spec_t kSpec = {
+      B8G_TASK_SPEC_HEADER_INIT(0u, 0u), NULL, kCaps, 1u, 1u
+  };
+  uint32_t task_id = 0u;
+  b8g_kernel_materialize(&k, &kSpec, NULL, 0u, &task_id);
+
   b8g_cpu_t cpu;
   b8g_cpu_init(&cpu);
   cpu.pc = found->pc;
+  /* c[0] = hardware-tagged 4 KB task arena capability */
+  cpu.c[0].base = arena_mem;
+  cpu.c[0].len = sizeof(arena_mem);
+  cpu.c[0].mask = gstate.effective.cap_mask;
+  cpu.c[0].gen = 1u;
+  cpu.c[0].tag = true;
+  b8g_cpu_attach_ring(&cpu, &k, task_id, &ext_arena, sq, cq, 4u);
+
   for (int i = 0; i < call_argc && i < 15; ++i) {
     cpu.r[i + 1] = (uint64_t)strtoull(call_argv[i], NULL, 0);
   }
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, total_insns, 4096u);
+  b8g_kernel_release(&k, task_id);
   if (trap != B8G_TRAP_HALTED) {
     fprintf(stderr, "holo-run (b8g-b8g): CPU trap %u\n", (unsigned)trap);
     return 1;

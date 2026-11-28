@@ -135,6 +135,32 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
       cg_emit(cg, b8g_insn(B8G_OP_KICK, dst, 0u, 0u, imm));
       return;
     }
+    if (strcmp(e->name, "b8gLoad") == 0 && e->arg_count == 2 &&
+        cg->prog->exprs[e->args[0]].kind == SL_E_NUM) {
+      uint32_t cap_reg = (uint32_t)(cg->prog->exprs[e->args[0]].num & 0x7u);
+      uint32_t off_reg = (tmp == dst) ? (tmp + 1u) : tmp;
+      cg_emit_expr(cg, e->args[1], off_reg, off_reg);
+      cg_emit(cg, b8g_insn(B8G_OP_CLD, dst, cap_reg, off_reg, 0u));
+      return;
+    }
+    if (strcmp(e->name, "b8gStore") == 0 && e->arg_count == 3 &&
+        cg->prog->exprs[e->args[0]].kind == SL_E_NUM) {
+      uint32_t cap_reg = (uint32_t)(cg->prog->exprs[e->args[0]].num & 0x7u);
+      uint32_t off_reg = (tmp == dst) ? (tmp + 1u) : tmp;
+      uint32_t val_reg = off_reg + 1u;
+      cg_emit_expr(cg, e->args[1], off_reg, off_reg);
+      cg_emit_expr(cg, e->args[2], val_reg, val_reg);
+      cg_emit(cg, b8g_insn(B8G_OP_CST, val_reg, cap_reg, off_reg, 0u));
+      if (val_reg != dst) cg_emit(cg, b8g_insn(B8G_OP_MOV, dst, val_reg, 0u, 0u));
+      return;
+    }
+    if (strcmp(e->name, "b8gWipe") == 0 && e->arg_count == 1 &&
+        cg->prog->exprs[e->args[0]].kind == SL_E_NUM) {
+      uint32_t cap_reg = (uint32_t)(cg->prog->exprs[e->args[0]].num & 0x7u);
+      cg_emit(cg, b8g_insn(B8G_OP_CWIPE, 0u, cap_reg, 0u, 0u));
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 0u));
+      return;
+    }
     if (strcmp(e->name, "b8gAsm") == 0 && e->arg_count == 5) {
       uint32_t op  = (uint32_t)cg->prog->exprs[e->args[0]].num;
       uint32_t rd  = (uint32_t)cg->prog->exprs[e->args[1]].num;
