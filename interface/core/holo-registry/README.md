@@ -1,10 +1,15 @@
-# holo-registry Interfaces
-The Holo Registry is named like what it does so it Projects holographic representations of a Cas Index eg this mapping can get turned by holo-pm into materialized files like a git repo or worktreee checkout.
+# holo-registry (`holo-index.mts`)
 
-## Pre-Compiled Binary Index (`holo-index.h` / `holo-index.c`)
-Zero-parse `mmap`-ready binary index (`B8gAbiHeader` + sorted 96-byte `(key_hash64, target_id, sha512[64], mirror_url)` records) acting as a distributed **Registry of OCI Registries**.
+Zero-parse, `mmap`-ready $O(\log N)$ binary CAS index specification for massive multi-thousand-blob builds (such as **V8**, **Chromium**, and **LLVM**), where parsing multi-megabyte JSON `index.json` files on every compiler lookup is too slow.
+
+## Single Source of Truth ([`holo-index.mts`](holo-index.mts))
+
+Written in pure, zero-`#define`, zero-`#include` StealifyLang (`HoloHeader`, `entryOffset`, `poolBoundsOk`, `entryCompare`, `bsearchMid`):
 
 ```powershell
-..\..\..\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror holo-index.c holo-index-test.c -o holo-index-test.exe
-.\holo-index-test.exe
+# Compile to Function-Granular OCI 1.1 CAS + Tier-1 x86_64 JIT
+.\compiler\out\oci\bin\holo-build.exe --target=b8g-b8g --module=holo_index --out=out\holo-index interface\core\holo-registry\holo-index.mts
+
+# Or materialize freestanding C11 B8G-SI object on demand
+.\compiler\out\oci\bin\holo-build.exe --target=b8g-si --module=holo_index --out=out\holo-index-si interface\core\holo-registry\holo-index.mts
 ```
