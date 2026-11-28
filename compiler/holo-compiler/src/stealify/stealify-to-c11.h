@@ -137,9 +137,9 @@ static void sl_c11_emit_stmt(FILE *fp, const sl_ast_prog_t *prog, int idx, bool 
       if (semi) fputs(";\n", fp);
       return;
     case SL_S_IF:
-      fputs("  if (", fp);
+      fputs("  if ((bool)(", fp);
       sl_c11_emit_expr(fp, prog, s->cond_expr);
-      fputs(") ", fp);
+      fputs(")) ", fp);
       sl_c11_emit_stmt(fp, prog, s->then_stmt, true);
       if (s->else_stmt >= 0) {
         fputs("  else ", fp);
@@ -147,9 +147,9 @@ static void sl_c11_emit_stmt(FILE *fp, const sl_ast_prog_t *prog, int idx, bool 
       }
       return;
     case SL_S_WHILE:
-      fputs("  while (", fp);
+      fputs("  while ((bool)(", fp);
       sl_c11_emit_expr(fp, prog, s->cond_expr);
-      fputs(") ", fp);
+      fputs(")) ", fp);
       sl_c11_emit_stmt(fp, prog, s->body_stmt, true);
       return;
     case SL_S_FOR:

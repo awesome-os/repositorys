@@ -13,6 +13,8 @@
 #include "inspect-component.h"
 #include "../stealify/stealify-to-c11.h"
 #include "../stealify/stealify-to-b8g.h"
+#include "../stealify/stealify-to-v8.h"
+#include "../stealify/stealify-to-b8g-si.h"
 
 static long oci_file_size(const char *path) {
   FILE *f = fopen(path, "rb");
@@ -86,6 +88,39 @@ static bool oci_is_lifecycle_hook(const char *name) {
   return strcmp(name, "init") == 0 || strcmp(name, "readiness") == 0 ||
          strcmp(name, "liveness") == 0 || strcmp(name, "preStop") == 0 ||
          strcmp(name, "dispose") == 0;
+}
+
+static int cmd_oci_build_v8(const char *src_path, const char *mod_name,
+                            const char *out_dir) {
+  holo_mkdir(out_dir);
+  char out_cc[640];
+  snprintf(out_cc, sizeof(out_cc), "%s%s%s.cc", out_dir, HOLO_SEP_STR, mod_name);
+  if (!stealify_lower_mts_to_v8(src_path, mod_name, out_cc)) return 1;
+  printf("[holo-build] built direct V8 Fast-API binding (--target=v8, 0 api.js, 0 gen.js) -> %s\n", out_cc);
+  return 0;
+}
+
+static int cmd_oci_build_b8g_si(const char *root, const char *src_path,
+                                const char *mod_name, const char *out_dir) {
+  holo_mkdir(out_dir);
+  char out_c[640], out_o[640], b8g_cc[640], cmd[2048];
+  snprintf(out_c, sizeof(out_c), "%s%s%s-b8g-si.c", out_dir, HOLO_SEP_STR, mod_name);
+  snprintf(out_o, sizeof(out_o), "%s%s%s-b8g-si.o", out_dir, HOLO_SEP_STR, mod_name);
+  if (!stealify_lower_mts_to_b8g_si(src_path, mod_name, out_c)) return 1;
+
+  snprintf(b8g_cc, sizeof(b8g_cc), "%s%scompiler%sout%soci%sbin%sb8g-cc%s",
+           root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR,
+           HOLO_SEP_STR, HOLO_EXE_EXT);
+  snprintf(cmd, sizeof(cmd),
+           HOLO_CMD_OPEN "\"%s\" -ffreestanding -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "
+           "-I\"%s%skernel\" -I\"%s%ssysroot%sinclude\" -c \"%s\" -o \"%s\"" HOLO_CMD_CLOSE,
+           b8g_cc, root, HOLO_SEP_STR, root, HOLO_SEP_STR, HOLO_SEP_STR, out_c, out_o);
+  if (system(cmd) != 0) {
+    fprintf(stderr, "holo-build (--target=b8g-si): freestanding compile failed for %s\n", out_c);
+    return 1;
+  }
+  printf("[holo-build] built freestanding B8G-SI WASI-replacement guest (--target=b8g-si, 0 POSIX, 0 libc) -> %s\n", out_o);
+  return 0;
 }
 
 static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
