@@ -63,6 +63,41 @@ static bool exec_b8g_fn_cas_blob(const char *blob_path, int call_argc,
   return true;
 }
 
+/* O(log N) binary lookup in holo-index.bin when stamped (mirrors holo-index.mts). */
+static bool find_fn_cas_in_bin_index(const char *oci_dir, const char *method_name,
+                                     char out_hex[129]) {
+  char idx_path[640];
+  snprintf(idx_path, sizeof(idx_path), "%s%sholo-index.bin", oci_dir, HOLO_SEP_STR);
+  FILE *fp = fopen(idx_path, "rb");
+  if (!fp) return false;
+  holo_bin_idx_hdr_t hdr;
+  if (fread(&hdr, sizeof(hdr), 1u, fp) != 1u ||
+      hdr.magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || hdr.version != 3u ||
+      hdr.count == 0u || hdr.count > B8G_BIN_MAX_EXPORTS) {
+    fclose(fp);
+    return false;
+  }
+  holo_bin_idx_entry_t entries[B8G_BIN_MAX_EXPORTS];
+  if (fread(entries, sizeof(holo_bin_idx_entry_t), (size_t)hdr.count, fp) != (size_t)hdr.count) {
+    fclose(fp);
+    return false;
+  }
+  fclose(fp);
+  uint64_t want = holo_fnv1a64(method_name);
+  uint32_t lo = 0u, hi = (uint32_t)hdr.count;
+  while (lo < hi) {
+    uint32_t mid = lo + ((hi - lo) >> 1);
+    if (entries[mid].key_hash64 < want) lo = mid + 1u;
+    else if (entries[mid].key_hash64 > want) hi = mid;
+    else {
+      memcpy(out_hex, entries[mid].sha512_hex, 128u);
+      out_hex[128] = '\0';
+      return true;
+    }
+  }
+  return false;
+}
+
 static bool find_fn_cas_digest(const char *manifest, const char *method_name,
                                char out_hex[129]) {
   char pat[128];
@@ -363,7 +398,8 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
             strncmp(layer_dig, "sha512:", 7) == 0;
   if (layers_sec) extract_json_str(layers_sec, "mediaType", layer_mt, sizeof(layer_mt));
   char fn_cas_hex[129] = {0};
-  bool has_fn_cas = find_fn_cas_digest(manifest, method_name, fn_cas_hex);
+  bool has_fn_cas = find_fn_cas_in_bin_index(oci_dir, method_name, fn_cas_hex) ||
+                    find_fn_cas_digest(manifest, method_name, fn_cas_hex);
   if (!ok) {
     free(manifest);
     fprintf(stderr, "holo-run: invalid OCI component manifest\n");

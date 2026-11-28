@@ -123,6 +123,49 @@ static int cmd_oci_build_b8g_si(const char *root, const char *src_path,
   return 0;
 }
 
+/* Binary holo-index.bin layout (mirrors compiler/holo-compiler/holo-index.mts):
+ * 48-byte header + N * 144-byte sorted (key_hash64, size, sha512_hex[128]) entries. */
+typedef struct {
+  uint64_t magic;   /* B8G_VTABLE_MAGIC_V3 */
+  uint64_t version; /* 3 */
+  uint64_t count;
+  uint64_t reserved[3];
+} holo_bin_idx_hdr_t;
+
+typedef struct {
+  uint64_t key_hash64;
+  uint64_t blob_size;
+  char sha512_hex[128];
+} holo_bin_idx_entry_t;
+
+static uint64_t holo_fnv1a64(const char *s) {
+  uint64_t h = 14695981039346656037ULL;
+  for (const unsigned char *p = (const unsigned char *)s; p && *p; ++p) {
+    h ^= (uint64_t)(*p);
+    h *= 1099511628211ULL;
+  }
+  return h;
+}
+
+static bool holo_write_bin_index(const char *path, holo_bin_idx_entry_t *entries, uint32_t count) {
+  for (uint32_t i = 1u; i < count; ++i) {
+    holo_bin_idx_entry_t k = entries[i];
+    uint32_t j = i;
+    while (j > 0u && k.key_hash64 < entries[j - 1u].key_hash64) {
+      entries[j] = entries[j - 1u];
+      --j;
+    }
+    entries[j] = k;
+  }
+  holo_bin_idx_hdr_t hdr = { (uint64_t)B8G_VTABLE_MAGIC_V3, 3u, (uint64_t)count, { 0u, 0u, 0u } };
+  FILE *fp = fopen(path, "wb");
+  if (!fp) return false;
+  bool ok = (fwrite(&hdr, sizeof(hdr), 1u, fp) == 1u) &&
+            (count == 0u || fwrite(entries, sizeof(holo_bin_idx_entry_t), count, fp) == count);
+  fclose(fp);
+  return ok;
+}
+
 static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
                                  const char *out_dir) {
   char blobs_dir[640], sha_dir[640];
@@ -154,6 +197,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
    * position-independent `application/vnd.b8g.fn.v1` SHA-512 blob! */
   char fn_layers_json[8192];
   char fn_api_entries[4096];
+  holo_bin_idx_entry_t idx_entries[B8G_BIN_MAX_EXPORTS];
   size_t fl_pos = 0, fa_pos = 0;
   fn_layers_json[0] = '\0';
   fn_api_entries[0] = '\0';
@@ -207,6 +251,11 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
               fn_api_entries + fa_pos, sizeof(fn_api_entries) - fa_pos,
               "  %s: { blob: 'blobs/sha512/%s', size: %llu, result: 'u64' },\n",
               exps[i].name, fhex, (unsigned long long)fbytes);
+          if (fn_cas_count < B8G_BIN_MAX_EXPORTS) {
+            idx_entries[fn_cas_count].key_hash64 = holo_fnv1a64(exps[i].name);
+            idx_entries[fn_cas_count].blob_size = (uint64_t)fbytes;
+            memcpy(idx_entries[fn_cas_count].sha512_hex, fhex, 128u);
+          }
           fn_cas_count++;
         }
       }
@@ -241,6 +290,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   const char *pol_locality = "local-ram";
   const char *pol_persona = "consumer";
   const char *pol_lifetime = "oneshot";
+  int64_t pol_lifetime_val = B8G_LIFETIME_ONESHOT;
   char lifecycle_hooks[256] = {0};
   {
     sl_ast_prog_t *meta = (sl_ast_prog_t *)calloc(1u, sizeof(sl_ast_prog_t));
@@ -253,8 +303,10 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
           pol_locality = oci_locality_str(meta->consts[i].val);
         else if (strcmp(meta->consts[i].name, "CONTAINER_PERSONA") == 0)
           pol_persona = oci_persona_str(meta->consts[i].val);
-        else if (strcmp(meta->consts[i].name, "CONTAINER_LIFETIME") == 0)
+        else if (strcmp(meta->consts[i].name, "CONTAINER_LIFETIME") == 0) {
+          pol_lifetime_val = meta->consts[i].val;
           pol_lifetime = oci_lifetime_str(meta->consts[i].val);
+        }
       }
       size_t hpos = 0;
       for (uint32_t i = 0; i < meta->func_count; ++i) {
@@ -323,10 +375,19 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   snprintf(path, sizeof(path), "%s%s%s.mts", out_dir, HOLO_SEP_STR, mod_name);
   oci_write_bytes(path, mod_mts, (size_t)m_mts_len);
 
+  /* Dynamic rule (mirrors holo-index.mts shouldStampBinaryIndex):
+   * stamp holo-index.bin iff >=64 blobs, >=16 KB manifest, or warm-ram/daemon! */
+  bool stamp_bin = (fn_cas_count >= 64u) || (mlen >= 16384) ||
+                   (pol_lifetime_val >= B8G_LIFETIME_WARM_RAM);
+  if (stamp_bin) {
+    snprintf(path, sizeof(path), "%s%sholo-index.bin", out_dir, HOLO_SEP_STR);
+    holo_write_bin_index(path, idx_entries, fn_cas_count);
+  }
+
   printf("[holo-build] built universal b8g-b8g OCI Mem-Container '%s' -> %s\n", mod_name, out_dir);
   printf("  b8g-isa:  sha512:%.16s... (%ld bytes, 0 C, 0 LLVM)\n", bin_hex, bin_sz);
-  printf("  fn-cas:   %u standalone function SHA-512 blobs (application/vnd.b8g.fn.v1)\n",
-         (unsigned)fn_cas_count);
+  printf("  fn-cas:   %u standalone function SHA-512 blobs (application/vnd.b8g.fn.v1%s)\n",
+         (unsigned)fn_cas_count, stamp_bin ? " + holo-index.bin" : "");
   return 0;
 }
 
