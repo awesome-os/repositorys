@@ -10,7 +10,7 @@ AwesomeOs's zero-bloat systems language surface, structured so every outer entry
 | [`types.mts`](./types.mts) | Zero-cost erasable machine scalar aliases (erased in JS/Node; lowered to exact widths by `holo-build` / `stealify-cc`) | `bool`, `i32`, `u32`, `i64`, `u64`, `f64` |
 | [`constants.mts`](./constants.mts) | 70 canonical typed B8G constants across Component ABI v2, B8G-SI, and Execution Policy axes — **zero `#define`** | `COMPONENT_*`, `B8G_VTABLE_*`, `B8G_ARENA_*`, `B8G_STATUS_*`, `B8G_GATE_*`, `B8G_SI_*`, `B8G_BOUNDARY_*`, `B8G_DISPLAY_*`, `B8G_LIFETIME_*`, `B8G_TRANSPORT_*`, `B8G_LOCALITY_*`, `B8G_PERSONA_*`, `B8G_POLICY_*` |
 | [`stealify.hpp`](./stealify.hpp) | Outer C++20 strict-subset header (`-std=c++20 -fno-exceptions -fno-rtti`, zero STL) | Joins [`src/policy.hpp`](./src/policy.hpp) (`stealify::Policy`, monotonic meet `&`), [`src/wedge.hpp`](./src/wedge.hpp) (`stealify::CapSet<N>`, compile-time `consteval operator^`), and [`src/bind.hpp`](./src/bind.hpp) (`STEALIFY_MODULE`, compile-time `mod.fn<Fn>()`) |
-| [`templates/README.md`](./templates/README.md) | Zero-duplication index of all **5 canonical StealifyLang modules** | `sysroot/policy.mts`, `kernel/ring-dispatch.mts`, `compiler/holo-compiler/holo-gate.mts`, `abi-negotiator.mts`, `quaternion-lock.mts` |
+| [`templates/README.md`](./templates/README.md) | Zero-duplication index of canonical StealifyLang modules | `sysroot/policy.mts`, `compiler/holo-compiler/holo-index.mts`, `compiler/holo-compiler/holo-gate.mts`, `abi-negotiator.mts`, `quaternion-lock.mts` |
 
 - **Reference component & live test:** [`src/stealify-demo.cpp`](./src/stealify-demo.cpp) and [`stealify-test.mts`](./stealify-test.mts).
 

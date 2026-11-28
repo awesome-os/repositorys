@@ -52,8 +52,8 @@ compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + holo-compiler + oci-inde
 | :--- | :--- | :--- |
 | [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c`, `b8g-isa.h` / `b8g-cpu.c` (`b8g-b8g` ISA) | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
 | [`sysroot/`](sysroot/README.md) | Single AwesomeOs sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte execution policy gate (`b8g-policy.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
-| [`interface/`](interface/README.md) | Adapters & language bridges: [`interface/stealify-lang/`](interface/stealify-lang/README.md) (C++20 subset + TS facade), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE`, `b8g-abi.node` + `register.mts`), [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI), [`interface/core/holo-registry/`](interface/core/holo-registry/README.md) | Direct host syscalls bypassing `kernel/` + `sysroot/` |
-| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `holo-compiler` (`bootstrap`, `check --verify-cas`, `pack-oci`, `gate`, `holo-build`, `holo-inspect [--ts|--mts]`, `holo-run`) + `oci-index.json` (7 deduplicated LLVM 22.1.8 multicall blobs) | PowerShell, Node, Zig, OpenSSL |
+| [`interface/`](interface/README.md) | Adapters & language bridges: [`interface/stealify-lang/`](interface/stealify-lang/README.md) (zero-Node `b8g\`...\`` + C++20 `cc\`...\`` + `constants.mts`), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE`, `b8g-abi.node`, `lo/node-abi`), [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI) | Direct host syscalls bypassing `kernel/` + `sysroot/` |
+| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `holo-compiler` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `holo-build`, `holo-inspect`, `holo-run`, `holo-jit.dll`, `holo-index.mts` dynamic binary index) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
 | [`docs/`](docs/README.md) | End-user guides & runnable examples ([`JS-TS-QUICKSTART.md`](docs/JS-TS-QUICKSTART.md), [`examples/js-consume-native.mts`](docs/examples/js-consume-native.mts)) | Internal build scripts |
 
 ---
@@ -179,7 +179,7 @@ cd ..
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinterface\core\wasi kernel\b8g-kernel.c sysroot\b8g-si.c interface\core\wasi\wasi-host.c interface\core\wasi\wasi-test.c -o interface\core\wasi\wtest.exe; .\interface\core\wasi\wtest.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c interface\core\b8g-kernel\example\demo-component.c interface\core\b8g-kernel\example\host-bridge.c -o interface\core\b8g-kernel\example\htest.exe; .\interface\core\b8g-kernel\example\htest.exe
 
-# 5. Build ONCE & run a universal b8g-b8g OCI 1.1 Mem-Container (0 C, 0 LLVM, 0 DLL; Tier-0 ~15 KB b8g-cpu stub)
-.\compiler\out\oci\bin\holo-build.exe --target=b8g-b8g kernel\ring-dispatch.mts --module=ring_dispatch --out=kernel\.awesome-oci\ring-dispatch-b8g
-.\compiler\out\oci\bin\holo-run.exe kernel\.awesome-oci\ring-dispatch-b8g ringPending 2 10
+# 5. Build ONCE & run a universal b8g-b8g OCI 1.1 Mem-Container (0 C, 0 LLVM, Tier-1 x86_64 W^X JIT)
+.\compiler\out\oci\bin\holo-build.exe --target=b8g-b8g sysroot\policy.mts --module=b8g_policy --out=out\policy-b8g
+.\compiler\out\oci\bin\holo-run.exe out\policy-b8g policyAllowsCaps 7 5
 ```

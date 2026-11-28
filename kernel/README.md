@@ -10,7 +10,6 @@ Pure freestanding C11/C++11 interface dispatch ABI and capability-dispatch micro
 | [`b8g-kernel-test.c`](b8g-kernel-test.c) | Standalone host test suite (10 suites). |
 | [`b8g-isa.h`](b8g-isa.h) | Capability-native 32-bit `b8g-b8g` ISA specification (16 general + 16 sealed capability registers). |
 | [`b8g-cpu.c`](b8g-cpu.c) | Reference freestanding `b8g-b8g` CPU emulator + test ([`b8g-cpu-test.c`](b8g-cpu-test.c)). |
-| [`ring-dispatch.mts`](ring-dispatch.mts) | Stage-2 StealifyLang Mode B ring geometry & zero-zombie consumer lifecycle module (compiles via `holo-build --target=b8g-b8g` or `b8g-c`). |
 | [`linker.ld`](linker.ld) | RISC-V 64 OpenSBI S-mode linker script (`0x80200000`). |
 | [`ARCHITECTURAL_EXPLAINER.md`](ARCHITECTURAL_EXPLAINER.md) | Architecture overview. |
 

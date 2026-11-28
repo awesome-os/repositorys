@@ -21,5 +21,8 @@ Welcome to the AwesomeOs guides and runnable examples.
 
 ## Runnable Examples
 
-- [`examples/js-cc-template.mts`](./examples/js-cc-template.mts) — Inline native compilation via `import { cc } from 'stealify-lang'` tagged templates with SHA-512 CAS caching.
+- [`examples/js-b8g-template.mts`](./examples/js-b8g-template.mts) — Zero-LLVM, zero-`node:*` in-process StealifyLang ``b8g`...` `` templates on `holo-jit.dll` (Tier-1 x86_64 W^X JIT, `< 0.01 ms` cache hit).
+- [`examples/js-lifecycle-service.mts`](./examples/js-lifecycle-service.mts) — Zero-`@` StealifyLang container lifecycle (`init → readiness → <method> → preStop → dispose`) + `export const` OCI policy stamping.
+- [`examples/verify-stealify-suite.mts`](./examples/verify-stealify-suite.mts) — End-to-end `Node.js ESM == holo-build/holo-run Tier-1 JIT` parity verifier across all core StealifyLang modules.
+- [`examples/js-cc-template.mts`](./examples/js-cc-template.mts) — Inline C++20 native compilation via `import { cc } from 'stealify-lang'` tagged templates with SHA-512 CAS caching.
 - [`examples/js-consume-native.mts`](./examples/js-consume-native.mts) — Registers the Node.js B8G host and imports a runtime-agnostic `.mts` generated directly from native C++20 code.
