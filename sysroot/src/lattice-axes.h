@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * policy-axes.h - The 7 orthogonal execution axes and 32-byte b8g_policy_t.
+ * lattice-axes.h - The 7 orthogonal execution axes and 32-byte b8g_lattice_t.
  *
- * Joined by `include/b8g-policy.h`. Pure freestanding C11/C++20.
+ * Joined by `include/b8g-lattice.h`. Pure freestanding C11/C++20.
  */
 #pragma once
 
@@ -13,10 +13,10 @@
 extern "C" {
 #endif
 
-/* 7. Compact 32-byte execution policy carrying all 7 axes (B, D, L, T, k, L, O).
+/* 7. Compact 32-byte execution lattice carrying all 7 axes (B, D, L, T, k, L, O).
  * All axis enums and admissibility bits live centrally in `b8g-consts.h`
  * (mirrored 1-to-1 from `interface/stealify-lang/constants.mts`). */
-typedef struct b8g_policy {
+typedef struct b8g_lattice {
   uint8_t boundary;
   uint8_t display;
   uint8_t lifetime;
@@ -28,11 +28,10 @@ typedef struct b8g_policy {
   uint64_t cap_mask;  /* granted or required capability bitmask */
   uint64_t epoch;     /* monotonic epoch fence                  */
   uint64_t tenant_id; /* 0 = wildcard/system, else tenant id    */
-} b8g_policy_t;
+} b8g_lattice_t;
 
-B8G_STATIC_ASSERT(sizeof(b8g_policy_t) == 32u, "b8g_policy_t must be 32 bytes");
+B8G_STATIC_ASSERT(sizeof(b8g_lattice_t) == 32u, "b8g_lattice_t must be 32 bytes");
 
 #ifdef __cplusplus
 }
 #endif
-

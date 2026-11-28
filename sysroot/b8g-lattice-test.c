@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * b8g-policy-test.c - End-to-end test of b8g-policy -> b8g_guard_vtable_t ->
+ * b8g-lattice-test.c - End-to-end test of b8g-lattice -> b8g_guard_vtable_t ->
  * atomic b8g_kernel_materialize() -> Mode B B8G-SI ring.
  */
 #include <assert.h>
@@ -18,21 +18,21 @@ static uint32_t noop_stream_handler(void *ctx, b8g_ring_entry_t *e, void *arena)
 }
 
 static void test_admissibility_invariants(void) {
-  b8g_policy_t caller = {
+  b8g_lattice_t caller = {
       .boundary = B8G_BOUNDARY_HOST_WIN32,
       .display = B8G_DISPLAY_HEADLESS,
       .lifetime = B8G_LIFETIME_EPHEMERAL,
       .transport = B8G_TRANSPORT_ARENA,
       .locality = B8G_LOCALITY_LOCAL_RAM,
       .persona = B8G_PERSONA_CONSUMER,
-      .flags = B8G_POLICY_FLAG_PRIVATE_DATA,
+      .flags = B8G_LATTICE_FLAG_PRIVATE_DATA,
       .cap_mask = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE,
       .epoch = 5u,
       .tenant_id = 42u,
   };
 
   /* Admissible headless consumer request */
-  b8g_policy_t ok_req = {
+  b8g_lattice_t ok_req = {
       .boundary = B8G_BOUNDARY_WASI,
       .display = B8G_DISPLAY_HEADLESS,
       .lifetime = B8G_LIFETIME_ONESHOT,
@@ -44,34 +44,34 @@ static void test_admissibility_invariants(void) {
       .epoch = 3u,
       .tenant_id = 42u,
   };
-  assert(b8g_policy_check_admissibility(&caller, &ok_req) == B8G_POLICY_OK);
-  assert(!b8g_policy_attach_devops(&caller));
+  assert(b8g_lattice_check_admissibility(&caller, &ok_req) == B8G_LATTICE_OK);
+  assert(!b8g_lattice_attach_devops(&caller));
 
   /* Violate all invariants at once and verify fail-closed bitmask */
-  b8g_policy_t bad_req = {
+  b8g_lattice_t bad_req = {
       .boundary = B8G_BOUNDARY_REMOTE,
       .display = B8G_DISPLAY_INTERACTIVE,      /* display violation */
       .lifetime = B8G_LIFETIME_DAEMON,
       .transport = B8G_TRANSPORT_HTTP_LOCAL,   /* B8G016 violation */
       .locality = B8G_LOCALITY_PUBLIC_EDGE,    /* private-data violation */
       .persona = B8G_PERSONA_DEVOPS,           /* persona escalation */
-      .flags = B8G_POLICY_FLAG_PRIVATE_DATA,
+      .flags = B8G_LATTICE_FLAG_PRIVATE_DATA,
       .cap_mask = B8G_SI_CAP_ENTROPY,          /* missing cap */
       .epoch = 9u,                             /* stale epoch */
       .tenant_id = 99u,                        /* tenant mismatch */
   };
-  uint32_t v = b8g_policy_check_admissibility(&caller, &bad_req);
-  assert((v & B8G_POLICY_ERR_DISPLAY) != 0u);
-  assert((v & B8G_POLICY_ERR_HTTP_IPC) != 0u);
-  assert((v & B8G_POLICY_ERR_CAPABILITY) != 0u);
-  assert((v & B8G_POLICY_ERR_EPOCH_STALE) != 0u);
-  assert((v & B8G_POLICY_ERR_LOCALITY) != 0u);
-  assert((v & B8G_POLICY_ERR_PERSONA) != 0u);
-  assert((v & B8G_POLICY_ERR_TENANT) != 0u);
+  uint32_t v = b8g_lattice_check_admissibility(&caller, &bad_req);
+  assert((v & B8G_LATTICE_ERR_DISPLAY) != 0u);
+  assert((v & B8G_LATTICE_ERR_HTTP_IPC) != 0u);
+  assert((v & B8G_LATTICE_ERR_CAPABILITY) != 0u);
+  assert((v & B8G_LATTICE_ERR_EPOCH_STALE) != 0u);
+  assert((v & B8G_LATTICE_ERR_LOCALITY) != 0u);
+  assert((v & B8G_LATTICE_ERR_PERSONA) != 0u);
+  assert((v & B8G_LATTICE_ERR_TENANT) != 0u);
 }
 
 static void test_e2e_meet_materialize_and_revoke(void) {
-  b8g_policy_t caller = {
+  b8g_lattice_t caller = {
       .boundary = B8G_BOUNDARY_HOST_WIN32,
       .display = B8G_DISPLAY_INTERACTIVE,
       .lifetime = B8G_LIFETIME_WARM_RAM,
@@ -83,7 +83,7 @@ static void test_e2e_meet_materialize_and_revoke(void) {
       .epoch = 10u,
       .tenant_id = 7u,
   };
-  b8g_policy_t req = {
+  b8g_lattice_t req = {
       .boundary = B8G_BOUNDARY_WASI,
       .display = B8G_DISPLAY_HEADLESS,
       .lifetime = B8G_LIFETIME_ONESHOT,
@@ -95,18 +95,18 @@ static void test_e2e_meet_materialize_and_revoke(void) {
       .epoch = 10u,
       .tenant_id = 7u,
   };
-  assert(b8g_policy_check_admissibility(&caller, &req) == B8G_POLICY_OK);
+  assert(b8g_lattice_check_admissibility(&caller, &req) == B8G_LATTICE_OK);
 
   /* Monotonic meet narrows capabilities and persona */
-  b8g_policy_t eff = b8g_policy_meet(&caller, &req);
+  b8g_lattice_t eff = b8g_lattice_meet(&caller, &req);
   assert(eff.cap_mask == (B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE));
   assert(eff.persona == B8G_PERSONA_CONSUMER);
-  assert(!b8g_policy_attach_devops(&eff));
-  assert(b8g_policy_attach_devops(&caller));
+  assert(!b8g_lattice_attach_devops(&eff));
+  assert(b8g_lattice_attach_devops(&caller));
 
-  /* Wire effective policy into b8g_guard_vtable_t and materialize declaratively */
-  b8g_policy_guard_t gstate = { .effective = eff, .revoked_lock = 0u, .unloaded_count = 0u };
-  b8g_guard_vtable_t gvt = b8g_policy_make_guard(&gstate);
+  /* Wire effective lattice into b8g_guard_vtable_t and materialize declaratively */
+  b8g_lattice_guard_t gstate = { .effective = eff, .revoked_lock = 0u, .unloaded_count = 0u };
+  b8g_guard_vtable_t gvt = b8g_lattice_make_guard(&gstate);
 
   b8g_kernel_t k;
   assert(b8g_kernel_init(&k, &gvt) == B8G_OK);
@@ -144,6 +144,6 @@ static void test_e2e_meet_materialize_and_revoke(void) {
 int main(void) {
   test_admissibility_invariants();
   test_e2e_meet_materialize_and_revoke();
-  puts("b8g-policy-test: admissibility, meet, materialize & revoke passed.");
+  puts("b8g-lattice-test: admissibility, meet, materialize & revoke passed.");
   return 0;
 }
