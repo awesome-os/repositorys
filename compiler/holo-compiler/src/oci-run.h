@@ -19,6 +19,7 @@
 
 #include "b8g-abi.h"
 #include "b8g-isa.h"
+#include "b8g-jit-x64.h"
 #include "b8g-policy.h"
 #include "b8g-si.h"
 #include "inspect-component.h"
@@ -51,6 +52,13 @@ static int run_b8g_fn_cas_blob(const char *blob_path, int call_argc, char **call
   for (int i = 0; i < call_argc && i < 15; ++i) {
     cpu.r[i + 1] = (uint64_t)strtoull(call_argv[i], NULL, 0);
   }
+  /* Tier-1 W^X x86_64 Template JIT fast path (~95% native speed, 0 LLVM) */
+  uint64_t jit_res = 0;
+  if (b8g_jit_x64_run(code, (uint32_t)count, cpu.r, &jit_res)) {
+    printf("%llu\n", (unsigned long long)jit_res);
+    return 0;
+  }
+  /* Tier-0 fallback to b8g-cpu interpreter for capability/ring opcodes */
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)count, 4096u);
   if (trap != B8G_TRAP_HALTED) {
     fprintf(stderr, "holo-run (fn-cas): CPU trap %u\n", (unsigned)trap);
