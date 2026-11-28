@@ -570,7 +570,9 @@ static bool slab_run_fn(const uint8_t *vol, size_t vol_len, const char *fn_name,
   return true;
 }
 
-static bool holo_materialize_boot_stub(const char *root, bool is_uefi,
+enum { BOOT_STUB_ELF = 0, BOOT_STUB_UEFI = 1, BOOT_STUB_WEB = 2 };
+
+static bool holo_materialize_boot_stub(const char *root, int kind,
                                        char *out_path, size_t cap) {
   char boot_dir[640], bin_dir[640];
   snprintf(boot_dir, sizeof(boot_dir), "%s%scompiler%sout%sboot",
@@ -578,12 +580,18 @@ static bool holo_materialize_boot_stub(const char *root, bool is_uefi,
   holo_mkdir(boot_dir);
   snprintf(bin_dir, sizeof(bin_dir), "%s%scompiler%sout%soci%sbin",
            root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR);
-  snprintf(out_path, cap, "%s%s%s", boot_dir, HOLO_SEP_STR,
-           is_uefi ? "b8g-boot.efi" : "b8g-boot.elf");
+  const char *fname = (kind == BOOT_STUB_UEFI) ? "b8g-boot.efi"
+                    : (kind == BOOT_STUB_WEB)  ? "b8g-boot.wasm"
+                                               : "b8g-boot.elf";
+  snprintf(out_path, cap, "%s%s%s", boot_dir, HOLO_SEP_STR, fname);
   if (holo_exists(out_path)) return true;
 
-  const char *src = is_uefi ? "uefi-boot.c" : "linux-boot.c";
-  const char *tgt = is_uefi ? "x86_64-unknown-windows-msvc" : "x86_64-unknown-linux-none -fno-pic -fno-pie";
+  const char *src = (kind == BOOT_STUB_UEFI) ? "uefi-boot.c"
+                  : (kind == BOOT_STUB_WEB)  ? "web-boot.c"
+                                             : "linux-boot.c";
+  const char *tgt = (kind == BOOT_STUB_UEFI) ? "x86_64-unknown-windows-msvc -mno-red-zone"
+                  : (kind == BOOT_STUB_WEB)  ? "wasm32-unknown-unknown"
+                                             : "x86_64-unknown-linux-none -fno-pic -fno-pie -mno-red-zone";
   char o0[640], o1[640], o2[640], cmd[2048];
   snprintf(o0, sizeof(o0), "%s%s.stub-0.o", boot_dir, HOLO_SEP_STR);
   snprintf(o1, sizeof(o1), "%s%s.stub-1.o", boot_dir, HOLO_SEP_STR);
@@ -593,17 +601,23 @@ static bool holo_materialize_boot_stub(const char *root, bool is_uefi,
   const char *objs[3] = { o0, o1, o2 };
   for (int i = 0; i < 3; ++i) {
     snprintf(cmd, sizeof(cmd),
-             HOLO_CMD_OPEN "\"%s%sclang%s\" -target %s -ffreestanding -fno-stack-protector -mno-red-zone "
+             HOLO_CMD_OPEN "\"%s%sclang%s\" -target %s -ffreestanding -fno-stack-protector "
              "-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -I\"%s%skernel\" -c \"%s%skernel%s%s%s%s\" -o \"%s\"" HOLO_CMD_CLOSE,
              bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT, tgt, root, HOLO_SEP_STR,
              root, HOLO_SEP_STR, HOLO_SEP_STR,
              (i == 0) ? "boot" : "", (i == 0) ? HOLO_SEP_STR : "", files[i], objs[i]);
     if (system(cmd) != 0) return false;
   }
-  if (is_uefi) {
+  if (kind == BOOT_STUB_UEFI) {
     snprintf(cmd, sizeof(cmd),
              HOLO_CMD_OPEN "\"%s%slld-link%s\" /subsystem:efi_application /entry:efi_main /nodefaultlib "
              "/out:\"%s\" \"%s\" \"%s\" \"%s\"" HOLO_CMD_CLOSE,
+             bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT, out_path, o0, o1, o2);
+  } else if (kind == BOOT_STUB_WEB) {
+    snprintf(cmd, sizeof(cmd),
+             HOLO_CMD_OPEN "\"%s%swasm-ld%s\" --no-entry --allow-undefined --strip-all "
+             "--export=b8g_vol_buf --export=b8g_vol_cap --export=b8g_boot_web "
+             "-o \"%s\" \"%s\" \"%s\" \"%s\"" HOLO_CMD_CLOSE,
              bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT, out_path, o0, o1, o2);
   } else {
     snprintf(cmd, sizeof(cmd),
@@ -617,15 +631,31 @@ static bool holo_materialize_boot_stub(const char *root, bool is_uefi,
 
 static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
   const char *input = NULL, *out = NULL;
-  bool as_uefi = false, as_libcontainer = false;
+  bool as_uefi = false, as_libcontainer = false, as_web = false;
   for (int i = start; i < argc; ++i) {
     if (strcmp(argv[i], "--uefi") == 0) as_uefi = true;
     else if (strcmp(argv[i], "--libcontainer") == 0) as_libcontainer = true;
+    else if (strcmp(argv[i], "--web") == 0) as_web = true;
     else if (strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;
     else if (!input) input = argv[i];
   }
+  if (as_web) {
+    char stub_path[640];
+    if (!holo_materialize_boot_stub(root, BOOT_STUB_WEB, stub_path, sizeof(stub_path))) {
+      fprintf(stderr, "b8g-boot: failed materializing b8g-boot.wasm\n");
+      return 1;
+    }
+    if (out && strcmp(out, stub_path) != 0 && !oci_copy_file(stub_path, out)) {
+      fprintf(stderr, "b8g-boot: failed writing %s\n", out);
+      return 1;
+    }
+    const char *final_p = out ? out : stub_path;
+    printf("[b8g-boot] materialized WebAssembly boot adapter -> %s (%ld bytes)\n",
+           final_p, oci_file_size(final_p));
+    return 0;
+  }
   if (!input) {
-    fprintf(stderr, "usage: b8g-boot [--uefi | --libcontainer] <init.b8g | src.mts> [--out=<iso|tar>]\n");
+    fprintf(stderr, "usage: b8g-boot [--uefi | --libcontainer | --web] [init.b8g | src.mts] [--out=<iso|tar|wasm>]\n");
     return 1;
   }
 
@@ -647,7 +677,8 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
       return 1;
     }
     char stub_path[640];
-    if (!holo_materialize_boot_stub(root, as_uefi, stub_path, sizeof(stub_path))) {
+    if (!holo_materialize_boot_stub(root, as_uefi ? BOOT_STUB_UEFI : BOOT_STUB_ELF,
+                                    stub_path, sizeof(stub_path))) {
       fprintf(stderr, "b8g-boot: failed materializing %s\n", as_uefi ? "b8g-boot.efi" : "b8g-boot.elf");
       if (tmp_vol[0]) remove(tmp_vol);
       return 1;

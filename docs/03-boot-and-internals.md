@@ -5,7 +5,7 @@
 
 ---
 
-## 1. Five Aligned `b8g-boot-*` Editions (Materialize Only What You Need)
+## 1. Six Aligned `b8g-boot-*` Editions (Materialize Only What You Need)
 
 Every environment boots the exact same **`.b8g`** Volume. You only materialize the edition(s)
 you actually target (e.g. using `b8g-boot-libcontainer` in `wslc`/Docker requires neither
@@ -16,6 +16,7 @@ you actually target (e.g. using `b8g-boot-libcontainer` in `wslc`/Docker require
 | **`b8g-boot`** | `b8g-boot.exe` *(optional host binary)* | Native host (`b8g-cpu` / Tier-1 JIT) | `b8g-boot init.b8g` |
 | **`b8g-boot-uefi`** | [`kernel/boot/uefi-boot.c`](../kernel/boot/uefi-boot.c) → `b8g-boot.efi` (`14.3 KB` PE32+) | Bare-metal UEFI / Hyper-V Gen 2 (`awesome-os.iso`) | `b8g-boot --uefi init.b8g --out=awesome-os.iso` |
 | **`b8g-boot-libcontainer`** | [`kernel/boot/linux-boot.c`](../kernel/boot/linux-boot.c) → `b8g-boot.elf` (`12.4 KB` static ELF, 4 raw syscalls, `0` libc) | `wslc` / Docker / Podman / K8s (`FROM scratch` OCI `.tar`) | `b8g-boot --libcontainer init.b8g --out=awesome-os-wslc.tar` |
+| **`b8g-boot-web`** | [`kernel/boot/web-boot.c`](../kernel/boot/web-boot.c) → `b8g-boot.wasm` (freestanding `wasm32`, `0` Emscripten) | Browser, Cloudflare Workers, Deno, Bun, WASI | `b8g-boot --web --out=b8g-boot.wasm` |
 | **`b8g-boot-node`** | [`interface/core/b8g-kernel/nodejs/`](../interface/core/b8g-kernel/nodejs/nodejs.md) (`b8g-abi.node` + `holo-jit.dll`) | Node.js ESM (`0` `node-gyp`) | See [Chapter 02](./02-stealify-and-js.md) |
 | **`b8g-boot-v8`** | `b8g-build --target=v8` (`v8::CFunction`) + [`lo/node-abi/`](../interface/core/b8g-kernel/lo/node-abi/node_abi_lo.c) | Direct V8 isolate (`0` `api.js` / `gen.js`) | `b8g-build --target=v8 src.mts --module=m --out=out` |
 
