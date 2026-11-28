@@ -18,6 +18,7 @@
 #include <string.h>
 
 #include "inspect-component.h"
+#include "stealify-to-c11.h"
 
 static bool oci_has_suffix(const char *s, const char *suf) {
   size_t ls = strlen(s), lf = strlen(suf);
@@ -74,9 +75,20 @@ static int cmd_oci_build(const char *root, const char *src_path,
   snprintf(sha_dir, sizeof(sha_dir), "%s%ssha512", blobs_dir, HOLO_SEP_STR);
   holo_mkdir(sha_dir);
 
-  /* 2. Compile component using self-hosted b8g-cc */
+  /* 2. Compile component using self-hosted b8g-cc (lowering .mts -> C11 if needed) */
+  bool is_mts = oci_has_suffix(src_path, ".mts") || oci_has_suffix(src_path, ".ts");
   bool is_cpp = oci_has_suffix(src_path, ".cpp") || oci_has_suffix(src_path, ".cc") ||
                 oci_has_suffix(src_path, ".cxx");
+  char lowered_c[640] = {0};
+  const char *compile_src = src_path;
+  if (is_mts) {
+    snprintf(lowered_c, sizeof(lowered_c), "%s%s.build-%s.c",
+             out_dir, HOLO_SEP_STR, mod_name);
+    if (!stealify_lower_mts_to_c11(src_path, mod_name, lowered_c)) {
+      return 1;
+    }
+    compile_src = lowered_c;
+  }
   const char *lib_ext =
 #if defined(_WIN32)
       ".dll";
@@ -99,9 +111,11 @@ static int cmd_oci_build(const char *root, const char *src_path,
            HOLO_CMD_OPEN "\"%s\" %s -O2 -Wall -Wextra -Wpedantic -Werror "
            "-I\"%s%skernel\" -I\"%s%ssysroot%sinclude\" \"%s\" -o \"%s\"" HOLO_CMD_CLOSE,
            b8g_cc, lang_flags, root, HOLO_SEP_STR, root, HOLO_SEP_STR, HOLO_SEP_STR,
-           src_path, tmp_lib);
+           compile_src, tmp_lib);
 
-  if (system(cmd) != 0) {
+  int comp_rc = system(cmd);
+  if (is_mts) remove(lowered_c);
+  if (comp_rc != 0) {
     fprintf(stderr, "holo-build: compilation failed for %s\n", src_path);
     return 1;
   }
