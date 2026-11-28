@@ -318,8 +318,8 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
   fprintf(fp, "static const component_api_t *g_api = NULL;\n\n");
 
   for (uint32_t i = 0; i < const_count; ++i) {
-    fprintf(fp, "#define %s ((%s)(%s))\n",
-            consts[i].name, sl_c_type(consts[i].ts_type), consts[i].value_expr);
+    fprintf(fp, "#undef %s\n#define %s ((%s)(%s))\n",
+            consts[i].name, consts[i].name, sl_c_type(consts[i].ts_type), consts[i].value_expr);
   }
   fprintf(fp, "\n");
 
