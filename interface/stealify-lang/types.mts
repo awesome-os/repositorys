@@ -52,3 +52,37 @@ export function b8gAsm(
   return ((op & 0x3f) << 26) | ((rd & 0xf) << 22) | ((ra & 0xf) << 18) |
          ((rb & 0xf) << 14) | (imm14 & 0x3fff);
 }
+
+/* --- Public JS/TS Host Bridge Contracts --- */
+
+export interface B8gAbiAddon {
+  readonly abiVersion: number;
+  loadComponent<T extends Record<string, unknown>>(
+    libraryPath: string,
+    moduleName: string,
+  ): T;
+}
+
+export const B8G_DISPLAY = {
+  HEADLESS: 0,
+  BACKGROUND: 1,
+  INTERACTIVE: 2,
+  SECTIUM_ART: 3,
+} as const;
+
+export const B8G_POLICY_OK = 0;
+
+export interface StealifyDemoComponent extends Record<string, unknown> {
+  readonly version: number;
+  readonly lang: string;
+  readonly capCount: number;
+  add(a: number, b: number): number;
+  policyMeetMask(maskA: number, maskB: number): number;
+  checkAdmissibility(
+    callerMask: number,
+    reqMask: number,
+    callerDisplay: number,
+    reqDisplay: number,
+  ): number;
+  greet(name: string): string;
+}

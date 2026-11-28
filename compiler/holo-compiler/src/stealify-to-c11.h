@@ -1,47 +1,19 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * src/stealify-to-c11.h - Stage-1 StealifyLang (.mts) -> Freestanding C11 Lowering.
+ * src/stealify-to-c11.h - AST -> Freestanding C11 Silicon Bridge.
  *
- * Lowers typed erasable StealifyLang `.mts` sources (`export const`,
- * `export function` with `i32`/`u32`/`i64`/`u64`/`f64`/`bool` types) straight
- * into pure `-std=c11 -Wall -Wextra -Wpedantic -Werror` `COMPONENT_MODULE` C11
- * code, ready for `b8g-cc` and OCI 1.1 packaging.
+ * Consumes the shared `stealify-ast.h` AST (zero duplicate parsing!) and emits
+ * `-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror` `COMPONENT_MODULE` C11 code
+ * using typed `static const` values (zero `#define` macros).
  */
 #ifndef HOLO_COMPILER_SRC_STEALIFY_TO_C11_H
 #define HOLO_COMPILER_SRC_STEALIFY_TO_C11_H
 
-#include <ctype.h>
-#include <stdbool.h>
-#include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#include "../../src/host-util.h"
-
-#define SL_MAX_CONSTS 128u
-#define SL_MAX_FUNCS 64u
-#define SL_MAX_PARAMS 16u
-
-typedef struct {
-  char name[64];
-  char ts_type[16];
-  char value_expr[128];
-} sl_const_t;
-
-typedef struct {
-  char name[64];
-  char ts_type[16];
-} sl_param_t;
-
-typedef struct {
-  char name[64];
-  char ret_type[16];
-  sl_param_t params[SL_MAX_PARAMS];
-  uint32_t param_count;
-  bool exported;
-  char body[4096];
-} sl_func_t;
+#include "stealify-ast.h"
 
 static const char *sl_c_type(const char *t) {
   if (strcmp(t, "i32") == 0) return "int32_t";
@@ -92,236 +64,146 @@ static const char *sl_const_fn(const char *t) {
   return "set_constant_i64";
 }
 
-static void sl_skip_ws(const char **p) {
-  while (**p) {
-    if (isspace((unsigned char)**p)) {
-      (*p)++;
-    } else if ((*p)[0] == '/' && (*p)[1] == '/') {
-      while (**p && **p != '\n') (*p)++;
-    } else if ((*p)[0] == '/' && (*p)[1] == '*') {
-      (*p) += 2;
-      while (**p && !((*p)[0] == '*' && (*p)[1] == '/')) (*p)++;
-      if (**p) (*p) += 2;
-    } else {
-      break;
-    }
+static const char *sl_c_binop(sl_binop_t op) {
+  switch (op) {
+    case SL_OP_ADD:  return "+";
+    case SL_OP_SUB:  return "-";
+    case SL_OP_MUL:  return "*";
+    case SL_OP_BAND: return "&";
+    case SL_OP_BOR:  return "|";
+    case SL_OP_BXOR: return "^";
+    case SL_OP_EQ:   return "==";
+    case SL_OP_NE:   return "!=";
+    case SL_OP_LT:   return "<";
+    case SL_OP_LE:   return "<=";
+    case SL_OP_GT:   return ">";
+    case SL_OP_GE:   return ">=";
+    case SL_OP_LAND: return "&&";
+    case SL_OP_LOR:  return "||";
   }
+  return "+";
 }
 
-static bool sl_read_ident(const char **p, char *out, size_t cap) {
-  sl_skip_ws(p);
-  size_t n = 0;
-  if (!(isalpha((unsigned char)**p) || **p == '_')) return false;
-  while (isalnum((unsigned char)**p) || **p == '_') {
-    if (n + 1u < cap) out[n++] = **p;
-    (*p)++;
-  }
-  out[n] = '\0';
-  return n > 0;
-}
-
-static void sl_emit_body_c11(FILE *fp, const char *body) {
-  const char *p = body;
-  while (*p) {
-    /* Rewrite `let name: type =` or `const name: type =` into C11 declarations */
-    if ((strncmp(p, "let ", 4) == 0 || strncmp(p, "const ", 6) == 0) &&
-        (p == body || isspace((unsigned char)p[-1]) || p[-1] == '{' ||
-         p[-1] == ';' || p[-1] == '(')) {
-      bool is_const = (p[0] == 'c');
-      const char *q = p + (is_const ? 6 : 4);
-      char vname[64], vtype[16];
-      if (sl_read_ident(&q, vname, sizeof(vname))) {
-        sl_skip_ws(&q);
-        if (*q == ':') {
-          q++;
-          if (sl_read_ident(&q, vtype, sizeof(vtype))) {
-            fprintf(fp, "%s%s %s", is_const ? "const " : "", sl_c_type(vtype), vname);
-            p = q;
-            continue;
-          }
-        }
+static void sl_c11_emit_expr(FILE *fp, const sl_ast_prog_t *prog, int idx) {
+  if (idx < 0 || idx >= prog->expr_count) { fputs("0", fp); return; }
+  const sl_expr_t *e = &prog->exprs[idx];
+  switch (e->kind) {
+    case SL_E_NUM:
+      fprintf(fp, "%lldLL", (long long)e->num);
+      return;
+    case SL_E_VAR:
+      fputs(e->name, fp);
+      return;
+    case SL_E_BIN:
+      fputc('(', fp);
+      sl_c11_emit_expr(fp, prog, e->left);
+      fprintf(fp, " %s ", sl_c_binop(e->op));
+      sl_c11_emit_expr(fp, prog, e->right);
+      fputc(')', fp);
+      return;
+    case SL_E_CALL:
+      fprintf(fp, "%s(", e->name);
+      for (int i = 0; i < e->arg_count; ++i) {
+        if (i > 0) fputs(", ", fp);
+        sl_c11_emit_expr(fp, prog, e->args[i]);
       }
-    }
-    /* Strict equality operators -> C11 */
-    if (strncmp(p, "===", 3) == 0) { fputs("==", fp); p += 3; continue; }
-    if (strncmp(p, "!==", 3) == 0) { fputs("!=", fp); p += 3; continue; }
-    fputc(*p++, fp);
+      fputc(')', fp);
+      return;
+  }
+}
+
+static void sl_c11_emit_stmt(FILE *fp, const sl_ast_prog_t *prog, int idx, bool semi) {
+  if (idx < 0 || idx >= prog->stmt_count) return;
+  const sl_stmt_t *s = &prog->stmts[idx];
+  switch (s->kind) {
+    case SL_S_BLOCK:
+      fputs("{\n", fp);
+      for (int i = 0; i < s->count; ++i) sl_c11_emit_stmt(fp, prog, s->stmts[i], true);
+      fputs("}\n", fp);
+      return;
+    case SL_S_LET:
+      fprintf(fp, "  %s %s = (%s)(", sl_c_type(s->ts_type), s->name, sl_c_type(s->ts_type));
+      sl_c11_emit_expr(fp, prog, s->init_expr);
+      fprintf(fp, ")%s", semi ? ";\n" : "");
+      return;
+    case SL_S_ASSIGN:
+      fprintf(fp, "  %s = ", s->name);
+      sl_c11_emit_expr(fp, prog, s->val_expr);
+      if (semi) fputs(";\n", fp);
+      return;
+    case SL_S_IF:
+      fputs("  if (", fp);
+      sl_c11_emit_expr(fp, prog, s->cond_expr);
+      fputs(") ", fp);
+      sl_c11_emit_stmt(fp, prog, s->then_stmt, true);
+      if (s->else_stmt >= 0) {
+        fputs("  else ", fp);
+        sl_c11_emit_stmt(fp, prog, s->else_stmt, true);
+      }
+      return;
+    case SL_S_WHILE:
+      fputs("  while (", fp);
+      sl_c11_emit_expr(fp, prog, s->cond_expr);
+      fputs(") ", fp);
+      sl_c11_emit_stmt(fp, prog, s->body_stmt, true);
+      return;
+    case SL_S_FOR:
+      fputs("  for (", fp);
+      if (s->init_stmt >= 0) sl_c11_emit_stmt(fp, prog, s->init_stmt, false);
+      fputs("; ", fp);
+      if (s->cond_expr >= 0) sl_c11_emit_expr(fp, prog, s->cond_expr);
+      fputs("; ", fp);
+      if (s->step_stmt >= 0) sl_c11_emit_stmt(fp, prog, s->step_stmt, false);
+      fputs(") ", fp);
+      sl_c11_emit_stmt(fp, prog, s->body_stmt, true);
+      return;
+    case SL_S_RETURN:
+      fputs("  return ", fp);
+      if (s->val_expr >= 0) sl_c11_emit_expr(fp, prog, s->val_expr);
+      fputs(";\n", fp);
+      return;
   }
 }
 
 static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name,
                                       const char *out_c_path) {
-  char *src = host_read_text_file(mts_path);
-  if (!src) {
-    fprintf(stderr, "stealify-to-c11: failed to read %s\n", mts_path);
+  sl_ast_prog_t *prog = (sl_ast_prog_t *)calloc(1u, sizeof(sl_ast_prog_t));
+  if (!prog) return false;
+  if (!sl_parse_mts_file(mts_path, prog)) {
+    free(prog);
     return false;
   }
 
-  sl_const_t consts[SL_MAX_CONSTS];
-  sl_func_t funcs[SL_MAX_FUNCS];
-  uint32_t const_count = 0, func_count = 0;
-
-  const char *p = src;
-  while (*p) {
-    sl_skip_ws(&p);
-    if (!*p) break;
-
-    if (strncmp(p, "import", 6) == 0 && isspace((unsigned char)p[6])) {
-      while (*p && *p != ';') p++;
-      if (*p == ';') p++;
-      continue;
-    }
-
-    if (strncmp(p, "export", 6) == 0 && isspace((unsigned char)p[6])) {
-      p += 6;
-      sl_skip_ws(&p);
-      if (strncmp(p, "const", 5) == 0 && isspace((unsigned char)p[5]) &&
-          const_count < SL_MAX_CONSTS) {
-        p += 5;
-        sl_const_t *c = &consts[const_count];
-        memset(c, 0, sizeof(*c));
-        if (!sl_read_ident(&p, c->name, sizeof(c->name))) break;
-        sl_skip_ws(&p);
-        if (*p == ':') { p++; sl_read_ident(&p, c->ts_type, sizeof(c->ts_type)); }
-        else snprintf(c->ts_type, sizeof(c->ts_type), "i64");
-        sl_skip_ws(&p);
-        if (*p == '=') p++;
-        sl_skip_ws(&p);
-        size_t vn = 0;
-        while (*p && *p != ';' && vn + 1u < sizeof(c->value_expr)) {
-          c->value_expr[vn++] = *p++;
-        }
-        c->value_expr[vn] = '\0';
-        if (*p == ';') p++;
-        const_count++;
-        continue;
-      }
-
-      if (strncmp(p, "function", 8) == 0 && isspace((unsigned char)p[8]) &&
-          func_count < SL_MAX_FUNCS) {
-        p += 8;
-        sl_func_t *fn = &funcs[func_count];
-        memset(fn, 0, sizeof(*fn));
-        fn->exported = true;
-        if (!sl_read_ident(&p, fn->name, sizeof(fn->name))) break;
-        sl_skip_ws(&p);
-        if (*p == '(') p++;
-        while (*p && *p != ')') {
-          sl_skip_ws(&p);
-          if (*p == ')') break;
-          if (fn->param_count >= SL_MAX_PARAMS) break;
-          sl_param_t *pr = &fn->params[fn->param_count];
-          if (!sl_read_ident(&p, pr->name, sizeof(pr->name))) break;
-          sl_skip_ws(&p);
-          if (*p == ':') { p++; sl_read_ident(&p, pr->ts_type, sizeof(pr->ts_type)); }
-          else snprintf(pr->ts_type, sizeof(pr->ts_type), "i64");
-          fn->param_count++;
-          sl_skip_ws(&p);
-          if (*p == ',') p++;
-        }
-        if (*p == ')') p++;
-        sl_skip_ws(&p);
-        if (*p == ':') { p++; sl_read_ident(&p, fn->ret_type, sizeof(fn->ret_type)); }
-        else snprintf(fn->ret_type, sizeof(fn->ret_type), "i64");
-        sl_skip_ws(&p);
-        if (*p == '{') {
-          p++;
-          int depth = 1;
-          size_t bn = 0;
-          while (*p && depth > 0) {
-            if (*p == '{') depth++;
-            else if (*p == '}') {
-              depth--;
-              if (depth == 0) { p++; break; }
-            }
-            if (bn + 1u < sizeof(fn->body)) fn->body[bn++] = *p;
-            p++;
-          }
-          fn->body[bn] = '\0';
-        }
-        func_count++;
-        continue;
-      }
-    }
-
-    /* Non-exported internal helper function */
-    if (strncmp(p, "function", 8) == 0 && isspace((unsigned char)p[8]) &&
-        func_count < SL_MAX_FUNCS) {
-      p += 8;
-      sl_func_t *fn = &funcs[func_count];
-      memset(fn, 0, sizeof(*fn));
-      fn->exported = false;
-      if (!sl_read_ident(&p, fn->name, sizeof(fn->name))) break;
-      sl_skip_ws(&p);
-      if (*p == '(') p++;
-      while (*p && *p != ')') {
-        sl_skip_ws(&p);
-        if (*p == ')') break;
-        if (fn->param_count >= SL_MAX_PARAMS) break;
-        sl_param_t *pr = &fn->params[fn->param_count];
-        if (!sl_read_ident(&p, pr->name, sizeof(pr->name))) break;
-        sl_skip_ws(&p);
-        if (*p == ':') { p++; sl_read_ident(&p, pr->ts_type, sizeof(pr->ts_type)); }
-        else snprintf(pr->ts_type, sizeof(pr->ts_type), "i64");
-        fn->param_count++;
-        sl_skip_ws(&p);
-        if (*p == ',') p++;
-      }
-      if (*p == ')') p++;
-      sl_skip_ws(&p);
-      if (*p == ':') { p++; sl_read_ident(&p, fn->ret_type, sizeof(fn->ret_type)); }
-      else snprintf(fn->ret_type, sizeof(fn->ret_type), "i64");
-      sl_skip_ws(&p);
-      if (*p == '{') {
-        p++;
-        int depth = 1;
-        size_t bn = 0;
-        while (*p && depth > 0) {
-          if (*p == '{') depth++;
-          else if (*p == '}') {
-            depth--;
-            if (depth == 0) { p++; break; }
-          }
-          if (bn + 1u < sizeof(fn->body)) fn->body[bn++] = *p;
-          p++;
-        }
-        fn->body[bn] = '\0';
-      }
-      func_count++;
-      continue;
-    }
-    p++;
-  }
-  free(src);
-
   FILE *fp = fopen(out_c_path, "wb");
   if (!fp) {
+    free(prog);
     fprintf(stderr, "stealify-to-c11: failed to write %s\n", out_c_path);
     return false;
   }
 
-  fprintf(fp, "/* Auto-lowered from StealifyLang (%s) to pure C11 */\n", mts_path);
+  fprintf(fp, "/* Auto-lowered from StealifyLang AST (%s) to pure C11 */\n", mts_path);
   fprintf(fp, "#include <stdbool.h>\n#include <stdint.h>\n#include \"b8g-abi.h\"\n\n");
   fprintf(fp, "static const component_api_t *g_api = NULL;\n\n");
 
-  for (uint32_t i = 0; i < const_count; ++i) {
-    fprintf(fp, "#undef %s\nstatic const %s %s = (%s)(%s);\n",
-            consts[i].name, sl_c_type(consts[i].ts_type), consts[i].name,
-            sl_c_type(consts[i].ts_type), consts[i].value_expr);
+  for (uint32_t i = 0; i < prog->const_count; ++i) {
+    const sl_ast_const_t *c = &prog->consts[i];
+    fprintf(fp, "#undef %s\nstatic const %s %s = (%s)(%lldLL);\n",
+            c->name, sl_c_type(c->ts_type), c->name, sl_c_type(c->ts_type),
+            (long long)c->val);
   }
   fprintf(fp, "\n");
 
-  for (uint32_t i = 0; i < func_count; ++i) {
-    const sl_func_t *fn = &funcs[i];
+  for (uint32_t i = 0; i < prog->func_count; ++i) {
+    const sl_ast_func_t *fn = &prog->funcs[i];
     fprintf(fp, "static %s %s(", sl_c_type(fn->ret_type), fn->name);
     if (fn->param_count == 0) fprintf(fp, "void");
     for (uint32_t j = 0; j < fn->param_count; ++j) {
       fprintf(fp, "%s%s %s", j > 0 ? ", " : "",
               sl_c_type(fn->params[j].ts_type), fn->params[j].name);
     }
-    fprintf(fp, ") {");
-    sl_emit_body_c11(fp, fn->body);
-    fprintf(fp, "}\n\n");
+    fprintf(fp, ") ");
+    sl_c11_emit_stmt(fp, prog, fn->body_stmt, true);
+    fprintf(fp, "\n");
 
     if (!fn->exported) continue;
 
@@ -355,17 +237,18 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
 
   fprintf(fp, "static int sl_mod_init(component_env_t *env, component_module_t *exports, const component_api_t *api) {\n");
   fprintf(fp, "  (void)env;\n  if (!b8g_api_is_compatible(api, 1)) return -1;\n  g_api = api;\n");
-  for (uint32_t i = 0; i < const_count; ++i) {
+  for (uint32_t i = 0; i < prog->const_count; ++i) {
     fprintf(fp, "  api->%s(exports, \"%s\", %s);\n",
-            sl_const_fn(consts[i].ts_type), consts[i].name, consts[i].name);
+            sl_const_fn(prog->consts[i].ts_type), prog->consts[i].name, prog->consts[i].name);
   }
-  for (uint32_t i = 0; i < func_count; ++i) {
-    if (!funcs[i].exported) continue;
-    fprintf(fp, "  api->set_fast_method(exports, &sl_def_%s);\n", funcs[i].name);
+  for (uint32_t i = 0; i < prog->func_count; ++i) {
+    if (!prog->funcs[i].exported) continue;
+    fprintf(fp, "  api->set_fast_method(exports, &sl_def_%s);\n", prog->funcs[i].name);
   }
   fprintf(fp, "  return 0;\n}\n\n");
   fprintf(fp, "COMPONENT_MODULE(%s, sl_mod_init)\n", mod_name);
   fclose(fp);
+  free(prog);
   return true;
 }
 

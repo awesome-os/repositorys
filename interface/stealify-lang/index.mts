@@ -10,10 +10,10 @@
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { DEFAULT_ADDON_PATH, loadB8gAbiAddon } from './src/addon-loader.mts';
-import type { StealifyDemoComponent } from './src/types.mts';
+import type { StealifyDemoComponent } from './types.mts';
 
-export { B8G_DISPLAY, B8G_POLICY_OK } from './src/types.mts';
-export type { B8gAbiAddon, StealifyDemoComponent } from './src/types.mts';
+export { B8G_DISPLAY, B8G_POLICY_OK } from './types.mts';
+export type { B8gAbiAddon, StealifyDemoComponent } from './types.mts';
 export { DEFAULT_ADDON_PATH, loadB8gAbiAddon } from './src/addon-loader.mts';
 export { cc } from './src/cc-tag.mts';
 
