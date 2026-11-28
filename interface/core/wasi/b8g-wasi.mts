@@ -11,15 +11,50 @@
 export const WASI_ESUCCESS = 0;
 export const WASI_EBADF = 8;
 export const WASI_EINVAL = 28;
+export const WASI_ENOENT = 44;
 export const WASI_ENOSYS = 52;
 
+/**
+ * Pluggable 5-verb B8G-SI host surface injected into `b8g-wasi`.
+ * Any runtime (Node.js, Browser, Worker, or native OCI) supplies FS via
+ * `casRead` (e.g. `mountB8gVolume(bytes)`) and network/pipes via `streamPush`/`streamPull`.
+ */
 export interface B8gWasiHost {
   readonly args?: readonly string[];
   readonly env?: Readonly<Record<string, string>>;
   readonly onStdout?: (chunk: string) => void;
   readonly onStderr?: (chunk: string) => void;
+  readonly casRead?: (path: string) => Uint8Array | undefined;
+  readonly streamPush?: (handle: number, data: Uint8Array) => number;
+  readonly streamPull?: (handle: number, maxLen: number) => Uint8Array | undefined;
   readonly nowNs?: () => bigint;
   readonly randomFill?: (dst: Uint8Array) => void;
+}
+
+/** Zero-copy `.b8g` Volume reader (`B8G_VTABLE_MAGIC_V3 = 0x42384733`) for `B8gWasiHost.casRead`. */
+export function mountB8gVolume(vol: Uint8Array): (path: string) => Uint8Array | undefined {
+  const dv = new DataView(vol.buffer, vol.byteOffset, vol.byteLength);
+  const dec = new TextDecoder();
+  const entries = new Map<string, Uint8Array>();
+  if (vol.byteLength >= 48 && dv.getUint32(0, true) === 0x42384733 && dv.getUint32(8, true) === 3) {
+    const count = Number(dv.getBigUint64(16, true));
+    for (let i = 0; i < count; ++i) {
+      const off = 48 + i * 64;
+      if (off + 64 > vol.byteLength) break;
+      const boff = Number(dv.getBigUint64(off + 8, true));
+      const blen = Number(dv.getBigUint64(off + 16, true));
+      let nend = off + 24;
+      while (nend < off + 63 && vol[nend] !== 0) nend++;
+      const name = dec.decode(vol.subarray(off + 24, nend));
+      if (boff + blen <= vol.byteLength) {
+        entries.set(name, vol.subarray(boff, boff + blen));
+      }
+    }
+  }
+  return (rawPath: string) => {
+    const clean = rawPath.replace(/^\/+/, '');
+    return entries.get(clean);
+  };
 }
 
 class WasiExit extends Error {
@@ -45,6 +80,11 @@ export function createB8gWasiImports(
 
   const view = (): DataView => new DataView(getMemory().buffer);
   const bytes = (): Uint8Array => new Uint8Array(getMemory().buffer);
+
+  /* Virtual FD table: 0=stdin, 1=stdout, 2=stderr, 3=preopen "/" (CAS), 4+=open CAS/stream handles */
+  interface OpenFd { data?: Uint8Array; pos: number; streamHandle?: number; }
+  const fds = new Map<number, OpenFd>();
+  let nextFd = 4;
 
   return {
     args_sizes_get(argcPtr: number, bufSzPtr: number): number {
@@ -86,33 +126,100 @@ export function createB8gWasiImports(
       return WASI_ESUCCESS;
     },
     fd_write(fd: number, iovsPtr: number, iovsLen: number, nwrittenPtr: number): number {
-      if (fd !== 1 && fd !== 2) return WASI_EBADF;
       const dv = view();
       const mem = bytes();
       let written = 0;
-      let text = '';
+      if (fd === 1 || fd === 2) {
+        let text = '';
+        for (let i = 0; i < iovsLen; ++i) {
+          const ptr = dv.getUint32(iovsPtr + i * 8, true);
+          const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+          text += dec.decode(mem.subarray(ptr, ptr + len));
+          written += len;
+        }
+        if (text.length > 0) (fd === 1 ? outFn : errFn)(text);
+        dv.setUint32(nwrittenPtr, written, true);
+        return WASI_ESUCCESS;
+      }
+      const entry = fds.get(fd);
+      if (entry?.streamHandle !== undefined && host.streamPush) {
+        for (let i = 0; i < iovsLen; ++i) {
+          const ptr = dv.getUint32(iovsPtr + i * 8, true);
+          const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+          written += host.streamPush(entry.streamHandle, mem.subarray(ptr, ptr + len));
+        }
+        dv.setUint32(nwrittenPtr, written, true);
+        return WASI_ESUCCESS;
+      }
+      return WASI_EBADF;
+    },
+    fd_read(fd: number, iovsPtr: number, iovsLen: number, nreadPtr: number): number {
+      const entry = fds.get(fd);
+      if (!entry) return WASI_EBADF;
+      const dv = view();
+      const mem = bytes();
+      let total = 0;
       for (let i = 0; i < iovsLen; ++i) {
         const ptr = dv.getUint32(iovsPtr + i * 8, true);
         const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
-        text += dec.decode(mem.subarray(ptr, ptr + len));
-        written += len;
+        if (entry.data) {
+          const avail = Math.min(len, entry.data.length - entry.pos);
+          if (avail > 0) {
+            mem.set(entry.data.subarray(entry.pos, entry.pos + avail), ptr);
+            entry.pos += avail;
+            total += avail;
+          }
+        } else if (entry.streamHandle !== undefined && host.streamPull) {
+          const chunk = host.streamPull(entry.streamHandle, len);
+          if (chunk && chunk.length > 0) {
+            const take = Math.min(len, chunk.length);
+            mem.set(chunk.subarray(0, take), ptr);
+            total += take;
+          }
+        }
       }
-      if (text.length > 0) (fd === 1 ? outFn : errFn)(text);
-      dv.setUint32(nwrittenPtr, written, true);
+      dv.setUint32(nreadPtr, total, true);
       return WASI_ESUCCESS;
     },
     fd_fdstat_get(fd: number, statPtr: number): number {
-      if (fd > 2) return WASI_EBADF;
+      if (fd > 3 && !fds.has(fd)) return WASI_EBADF;
       const dv = view();
-      dv.setUint8(statPtr, 2); // filetype: character_device
+      dv.setUint8(statPtr, fd === 3 ? 3 : fd <= 2 ? 2 : 4); // 3=dir, 2=char, 4=regular
       dv.setUint16(statPtr + 2, 0, true);
       dv.setBigUint64(statPtr + 8, 0n, true);
       dv.setBigUint64(statPtr + 16, 0n, true);
       return WASI_ESUCCESS;
     },
-    fd_prestat_get(): number { return WASI_EBADF; },
-    fd_prestat_dir_name(): number { return WASI_EBADF; },
-    fd_close(): number { return WASI_ESUCCESS; },
+    fd_prestat_get(fd: number, bufPtr: number): number {
+      if (fd !== 3 || !host.casRead) return WASI_EBADF;
+      const dv = view();
+      dv.setUint8(bufPtr, 0); // preopentype: dir
+      dv.setUint32(bufPtr + 4, 1, true); // "/" length = 1
+      return WASI_ESUCCESS;
+    },
+    fd_prestat_dir_name(fd: number, pathPtr: number, pathLen: number): number {
+      if (fd !== 3 || !host.casRead || pathLen < 1) return WASI_EBADF;
+      bytes()[pathPtr] = 0x2f; // "/"
+      return WASI_ESUCCESS;
+    },
+    path_open(
+      dirFd: number, _dirflags: number, pathPtr: number, pathLen: number,
+      _oflags: number, _baseRights: bigint, _inhRights: bigint, _fdflags: number,
+      openedFdPtr: number,
+    ): number {
+      if (dirFd !== 3 || !host.casRead) return WASI_EBADF;
+      const name = dec.decode(bytes().subarray(pathPtr, pathPtr + pathLen));
+      const blob = host.casRead(name);
+      if (!blob) return WASI_ENOENT;
+      const fd = nextFd++;
+      fds.set(fd, { data: blob, pos: 0 });
+      view().setUint32(openedFdPtr, fd, true);
+      return WASI_ESUCCESS;
+    },
+    fd_close(fd: number): number {
+      fds.delete(fd);
+      return WASI_ESUCCESS;
+    },
     fd_seek(): number { return WASI_ENOSYS; },
     clock_time_get(_id: number, _prec: bigint, timePtr: number): number {
       view().setBigUint64(timePtr, nowNs(), true);
