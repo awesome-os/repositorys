@@ -96,6 +96,47 @@ int main(void) {
   b8g_ring_entry_t out = {0};
   assert(b8g_ring_cq_pop(&ext, cq, 3u, &out) && out.tag[0] == 123u);
 
+  /* 4. Control flow: loop summing 0..4 = 10 using BLT + ADD + JMP */
+  b8g_cpu_init(&cpu);
+  const uint32_t loop_prog[] = {
+      b8g_insn(B8G_OP_MOVI, 1, 0, 0, 0),    /* 0: r1 = sum = 0            */
+      b8g_insn(B8G_OP_MOVI, 2, 0, 0, 0),    /* 1: r2 = i = 0              */
+      b8g_insn(B8G_OP_MOVI, 3, 0, 0, 5),    /* 2: r3 = limit = 5          */
+      b8g_insn(B8G_OP_MOVI, 4, 0, 0, 1),    /* 3: r4 = step = 1           */
+      b8g_insn(B8G_OP_BLT,  0, 2, 3, 6),    /* 4: if (r2 < r3) pc = 6     */
+      b8g_insn(B8G_OP_JMP,  0, 0, 0, 9),    /* 5: pc = 9 (exit)           */
+      b8g_insn(B8G_OP_ADD,  1, 1, 2, 0),    /* 6: r1 += r2                */
+      b8g_insn(B8G_OP_ADD,  2, 2, 4, 0),    /* 7: r2 += 1                 */
+      b8g_insn(B8G_OP_JMP,  0, 0, 0, 4),    /* 8: pc = 4 (loop)           */
+      b8g_insn(B8G_OP_HALT, 0, 0, 0, 0),    /* 9: halt                    */
+  };
+  assert(b8g_cpu_run(&cpu, loop_prog, 10u, 64u) == B8G_TRAP_HALTED);
+  assert(cpu.r[1] == 10u && cpu.r[2] == 5u);
+
+  /* 5. Control flow: CALL + RET to helper subroutine, MOV, BEQ/BNE, overflow */
+  b8g_cpu_init(&cpu);
+  const uint32_t call_prog[] = {
+      b8g_insn(B8G_OP_MOVI, 1, 0, 0, 21),   /* 0: r1 = 21                 */
+      b8g_insn(B8G_OP_CALL, 0, 0, 0, 7),    /* 1: call double_r1 (pc=7)   */
+      b8g_insn(B8G_OP_MOV,  2, 1, 0, 0),    /* 2: r2 = r1 (42)            */
+      b8g_insn(B8G_OP_BEQ,  0, 1, 2, 5),    /* 3: r1 == r2 -> skip pc=4   */
+      b8g_insn(B8G_OP_MOVI, 2, 0, 0, 99),   /* 4: skipped                 */
+      b8g_insn(B8G_OP_CALL, 0, 0, 0, 7),    /* 5: call double_r1 (r1=84)  */
+      b8g_insn(B8G_OP_BNE,  0, 1, 2, 9),    /* 6: 84 != 42 -> pc=9 (ret)  */
+      b8g_insn(B8G_OP_ADD,  1, 1, 1, 0),    /* 7: helper: r1 = r1 + r1    */
+      b8g_insn(B8G_OP_RET,  0, 0, 0, 0),    /* 8: return to caller        */
+      b8g_insn(B8G_OP_RET,  0, 0, 0, 0),    /* 9: call_sp==0 -> HALTED    */
+  };
+  assert(b8g_cpu_run(&cpu, call_prog, 10u, 64u) == B8G_TRAP_HALTED);
+  assert(cpu.r[2] == 42u && cpu.r[1] == 84u && cpu.call_sp == 0u);
+
+  b8g_cpu_init(&cpu);
+  const uint32_t overflow_prog[] = {
+      b8g_insn(B8G_OP_CALL, 0, 0, 0, 0),    /* infinite recursion         */
+  };
+  assert(b8g_cpu_run(&cpu, overflow_prog, 1u, 64u) == B8G_TRAP_CALL_OVERFLOW);
+  assert(cpu.call_sp == 32u);
+
   puts("b8g-cpu-test: b8g-b8g capability ISA emulator passed.");
   return 0;
 }

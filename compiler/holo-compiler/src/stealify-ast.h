@@ -1,0 +1,928 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * src/stealify-ast.h - Self-contained C11 recursive-descent lexer & AST parser
+ * for StealifyLang (.mts) source files.
+ */
+#ifndef HOLO_COMPILER_SRC_STEALIFY_AST_H
+#define HOLO_COMPILER_SRC_STEALIFY_AST_H
+
+#if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
+#define _CRT_SECURE_NO_WARNINGS
+#endif
+
+#include <ctype.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "../../src/host-util.h"
+
+#define SL_AST_MAX_CONSTS 128u
+#define SL_AST_MAX_FUNCS 64u
+#define SL_AST_MAX_PARAMS 16u
+#define SL_AST_MAX_EXPRS 1024
+#define SL_AST_MAX_STMTS 512
+#define SL_AST_MAX_BLOCK_STMTS 64
+#define SL_AST_MAX_CALL_ARGS 8
+
+typedef enum {
+  SL_E_NUM = 0,
+  SL_E_VAR,
+  SL_E_BIN,
+  SL_E_CALL
+} sl_expr_kind_t;
+
+typedef enum {
+  SL_OP_ADD = 0,
+  SL_OP_SUB,
+  SL_OP_MUL,
+  SL_OP_BAND,
+  SL_OP_BOR,
+  SL_OP_BXOR,
+  SL_OP_EQ,
+  SL_OP_NE,
+  SL_OP_LT,
+  SL_OP_LE,
+  SL_OP_GT,
+  SL_OP_GE,
+  SL_OP_LAND,
+  SL_OP_LOR
+} sl_binop_t;
+
+typedef struct {
+  sl_expr_kind_t kind;
+  int64_t num;
+  char name[64];
+  sl_binop_t op;
+  int left;
+  int right;
+  int args[SL_AST_MAX_CALL_ARGS];
+  int arg_count;
+} sl_expr_t;
+
+typedef enum {
+  SL_S_BLOCK = 0,
+  SL_S_LET,
+  SL_S_ASSIGN,
+  SL_S_IF,
+  SL_S_WHILE,
+  SL_S_FOR,
+  SL_S_RETURN
+} sl_stmt_kind_t;
+
+typedef struct {
+  sl_stmt_kind_t kind;
+  int stmts[SL_AST_MAX_BLOCK_STMTS];
+  int count;
+  char name[64];
+  char ts_type[16];
+  int init_expr;
+  int val_expr;
+  int cond_expr;
+  int then_stmt;
+  int else_stmt;
+  int init_stmt;
+  int step_stmt;
+  int body_stmt;
+} sl_stmt_t;
+
+typedef struct {
+  char name[64];
+  char ts_type[16];
+  int64_t val;
+} sl_ast_const_t;
+
+typedef struct {
+  char name[64];
+  char ts_type[16];
+} sl_ast_param_t;
+
+typedef struct {
+  char name[64];
+  char ret_type[16];
+  sl_ast_param_t params[SL_AST_MAX_PARAMS];
+  uint32_t param_count;
+  bool exported;
+  int body_stmt;
+} sl_ast_func_t;
+
+typedef struct {
+  sl_ast_const_t consts[SL_AST_MAX_CONSTS];
+  uint32_t const_count;
+  sl_ast_func_t funcs[SL_AST_MAX_FUNCS];
+  uint32_t func_count;
+  sl_expr_t exprs[SL_AST_MAX_EXPRS];
+  int expr_count;
+  sl_stmt_t stmts[SL_AST_MAX_STMTS];
+  int stmt_count;
+} sl_ast_prog_t;
+
+/* ---- Lexer ---- */
+
+typedef enum {
+  SL_T_EOF = 0,
+  SL_T_IDENT,
+  SL_T_NUM,
+  SL_T_STR,
+  SL_T_KW_IMPORT,
+  SL_T_KW_EXPORT,
+  SL_T_KW_CONST,
+  SL_T_KW_FUNCTION,
+  SL_T_KW_LET,
+  SL_T_KW_IF,
+  SL_T_KW_ELSE,
+  SL_T_KW_WHILE,
+  SL_T_KW_FOR,
+  SL_T_KW_RETURN,
+  SL_T_KW_TRUE,
+  SL_T_KW_FALSE,
+  SL_T_LPAREN,
+  SL_T_RPAREN,
+  SL_T_LBRACE,
+  SL_T_RBRACE,
+  SL_T_COLON,
+  SL_T_SEMI,
+  SL_T_COMMA,
+  SL_T_ASSIGN,
+  SL_T_PLUS,
+  SL_T_MINUS,
+  SL_T_STAR,
+  SL_T_BAND,
+  SL_T_BOR,
+  SL_T_BXOR,
+  SL_T_EQ,
+  SL_T_NE,
+  SL_T_LT,
+  SL_T_LE,
+  SL_T_GT,
+  SL_T_GE,
+  SL_T_LAND,
+  SL_T_LOR,
+  SL_T_ERROR
+} sl_tok_kind_t;
+
+typedef struct {
+  sl_tok_kind_t kind;
+  char text[64];
+  int64_t num;
+} sl_tok_t;
+
+typedef struct {
+  const char *src;
+  size_t pos;
+  sl_tok_t cur;
+  sl_ast_prog_t *prog;
+  bool error;
+} sl_ast_parser_t;
+
+static void sl_ast_skip_ws_and_comments(sl_ast_parser_t *p) {
+  for (;;) {
+    char c = p->src[p->pos];
+    if (c == '\0') {
+      return;
+    }
+    if (isspace((unsigned char)c)) {
+      p->pos++;
+    } else if (c == '/' && p->src[p->pos + 1u] == '/') {
+      p->pos += 2u;
+      while (p->src[p->pos] != '\0' && p->src[p->pos] != '\n') {
+        p->pos++;
+      }
+    } else if (c == '/' && p->src[p->pos + 1u] == '*') {
+      p->pos += 2u;
+      while (p->src[p->pos] != '\0' &&
+             !(p->src[p->pos] == '*' && p->src[p->pos + 1u] == '/')) {
+        p->pos++;
+      }
+      if (p->src[p->pos] == '*' && p->src[p->pos + 1u] == '/') {
+        p->pos += 2u;
+      }
+    } else {
+      return;
+    }
+  }
+}
+
+static void sl_ast_next_tok(sl_ast_parser_t *p) {
+  sl_ast_skip_ws_and_comments(p);
+  memset(&p->cur, 0, sizeof(p->cur));
+
+  char c = p->src[p->pos];
+  if (c == '\0') {
+    p->cur.kind = SL_T_EOF;
+    return;
+  }
+
+  /* Identifier or keyword */
+  if (isalpha((unsigned char)c) || c == '_') {
+    size_t n = 0;
+    while (isalnum((unsigned char)p->src[p->pos]) || p->src[p->pos] == '_') {
+      if (n + 1u < sizeof(p->cur.text)) {
+        p->cur.text[n++] = p->src[p->pos];
+      }
+      p->pos++;
+    }
+    p->cur.text[n] = '\0';
+
+    if (strcmp(p->cur.text, "import") == 0) p->cur.kind = SL_T_KW_IMPORT;
+    else if (strcmp(p->cur.text, "export") == 0) p->cur.kind = SL_T_KW_EXPORT;
+    else if (strcmp(p->cur.text, "const") == 0) p->cur.kind = SL_T_KW_CONST;
+    else if (strcmp(p->cur.text, "function") == 0) p->cur.kind = SL_T_KW_FUNCTION;
+    else if (strcmp(p->cur.text, "let") == 0) p->cur.kind = SL_T_KW_LET;
+    else if (strcmp(p->cur.text, "if") == 0) p->cur.kind = SL_T_KW_IF;
+    else if (strcmp(p->cur.text, "else") == 0) p->cur.kind = SL_T_KW_ELSE;
+    else if (strcmp(p->cur.text, "while") == 0) p->cur.kind = SL_T_KW_WHILE;
+    else if (strcmp(p->cur.text, "for") == 0) p->cur.kind = SL_T_KW_FOR;
+    else if (strcmp(p->cur.text, "return") == 0) p->cur.kind = SL_T_KW_RETURN;
+    else if (strcmp(p->cur.text, "true") == 0) p->cur.kind = SL_T_KW_TRUE;
+    else if (strcmp(p->cur.text, "false") == 0) p->cur.kind = SL_T_KW_FALSE;
+    else p->cur.kind = SL_T_IDENT;
+    return;
+  }
+
+  /* Integer literal (hex 0x... or decimal) */
+  if (isdigit((unsigned char)c)) {
+    const char *start = p->src + p->pos;
+    char *end = NULL;
+    unsigned long long v = 0;
+    if (c == '0' && (p->src[p->pos + 1u] == 'x' || p->src[p->pos + 1u] == 'X')) {
+      v = strtoull(start, &end, 16);
+    } else {
+      v = strtoull(start, &end, 10);
+    }
+    p->pos = (size_t)(end - p->src);
+    p->cur.kind = SL_T_NUM;
+    p->cur.num = (int64_t)v;
+    return;
+  }
+
+  /* String literal (primarily for import paths) */
+  if (c == '\'' || c == '"') {
+    char quote = c;
+    p->pos++;
+    size_t n = 0;
+    while (p->src[p->pos] != '\0' && p->src[p->pos] != quote) {
+      if (p->src[p->pos] == '\\' && p->src[p->pos + 1u] != '\0') {
+        p->pos++;
+      }
+      if (n + 1u < sizeof(p->cur.text)) {
+        p->cur.text[n++] = p->src[p->pos];
+      }
+      p->pos++;
+    }
+    if (p->src[p->pos] == quote) {
+      p->pos++;
+    }
+    p->cur.text[n] = '\0';
+    p->cur.kind = SL_T_STR;
+    return;
+  }
+
+  /* Multi-char operators */
+  if (c == '=' && p->src[p->pos + 1u] == '=' && p->src[p->pos + 2u] == '=') {
+    p->pos += 3u;
+    p->cur.kind = SL_T_EQ;
+    return;
+  }
+  if (c == '!' && p->src[p->pos + 1u] == '=' && p->src[p->pos + 2u] == '=') {
+    p->pos += 3u;
+    p->cur.kind = SL_T_NE;
+    return;
+  }
+  if (c == '=' && p->src[p->pos + 1u] == '=') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_EQ;
+    return;
+  }
+  if (c == '!' && p->src[p->pos + 1u] == '=') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_NE;
+    return;
+  }
+  if (c == '&' && p->src[p->pos + 1u] == '&') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_LAND;
+    return;
+  }
+  if (c == '|' && p->src[p->pos + 1u] == '|') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_LOR;
+    return;
+  }
+  if (c == '<' && p->src[p->pos + 1u] == '=') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_LE;
+    return;
+  }
+  if (c == '>' && p->src[p->pos + 1u] == '=') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_GE;
+    return;
+  }
+
+  /* Single-char punctuation & operators */
+  p->pos++;
+  switch (c) {
+    case '(': p->cur.kind = SL_T_LPAREN; break;
+    case ')': p->cur.kind = SL_T_RPAREN; break;
+    case '{': p->cur.kind = SL_T_LBRACE; break;
+    case '}': p->cur.kind = SL_T_RBRACE; break;
+    case ':': p->cur.kind = SL_T_COLON; break;
+    case ';': p->cur.kind = SL_T_SEMI; break;
+    case ',': p->cur.kind = SL_T_COMMA; break;
+    case '=': p->cur.kind = SL_T_ASSIGN; break;
+    case '+': p->cur.kind = SL_T_PLUS; break;
+    case '-': p->cur.kind = SL_T_MINUS; break;
+    case '*': p->cur.kind = SL_T_STAR; break;
+    case '&': p->cur.kind = SL_T_BAND; break;
+    case '|': p->cur.kind = SL_T_BOR; break;
+    case '^': p->cur.kind = SL_T_BXOR; break;
+    case '<': p->cur.kind = SL_T_LT; break;
+    case '>': p->cur.kind = SL_T_GT; break;
+    default:
+      p->cur.kind = SL_T_ERROR;
+      p->error = true;
+      break;
+  }
+}
+
+static bool sl_ast_expect(sl_ast_parser_t *p, sl_tok_kind_t k) {
+  if (p->cur.kind != k) {
+    p->error = true;
+    return false;
+  }
+  sl_ast_next_tok(p);
+  return true;
+}
+
+/* ---- AST Node Allocators ---- */
+
+static int sl_ast_alloc_expr(sl_ast_parser_t *p, sl_expr_kind_t kind) {
+  if (p->prog->expr_count >= SL_AST_MAX_EXPRS) {
+    p->error = true;
+    return -1;
+  }
+  int id = p->prog->expr_count++;
+  sl_expr_t *e = &p->prog->exprs[id];
+  memset(e, 0, sizeof(*e));
+  e->kind = kind;
+  e->left = -1;
+  e->right = -1;
+  return id;
+}
+
+static int sl_ast_alloc_stmt(sl_ast_parser_t *p, sl_stmt_kind_t kind) {
+  if (p->prog->stmt_count >= SL_AST_MAX_STMTS) {
+    p->error = true;
+    return -1;
+  }
+  int id = p->prog->stmt_count++;
+  sl_stmt_t *s = &p->prog->stmts[id];
+  memset(s, 0, sizeof(*s));
+  s->kind = kind;
+  s->init_expr = -1;
+  s->val_expr = -1;
+  s->cond_expr = -1;
+  s->then_stmt = -1;
+  s->else_stmt = -1;
+  s->init_stmt = -1;
+  s->step_stmt = -1;
+  s->body_stmt = -1;
+  return id;
+}
+
+static int sl_ast_make_bin(sl_ast_parser_t *p, sl_binop_t op, int left, int right) {
+  if (left < 0 || right < 0) {
+    p->error = true;
+    return -1;
+  }
+  int id = sl_ast_alloc_expr(p, SL_E_BIN);
+  if (id < 0) return -1;
+  p->prog->exprs[id].op = op;
+  p->prog->exprs[id].left = left;
+  p->prog->exprs[id].right = right;
+  return id;
+}
+
+/* ---- Expression Parser (Precedence Climbing / Recursive Descent) ---- */
+/* Precedence: || < && < | < ^ < & < === !== < < <= > >= < + - < * < primary/call */
+
+static int sl_ast_parse_expr(sl_ast_parser_t *p);
+
+static int sl_ast_parse_primary(sl_ast_parser_t *p) {
+  if (p->error) return -1;
+
+  if (p->cur.kind == SL_T_NUM) {
+    int64_t val = p->cur.num;
+    sl_ast_next_tok(p);
+    int id = sl_ast_alloc_expr(p, SL_E_NUM);
+    if (id >= 0) p->prog->exprs[id].num = val;
+    return id;
+  }
+
+  if (p->cur.kind == SL_T_KW_TRUE || p->cur.kind == SL_T_KW_FALSE) {
+    int64_t val = (p->cur.kind == SL_T_KW_TRUE) ? 1 : 0;
+    sl_ast_next_tok(p);
+    int id = sl_ast_alloc_expr(p, SL_E_NUM);
+    if (id >= 0) p->prog->exprs[id].num = val;
+    return id;
+  }
+
+  if (p->cur.kind == SL_T_MINUS) {
+    sl_ast_next_tok(p);
+    if (p->cur.kind == SL_T_NUM) {
+      int64_t val = -p->cur.num;
+      sl_ast_next_tok(p);
+      int id = sl_ast_alloc_expr(p, SL_E_NUM);
+      if (id >= 0) p->prog->exprs[id].num = val;
+      return id;
+    }
+    int rhs = sl_ast_parse_primary(p);
+    int zero = sl_ast_alloc_expr(p, SL_E_NUM);
+    if (zero >= 0) p->prog->exprs[zero].num = 0;
+    return sl_ast_make_bin(p, SL_OP_SUB, zero, rhs);
+  }
+
+  if (p->cur.kind == SL_T_LPAREN) {
+    sl_ast_next_tok(p);
+    int inner = sl_ast_parse_expr(p);
+    if (!sl_ast_expect(p, SL_T_RPAREN)) return -1;
+    return inner;
+  }
+
+  if (p->cur.kind == SL_T_IDENT) {
+    char ident[64];
+    snprintf(ident, sizeof(ident), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+
+    if (p->cur.kind == SL_T_LPAREN) {
+      sl_ast_next_tok(p);
+      int id = sl_ast_alloc_expr(p, SL_E_CALL);
+      if (id < 0) return -1;
+      snprintf(p->prog->exprs[id].name, sizeof(p->prog->exprs[id].name), "%s", ident);
+      while (p->cur.kind != SL_T_RPAREN && p->cur.kind != SL_T_EOF && !p->error) {
+        int arg = sl_ast_parse_expr(p);
+        if (arg < 0) return -1;
+        if (p->prog->exprs[id].arg_count >= SL_AST_MAX_CALL_ARGS) {
+          p->error = true;
+          return -1;
+        }
+        p->prog->exprs[id].args[p->prog->exprs[id].arg_count++] = arg;
+        if (p->cur.kind == SL_T_COMMA) {
+          sl_ast_next_tok(p);
+        } else {
+          break;
+        }
+      }
+      if (!sl_ast_expect(p, SL_T_RPAREN)) return -1;
+      return id;
+    }
+
+    int id = sl_ast_alloc_expr(p, SL_E_VAR);
+    if (id >= 0) {
+      snprintf(p->prog->exprs[id].name, sizeof(p->prog->exprs[id].name), "%s", ident);
+    }
+    return id;
+  }
+
+  p->error = true;
+  return -1;
+}
+
+static int sl_ast_parse_mul(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_primary(p);
+  while (!p->error && p->cur.kind == SL_T_STAR) {
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_primary(p);
+    left = sl_ast_make_bin(p, SL_OP_MUL, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_add(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_mul(p);
+  while (!p->error && (p->cur.kind == SL_T_PLUS || p->cur.kind == SL_T_MINUS)) {
+    sl_binop_t op = (p->cur.kind == SL_T_PLUS) ? SL_OP_ADD : SL_OP_SUB;
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_mul(p);
+    left = sl_ast_make_bin(p, op, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_rel(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_add(p);
+  while (!p->error && (p->cur.kind == SL_T_LT || p->cur.kind == SL_T_LE ||
+                       p->cur.kind == SL_T_GT || p->cur.kind == SL_T_GE)) {
+    sl_binop_t op = SL_OP_LT;
+    if (p->cur.kind == SL_T_LE) op = SL_OP_LE;
+    else if (p->cur.kind == SL_T_GT) op = SL_OP_GT;
+    else if (p->cur.kind == SL_T_GE) op = SL_OP_GE;
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_add(p);
+    left = sl_ast_make_bin(p, op, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_eq(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_rel(p);
+  while (!p->error && (p->cur.kind == SL_T_EQ || p->cur.kind == SL_T_NE)) {
+    sl_binop_t op = (p->cur.kind == SL_T_EQ) ? SL_OP_EQ : SL_OP_NE;
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_rel(p);
+    left = sl_ast_make_bin(p, op, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_band(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_eq(p);
+  while (!p->error && p->cur.kind == SL_T_BAND) {
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_eq(p);
+    left = sl_ast_make_bin(p, SL_OP_BAND, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_bxor(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_band(p);
+  while (!p->error && p->cur.kind == SL_T_BXOR) {
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_band(p);
+    left = sl_ast_make_bin(p, SL_OP_BXOR, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_bor(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_bxor(p);
+  while (!p->error && p->cur.kind == SL_T_BOR) {
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_bxor(p);
+    left = sl_ast_make_bin(p, SL_OP_BOR, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_land(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_bor(p);
+  while (!p->error && p->cur.kind == SL_T_LAND) {
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_bor(p);
+    left = sl_ast_make_bin(p, SL_OP_LAND, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_lor(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_land(p);
+  while (!p->error && p->cur.kind == SL_T_LOR) {
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_land(p);
+    left = sl_ast_make_bin(p, SL_OP_LOR, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_expr(sl_ast_parser_t *p) {
+  return sl_ast_parse_lor(p);
+}
+
+/* ---- Statement Parser ---- */
+
+static int sl_ast_parse_stmt(sl_ast_parser_t *p);
+
+static int sl_ast_parse_let_no_semi(sl_ast_parser_t *p) {
+  if (!sl_ast_expect(p, SL_T_KW_LET)) return -1;
+  if (p->cur.kind != SL_T_IDENT) {
+    p->error = true;
+    return -1;
+  }
+  int id = sl_ast_alloc_stmt(p, SL_S_LET);
+  if (id < 0) return -1;
+  snprintf(p->prog->stmts[id].name, sizeof(p->prog->stmts[id].name), "%s", p->cur.text);
+  sl_ast_next_tok(p);
+
+  if (p->cur.kind == SL_T_COLON) {
+    sl_ast_next_tok(p);
+    if (p->cur.kind != SL_T_IDENT) {
+      p->error = true;
+      return -1;
+    }
+    snprintf(p->prog->stmts[id].ts_type, sizeof(p->prog->stmts[id].ts_type), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+  } else {
+    snprintf(p->prog->stmts[id].ts_type, sizeof(p->prog->stmts[id].ts_type), "i64");
+  }
+
+  if (!sl_ast_expect(p, SL_T_ASSIGN)) return -1;
+  int init = sl_ast_parse_expr(p);
+  if (init < 0) return -1;
+  p->prog->stmts[id].init_expr = init;
+  return id;
+}
+
+static int sl_ast_parse_assign_no_semi(sl_ast_parser_t *p) {
+  if (p->cur.kind != SL_T_IDENT) {
+    p->error = true;
+    return -1;
+  }
+  int id = sl_ast_alloc_stmt(p, SL_S_ASSIGN);
+  if (id < 0) return -1;
+  snprintf(p->prog->stmts[id].name, sizeof(p->prog->stmts[id].name), "%s", p->cur.text);
+  sl_ast_next_tok(p);
+
+  if (!sl_ast_expect(p, SL_T_ASSIGN)) return -1;
+  int val = sl_ast_parse_expr(p);
+  if (val < 0) return -1;
+  p->prog->stmts[id].val_expr = val;
+  return id;
+}
+
+static int sl_ast_parse_block(sl_ast_parser_t *p) {
+  if (!sl_ast_expect(p, SL_T_LBRACE)) return -1;
+  int id = sl_ast_alloc_stmt(p, SL_S_BLOCK);
+  if (id < 0) return -1;
+
+  while (p->cur.kind != SL_T_RBRACE && p->cur.kind != SL_T_EOF && !p->error) {
+    int child = sl_ast_parse_stmt(p);
+    if (child < 0) return -1;
+    if (p->prog->stmts[id].count >= SL_AST_MAX_BLOCK_STMTS) {
+      p->error = true;
+      return -1;
+    }
+    p->prog->stmts[id].stmts[p->prog->stmts[id].count++] = child;
+  }
+  if (!sl_ast_expect(p, SL_T_RBRACE)) return -1;
+  return id;
+}
+
+static int sl_ast_parse_stmt(sl_ast_parser_t *p) {
+  if (p->error) return -1;
+
+  if (p->cur.kind == SL_T_LBRACE) {
+    return sl_ast_parse_block(p);
+  }
+
+  if (p->cur.kind == SL_T_KW_LET) {
+    int id = sl_ast_parse_let_no_semi(p);
+    if (id < 0) return -1;
+    if (!sl_ast_expect(p, SL_T_SEMI)) return -1;
+    return id;
+  }
+
+  if (p->cur.kind == SL_T_KW_IF) {
+    sl_ast_next_tok(p);
+    if (!sl_ast_expect(p, SL_T_LPAREN)) return -1;
+    int cond = sl_ast_parse_expr(p);
+    if (cond < 0 || !sl_ast_expect(p, SL_T_RPAREN)) return -1;
+    int then_s = sl_ast_parse_stmt(p);
+    if (then_s < 0) return -1;
+    int else_s = -1;
+    if (p->cur.kind == SL_T_KW_ELSE) {
+      sl_ast_next_tok(p);
+      else_s = sl_ast_parse_stmt(p);
+      if (else_s < 0) return -1;
+    }
+    int id = sl_ast_alloc_stmt(p, SL_S_IF);
+    if (id < 0) return -1;
+    p->prog->stmts[id].cond_expr = cond;
+    p->prog->stmts[id].then_stmt = then_s;
+    p->prog->stmts[id].else_stmt = else_s;
+    return id;
+  }
+
+  if (p->cur.kind == SL_T_KW_WHILE) {
+    sl_ast_next_tok(p);
+    if (!sl_ast_expect(p, SL_T_LPAREN)) return -1;
+    int cond = sl_ast_parse_expr(p);
+    if (cond < 0 || !sl_ast_expect(p, SL_T_RPAREN)) return -1;
+    int body = sl_ast_parse_stmt(p);
+    if (body < 0) return -1;
+    int id = sl_ast_alloc_stmt(p, SL_S_WHILE);
+    if (id < 0) return -1;
+    p->prog->stmts[id].cond_expr = cond;
+    p->prog->stmts[id].body_stmt = body;
+    return id;
+  }
+
+  if (p->cur.kind == SL_T_KW_FOR) {
+    sl_ast_next_tok(p);
+    if (!sl_ast_expect(p, SL_T_LPAREN)) return -1;
+
+    int init_s = -1;
+    if (p->cur.kind == SL_T_KW_LET) {
+      init_s = sl_ast_parse_let_no_semi(p);
+      if (init_s < 0) return -1;
+    } else if (p->cur.kind == SL_T_IDENT) {
+      init_s = sl_ast_parse_assign_no_semi(p);
+      if (init_s < 0) return -1;
+    }
+    if (!sl_ast_expect(p, SL_T_SEMI)) return -1;
+
+    int cond = -1;
+    if (p->cur.kind != SL_T_SEMI) {
+      cond = sl_ast_parse_expr(p);
+      if (cond < 0) return -1;
+    }
+    if (!sl_ast_expect(p, SL_T_SEMI)) return -1;
+
+    int step_s = -1;
+    if (p->cur.kind != SL_T_RPAREN) {
+      step_s = sl_ast_parse_assign_no_semi(p);
+      if (step_s < 0) return -1;
+    }
+    if (!sl_ast_expect(p, SL_T_RPAREN)) return -1;
+
+    int body = sl_ast_parse_stmt(p);
+    if (body < 0) return -1;
+
+    int id = sl_ast_alloc_stmt(p, SL_S_FOR);
+    if (id < 0) return -1;
+    p->prog->stmts[id].init_stmt = init_s;
+    p->prog->stmts[id].cond_expr = cond;
+    p->prog->stmts[id].step_stmt = step_s;
+    p->prog->stmts[id].body_stmt = body;
+    return id;
+  }
+
+  if (p->cur.kind == SL_T_KW_RETURN) {
+    sl_ast_next_tok(p);
+    int val = -1;
+    if (p->cur.kind != SL_T_SEMI) {
+      val = sl_ast_parse_expr(p);
+      if (val < 0) return -1;
+    }
+    if (!sl_ast_expect(p, SL_T_SEMI)) return -1;
+    int id = sl_ast_alloc_stmt(p, SL_S_RETURN);
+    if (id < 0) return -1;
+    p->prog->stmts[id].val_expr = val;
+    return id;
+  }
+
+  if (p->cur.kind == SL_T_IDENT) {
+    int id = sl_ast_parse_assign_no_semi(p);
+    if (id < 0) return -1;
+    if (!sl_ast_expect(p, SL_T_SEMI)) return -1;
+    return id;
+  }
+
+  p->error = true;
+  return -1;
+}
+
+/* ---- Top-Level Declarations ---- */
+
+static bool sl_ast_parse_const_decl(sl_ast_parser_t *p) {
+  if (!sl_ast_expect(p, SL_T_KW_CONST)) return false;
+  if (p->prog->const_count >= SL_AST_MAX_CONSTS || p->cur.kind != SL_T_IDENT) {
+    p->error = true;
+    return false;
+  }
+  sl_ast_const_t *c = &p->prog->consts[p->prog->const_count++];
+  memset(c, 0, sizeof(*c));
+  snprintf(c->name, sizeof(c->name), "%s", p->cur.text);
+  sl_ast_next_tok(p);
+
+  if (p->cur.kind == SL_T_COLON) {
+    sl_ast_next_tok(p);
+    if (p->cur.kind != SL_T_IDENT) {
+      p->error = true;
+      return false;
+    }
+    snprintf(c->ts_type, sizeof(c->ts_type), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+  } else {
+    snprintf(c->ts_type, sizeof(c->ts_type), "i64");
+  }
+
+  if (!sl_ast_expect(p, SL_T_ASSIGN)) return false;
+
+  bool neg = false;
+  if (p->cur.kind == SL_T_MINUS) {
+    neg = true;
+    sl_ast_next_tok(p);
+  }
+  if (p->cur.kind == SL_T_NUM) {
+    c->val = neg ? -p->cur.num : p->cur.num;
+    sl_ast_next_tok(p);
+  } else if (!neg && (p->cur.kind == SL_T_KW_TRUE || p->cur.kind == SL_T_KW_FALSE)) {
+    c->val = (p->cur.kind == SL_T_KW_TRUE) ? 1 : 0;
+    sl_ast_next_tok(p);
+  } else {
+    p->error = true;
+    return false;
+  }
+
+  return sl_ast_expect(p, SL_T_SEMI);
+}
+
+static bool sl_ast_parse_func_decl(sl_ast_parser_t *p, bool exported) {
+  if (!sl_ast_expect(p, SL_T_KW_FUNCTION)) return false;
+  if (p->prog->func_count >= SL_AST_MAX_FUNCS || p->cur.kind != SL_T_IDENT) {
+    p->error = true;
+    return false;
+  }
+  sl_ast_func_t *fn = &p->prog->funcs[p->prog->func_count++];
+  memset(fn, 0, sizeof(*fn));
+  fn->exported = exported;
+  fn->body_stmt = -1;
+  snprintf(fn->name, sizeof(fn->name), "%s", p->cur.text);
+  sl_ast_next_tok(p);
+
+  if (!sl_ast_expect(p, SL_T_LPAREN)) return false;
+  while (p->cur.kind != SL_T_RPAREN && p->cur.kind != SL_T_EOF && !p->error) {
+    if (fn->param_count >= SL_AST_MAX_PARAMS || p->cur.kind != SL_T_IDENT) {
+      p->error = true;
+      return false;
+    }
+    sl_ast_param_t *param = &fn->params[fn->param_count++];
+    snprintf(param->name, sizeof(param->name), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+
+    if (p->cur.kind == SL_T_COLON) {
+      sl_ast_next_tok(p);
+      if (p->cur.kind != SL_T_IDENT) {
+        p->error = true;
+        return false;
+      }
+      snprintf(param->ts_type, sizeof(param->ts_type), "%s", p->cur.text);
+      sl_ast_next_tok(p);
+    } else {
+      snprintf(param->ts_type, sizeof(param->ts_type), "i64");
+    }
+
+    if (p->cur.kind == SL_T_COMMA) {
+      sl_ast_next_tok(p);
+    } else {
+      break;
+    }
+  }
+  if (!sl_ast_expect(p, SL_T_RPAREN)) return false;
+
+  if (p->cur.kind == SL_T_COLON) {
+    sl_ast_next_tok(p);
+    if (p->cur.kind != SL_T_IDENT) {
+      p->error = true;
+      return false;
+    }
+    snprintf(fn->ret_type, sizeof(fn->ret_type), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+  } else {
+    snprintf(fn->ret_type, sizeof(fn->ret_type), "i64");
+  }
+
+  fn->body_stmt = sl_ast_parse_block(p);
+  return fn->body_stmt >= 0 && !p->error;
+}
+
+static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
+  if (path == NULL || out == NULL) return false;
+  memset(out, 0, sizeof(*out));
+
+  char *src = host_read_text_file(path);
+  if (src == NULL) return false;
+
+  sl_ast_parser_t p;
+  memset(&p, 0, sizeof(p));
+  p.src = src;
+  p.prog = out;
+  sl_ast_next_tok(&p);
+
+  while (p.cur.kind != SL_T_EOF && !p.error) {
+    if (p.cur.kind == SL_T_KW_IMPORT) {
+      while (p.cur.kind != SL_T_SEMI && p.cur.kind != SL_T_EOF) {
+        sl_ast_next_tok(&p);
+      }
+      if (p.cur.kind == SL_T_SEMI) {
+        sl_ast_next_tok(&p);
+      }
+      continue;
+    }
+
+    bool exported = false;
+    if (p.cur.kind == SL_T_KW_EXPORT) {
+      exported = true;
+      sl_ast_next_tok(&p);
+    }
+
+    if (p.cur.kind == SL_T_KW_CONST) {
+      if (!sl_ast_parse_const_decl(&p)) break;
+    } else if (p.cur.kind == SL_T_KW_FUNCTION) {
+      if (!sl_ast_parse_func_decl(&p, exported)) break;
+    } else {
+      p.error = true;
+      break;
+    }
+  }
+
+  bool ok = !p.error;
+  free(src);
+  return ok;
+}
+
+#endif /* HOLO_COMPILER_SRC_STEALIFY_AST_H */

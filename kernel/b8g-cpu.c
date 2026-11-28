@@ -64,6 +64,7 @@ b8g_cpu_trap_t b8g_cpu_step(b8g_cpu_t *cpu, const uint32_t *code, uint32_t code_
     case B8G_OP_AND:  cpu->r[rd] = cpu->r[ra] & cpu->r[rb]; break;
     case B8G_OP_OR:   cpu->r[rd] = cpu->r[ra] | cpu->r[rb]; break;
     case B8G_OP_XOR:  cpu->r[rd] = cpu->r[ra] ^ cpu->r[rb]; break;
+    case B8G_OP_MOV:  cpu->r[rd] = cpu->r[ra]; break;
 
     case B8G_OP_CLD:
     case B8G_OP_CST: {
@@ -120,6 +121,34 @@ b8g_cpu_trap_t b8g_cpu_step(b8g_cpu_t *cpu, const uint32_t *code, uint32_t code_
       cpu->r[rd] = done;
       break;
     }
+
+    case B8G_OP_JMP:
+      cpu->pc = imm;
+      break;
+    case B8G_OP_BEQ:
+      if (cpu->r[ra] == cpu->r[rb]) cpu->pc = imm;
+      break;
+    case B8G_OP_BNE:
+      if (cpu->r[ra] != cpu->r[rb]) cpu->pc = imm;
+      break;
+    case B8G_OP_BLT:
+      if (cpu->r[ra] < cpu->r[rb]) cpu->pc = imm;
+      break;
+    case B8G_OP_CALL:
+      if (cpu->call_sp >= 32u) {
+        cpu->trap = B8G_TRAP_CALL_OVERFLOW;
+        break;
+      }
+      cpu->call_stack[cpu->call_sp++] = cpu->pc;
+      cpu->pc = imm;
+      break;
+    case B8G_OP_RET:
+      if (cpu->call_sp == 0u) {
+        cpu->trap = B8G_TRAP_HALTED;
+        break;
+      }
+      cpu->pc = cpu->call_stack[--cpu->call_sp];
+      break;
 
     case B8G_OP_QMUL: {
       if (rd >= 4u || ra >= 4u || rb >= 4u) { cpu->trap = B8G_TRAP_BAD_OP; break; }

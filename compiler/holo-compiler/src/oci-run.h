@@ -70,10 +70,11 @@ static int run_b8g_isa_mem_container(const char *blob_path, const char *method_n
 
   b8g_cpu_t cpu;
   b8g_cpu_init(&cpu);
+  cpu.pc = found->pc;
   for (int i = 0; i < call_argc && i < 15; ++i) {
     cpu.r[i + 1] = (uint64_t)strtoull(call_argv[i], NULL, 0);
   }
-  b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code + found->pc, found->insn_len, 1024u);
+  b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, total_insns, 4096u);
   if (trap != B8G_TRAP_HALTED) {
     fprintf(stderr, "holo-run (b8g-b8g): CPU trap %u\n", (unsigned)trap);
     return 1;
@@ -191,6 +192,33 @@ static const component_api_t g_run_api = {
     NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
 };
 
+static inline uint8_t parse_display_rank(const char *s) {
+  if (!s) return B8G_DISPLAY_SECTIUM_ART;
+  if (strcmp(s, "headless") == 0) return B8G_DISPLAY_HEADLESS;
+  if (strcmp(s, "background") == 0) return B8G_DISPLAY_BACKGROUND;
+  if (strcmp(s, "interactive") == 0) return B8G_DISPLAY_INTERACTIVE;
+  if (strcmp(s, "sectium-art") == 0) return B8G_DISPLAY_SECTIUM_ART;
+  return B8G_DISPLAY_SECTIUM_ART; /* fail closed */
+}
+
+static inline uint8_t parse_locality_zone(const char *s) {
+  if (!s) return B8G_LOCALITY_PUBLIC_EDGE;
+  if (strcmp(s, "local-ram") == 0) return B8G_LOCALITY_LOCAL_RAM;
+  if (strcmp(s, "lan") == 0) return B8G_LOCALITY_LAN;
+  if (strcmp(s, "region") == 0) return B8G_LOCALITY_REGION;
+  if (strcmp(s, "public-edge") == 0) return B8G_LOCALITY_PUBLIC_EDGE;
+  return B8G_LOCALITY_PUBLIC_EDGE; /* fail closed */
+}
+
+static inline uint8_t parse_persona_plane(const char *s) {
+  if (!s) return B8G_PERSONA_KERNEL_AUDIT;
+  if (strcmp(s, "consumer") == 0) return B8G_PERSONA_CONSUMER;
+  if (strcmp(s, "creator") == 0) return B8G_PERSONA_CREATOR;
+  if (strcmp(s, "devops") == 0) return B8G_PERSONA_DEVOPS;
+  if (strcmp(s, "kernel-audit") == 0) return B8G_PERSONA_KERNEL_AUDIT;
+  return B8G_PERSONA_KERNEL_AUDIT; /* fail closed */
+}
+
 static int cmd_oci_run(const char *oci_dir, const char *method_name,
                        int call_argc, char **call_argv) {
   /* 1. Read OCI manifest.json */
@@ -202,7 +230,8 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
     return 1;
   }
 
-  char mod_name[128] = {0}, layer_dig[160] = {0}, layer_mt[128] = {0}, pol_persona[64] = {0};
+  char mod_name[128] = {0}, layer_dig[160] = {0}, layer_mt[128] = {0};
+  char pol_display[64] = {0}, pol_locality[64] = {0}, pol_persona[64] = {0};
   const char *layers_sec = strstr(manifest, "\"layers\"");
   bool has_policy = extract_json_str(manifest, "app.b8g.policy.persona",
                                      pol_persona, sizeof(pol_persona));
@@ -213,6 +242,18 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
             oci_dir);
     return 1;
   }
+  extract_json_str(manifest, "app.b8g.policy.display", pol_display, sizeof(pol_display));
+  extract_json_str(manifest, "app.b8g.policy.locality", pol_locality, sizeof(pol_locality));
+
+  b8g_policy_t host_pol = {
+      B8G_BOUNDARY_HOST_WIN32, B8G_DISPLAY_HEADLESS, B8G_LIFETIME_ONESHOT,
+      B8G_TRANSPORT_ARENA, B8G_LOCALITY_LOCAL_RAM, B8G_PERSONA_CONSUMER,
+      0u, 0u, 0u, 1u, 0u};
+  b8g_policy_t req_pol = host_pol;
+  req_pol.display = parse_display_rank(pol_display);
+  req_pol.locality = parse_locality_zone(pol_locality);
+  req_pol.persona = parse_persona_plane(pol_persona);
+
   bool ok = extract_json_str(manifest, "app.b8g.interface.module", mod_name, sizeof(mod_name)) &&
             layers_sec != NULL &&
             extract_json_str(layers_sec, "digest", layer_dig, sizeof(layer_dig)) &&
@@ -235,13 +276,11 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   }
 
   /* 3. Policy admissibility gate (zero ambient authority) */
-  b8g_policy_t host_pol = {
-      B8G_BOUNDARY_HOST_WIN32, B8G_DISPLAY_HEADLESS, B8G_LIFETIME_ONESHOT,
-      B8G_TRANSPORT_ARENA, B8G_LOCALITY_LOCAL_RAM, B8G_PERSONA_CONSUMER,
-      0u, 0u, 0u, 1u, 0u};
-  b8g_policy_t req_pol = host_pol;
-  if (b8g_policy_check_admissibility(&host_pol, &req_pol) != B8G_POLICY_OK) {
-    fprintf(stderr, "holo-run: policy gate denied execution\n");
+  uint32_t violations = b8g_policy_check_admissibility(&host_pol, &req_pol);
+  if (violations != B8G_POLICY_OK) {
+    fprintf(stderr,
+            "holo-run: policy gate denied execution (violations=0x%x)\n",
+            (unsigned)violations);
     return 1;
   }
 

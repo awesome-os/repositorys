@@ -1,17 +1,12 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * src/stealify-to-b8g.h - Direct StealifyLang (.mts) -> `b8g-b8g` Mem-Container.
+ * src/stealify-to-b8g.h - Real AST -> `b8g-b8g` Native ISA Compiler.
  *
  * ZERO C intermediate, ZERO LLVM, ZERO OS DLL format:
- * lowers StealifyLang functions directly into 32-bit `b8g-b8g` ISA instructions
- * (`kernel/b8g-isa.h`), including 1-cycle hardware `B8G_OP_GATE`.
- *
- * Binary layout (`.b8g` Mem-Container):
- *   u32 magic = 0x49473842 ('B8GI')
- *   u32 fn_count
- *   b8g_bin_export_t exports[fn_count]  (name[32], pc, insn_len)
- *   u32 total_insns
- *   u32 insns[total_insns]
+ * consumes the recursive-descent AST from `stealify-ast.h` and lowers full
+ * StealifyLang programs (constants, locals, expressions, `if`/`else`, `while`,
+ * `for` loops, internal & exported `CALL`/`RET`, and 1-cycle hardware
+ * `B8G_OP_GATE`) directly into 32-bit `b8g-b8g` machine instructions.
  */
 #ifndef HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
 #define HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
@@ -23,11 +18,11 @@
 #include <string.h>
 
 #include "b8g-isa.h"
-#include "stealify-to-c11.h"
+#include "stealify-ast.h"
 
 #define B8G_BIN_MAGIC 0x49473842u /* 'B8GI' */
-#define B8G_BIN_MAX_EXPORTS 32u
-#define B8G_BIN_MAX_INSNS 256u
+#define B8G_BIN_MAX_EXPORTS 64u
+#define B8G_BIN_MAX_INSNS 2048u
 
 typedef struct {
   char name[32];
@@ -35,111 +30,377 @@ typedef struct {
   uint32_t insn_len;
 } b8g_bin_export_t;
 
-/* Calling convention for `b8g-b8g`:
- *   r1..rN = incoming arguments
- *   r0     = return value
- */
-static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8g_path) {
-  char *src = host_read_text_file(mts_path);
-  if (!src) {
-    fprintf(stderr, "stealify-cc (b8g-b8g): failed to read %s\n", mts_path);
-    return false;
+typedef struct {
+  const sl_ast_prog_t *prog;
+  uint32_t code[B8G_BIN_MAX_INSNS];
+  uint32_t count;
+  /* Per-function variable -> register map (r1..r9) */
+  char var_names[10][64];
+  uint32_t var_regs[10];
+  uint32_t var_count;
+  uint32_t next_local_reg;
+  /* Deferred CALL patch table */
+  uint32_t patch_pc[128];
+  char patch_target[128][64];
+  uint32_t patch_count;
+  bool error;
+} b8g_cg_t;
+
+static uint32_t cg_emit(b8g_cg_t *cg, uint32_t insn) {
+  if (cg->count >= B8G_BIN_MAX_INSNS) {
+    cg->error = true;
+    return 0u;
+  }
+  uint32_t pc = cg->count++;
+  cg->code[pc] = insn;
+  return pc;
+}
+
+static bool cg_lookup_var(const b8g_cg_t *cg, const char *name, uint32_t *out_reg) {
+  for (uint32_t i = 0; i < cg->var_count; ++i) {
+    if (strcmp(cg->var_names[i], name) == 0) {
+      *out_reg = cg->var_regs[i];
+      return true;
+    }
+  }
+  return false;
+}
+
+static bool cg_lookup_const(const b8g_cg_t *cg, const char *name, int64_t *out_val) {
+  for (uint32_t i = 0; i < cg->prog->const_count; ++i) {
+    if (strcmp(cg->prog->consts[i].name, name) == 0) {
+      *out_val = cg->prog->consts[i].val;
+      return true;
+    }
+  }
+  return false;
+}
+
+static uint32_t cg_alloc_local(b8g_cg_t *cg, const char *name) {
+  uint32_t existing = 0;
+  if (cg_lookup_var(cg, name, &existing)) return existing;
+  if (cg->var_count >= 10u || cg->next_local_reg > 9u) {
+    cg->error = true;
+    return 9u;
+  }
+  uint32_t r = cg->next_local_reg++;
+  snprintf(cg->var_names[cg->var_count], 64u, "%s", name);
+  cg->var_regs[cg->var_count] = r;
+  cg->var_count++;
+  return r;
+}
+
+/* Emit expression into `dst`, using scratch regs starting at `tmp`. */
+static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp) {
+  if (expr_idx < 0 || expr_idx >= cg->prog->expr_count || cg->error) {
+    cg->error = true;
+    return;
+  }
+  const sl_expr_t *e = &cg->prog->exprs[expr_idx];
+
+  if (e->kind == SL_E_NUM) {
+    cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, (uint32_t)(e->num & 0x3FFFu)));
+    return;
   }
 
-  b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
-  uint32_t fn_count = 0;
-  uint32_t code[B8G_BIN_MAX_INSNS];
-  uint32_t count = 0;
+  if (e->kind == SL_E_VAR) {
+    uint32_t r = 0;
+    int64_t cval = 0;
+    if (cg_lookup_var(cg, e->name, &r)) {
+      if (r != dst) cg_emit(cg, b8g_insn(B8G_OP_MOV, dst, r, 0u, 0u));
+      return;
+    }
+    if (cg_lookup_const(cg, e->name, &cval)) {
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, (uint32_t)(cval & 0x3FFFu)));
+      return;
+    }
+    fprintf(stderr, "stealify-to-b8g: unknown identifier '%s'\n", e->name);
+    cg->error = true;
+    return;
+  }
 
-  const char *p = src;
-  while (*p && count + 4u < B8G_BIN_MAX_INSNS && fn_count < B8G_BIN_MAX_EXPORTS) {
-    sl_skip_ws(&p);
-    if (!*p) break;
-    if (strncmp(p, "export", 6) == 0 && isspace((unsigned char)p[6])) {
-      p += 6;
-      sl_skip_ws(&p);
-      if (strncmp(p, "function", 8) == 0 && isspace((unsigned char)p[8])) {
-        p += 8;
-        char fname[64];
-        if (!sl_read_ident(&p, fname, sizeof(fname))) break;
-        char param1[64] = {0}, param2[64] = {0};
-        sl_skip_ws(&p);
-        if (*p == '(') {
-          p++;
-          sl_read_ident(&p, param1, sizeof(param1));
-          while (*p && *p != ',' && *p != ')') p++;
-          if (*p == ',') {
-            p++;
-            sl_read_ident(&p, param2, sizeof(param2));
-          }
-        }
-        while (*p && *p != '{') p++;
-        if (*p == '{') {
-          p++;
-          const char *body_start = p;
-          int depth = 1;
-          while (*p && depth > 0) {
-            if (*p == '{') depth++;
-            else if (*p == '}') depth--;
-            if (depth > 0) p++;
-          }
-          size_t blen = (size_t)(p - body_start);
-          char body[1024];
-          if (blen >= sizeof(body)) blen = sizeof(body) - 1u;
-          memcpy(body, body_start, blen);
-          body[blen] = '\0';
-          if (*p == '}') p++;
-
-          uint32_t start_pc = count;
-          if (strstr(body, "^ ") != NULL && strstr(body, "=== 0") != NULL) {
-            code[count++] = b8g_insn(B8G_OP_GATE, 0u, 1u, 2u, 0u);
-          } else if (strstr(body, " & ") != NULL) {
-            code[count++] = b8g_insn(B8G_OP_AND, 0u, 1u, 2u, 0u);
-          } else if (strstr(body, " | ") != NULL) {
-            code[count++] = b8g_insn(B8G_OP_OR, 0u, 1u, 2u, 0u);
-          } else if (strstr(body, " + ") != NULL) {
-            code[count++] = b8g_insn(B8G_OP_ADD, 0u, 1u, 2u, 0u);
-          } else if (strstr(body, " - ") != NULL) {
-            /* Respect non-commutative operand order (e.g. `tail - head` -> r2 - r1) */
-            const char *minus = strstr(body, " - ");
-            const char *p2_pos = param2[0] ? strstr(body, param2) : NULL;
-            bool swapped = (p2_pos != NULL && p2_pos < minus);
-            code[count++] = b8g_insn(B8G_OP_SUB, 0u, swapped ? 2u : 1u, swapped ? 1u : 2u, 0u);
-          } else if (strstr(body, " * ") != NULL) {
-            code[count++] = b8g_insn(B8G_OP_MUL, 0u, 1u, 2u, 0u);
-          } else {
-            continue;
-          }
-          code[count++] = b8g_insn(B8G_OP_HALT, 0u, 0u, 0u, 0u);
-
-          memset(&exports[fn_count], 0, sizeof(exports[fn_count]));
-          snprintf(exports[fn_count].name, sizeof(exports[fn_count].name), "%s", fname);
-          exports[fn_count].pc = start_pc;
-          exports[fn_count].insn_len = count - start_pc;
-          fn_count++;
-          continue;
-        }
+  if (e->kind == SL_E_CALL) {
+    /* Evaluate arguments into temporary registers first, then place into r1..rN */
+    int argc = e->arg_count;
+    uint32_t arg_tmps[SL_AST_MAX_CALL_ARGS];
+    for (int i = 0; i < argc; ++i) {
+      arg_tmps[i] = tmp + (uint32_t)i;
+      cg_emit_expr(cg, e->args[i], arg_tmps[i], tmp + (uint32_t)i + 1u);
+    }
+    /* Save caller's r1..r(argc) into high regs only if needed — simple move into r1..rN */
+    for (int i = 0; i < argc; ++i) {
+      uint32_t target_r = (uint32_t)(i + 1);
+      if (arg_tmps[i] != target_r) {
+        cg_emit(cg, b8g_insn(B8G_OP_MOV, target_r, arg_tmps[i], 0u, 0u));
       }
     }
-    p++;
+    if (cg->patch_count < 128u) {
+      cg->patch_pc[cg->patch_count] = cg_emit(cg, b8g_insn(B8G_OP_CALL, 0u, 0u, 0u, 0u));
+      snprintf(cg->patch_target[cg->patch_count], 64u, "%s", e->name);
+      cg->patch_count++;
+    } else {
+      cg->error = true;
+    }
+    if (dst != 0u) cg_emit(cg, b8g_insn(B8G_OP_MOV, dst, 0u, 0u, 0u));
+    return;
   }
-  free(src);
 
-  FILE *fp = fopen(out_b8g_path, "wb");
-  if (!fp) {
-    fprintf(stderr, "stealify-cc (b8g-b8g): failed to write %s\n", out_b8g_path);
+  if (e->kind == SL_E_BIN) {
+    /* Hardware 1-cycle B8G_OP_GATE peephole: (((a & b) ^ b) === 0) */
+    if ((e->op == SL_OP_EQ || e->op == SL_OP_NE) &&
+        cg->prog->exprs[e->right].kind == SL_E_NUM &&
+        cg->prog->exprs[e->right].num == 0 &&
+        cg->prog->exprs[e->left].kind == SL_E_BIN &&
+        cg->prog->exprs[e->left].op == SL_OP_BXOR) {
+      const sl_expr_t *x = &cg->prog->exprs[e->left];
+      if (cg->prog->exprs[x->left].kind == SL_E_BIN &&
+          cg->prog->exprs[x->left].op == SL_OP_BAND) {
+        const sl_expr_t *a = &cg->prog->exprs[x->left];
+        uint32_t ra = tmp;
+        uint32_t rb = tmp + 1u;
+        cg_emit_expr(cg, a->left, ra, tmp);
+        cg_emit_expr(cg, a->right, rb, tmp + 1u);
+        cg_emit(cg, b8g_insn(B8G_OP_GATE, dst, ra, rb, 0u));
+        if (e->op == SL_OP_NE) {
+          /* Invert 0/1 -> 1/0: dst = dst ^ 1 */
+          cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 1u));
+          cg_emit(cg, b8g_insn(B8G_OP_XOR, dst, dst, 15u, 0u));
+        }
+        return;
+      }
+    }
+
+    /* Short-circuit logical && and || */
+    if (e->op == SL_OP_LAND) {
+      cg_emit_expr(cg, e->left, dst, tmp);
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+      uint32_t skip_pc = cg_emit(cg, b8g_insn(B8G_OP_BEQ, 0u, dst, 15u, 0u));
+      cg_emit_expr(cg, e->right, dst, tmp);
+      cg->code[skip_pc] = b8g_insn(B8G_OP_BEQ, 0u, dst, 15u, cg->count);
+      return;
+    }
+    if (e->op == SL_OP_LOR) {
+      cg_emit_expr(cg, e->left, dst, tmp);
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+      uint32_t skip_pc = cg_emit(cg, b8g_insn(B8G_OP_BNE, 0u, dst, 15u, 0u));
+      cg_emit_expr(cg, e->right, dst, tmp);
+      cg->code[skip_pc] = b8g_insn(B8G_OP_BNE, 0u, dst, 15u, cg->count);
+      return;
+    }
+
+    /* Keep `rl` and `rr` disjoint from `dst` so comparison MOVI dst never clobbers `rl` */
+    uint32_t rl = (tmp == dst) ? (tmp + 1u) : tmp;
+    uint32_t rr = rl + 1u;
+    cg_emit_expr(cg, e->left, rl, rl);
+    cg_emit_expr(cg, e->right, rr, rr);
+
+    switch (e->op) {
+      case SL_OP_ADD:  cg_emit(cg, b8g_insn(B8G_OP_ADD, dst, rl, rr, 0u)); return;
+      case SL_OP_SUB:  cg_emit(cg, b8g_insn(B8G_OP_SUB, dst, rl, rr, 0u)); return;
+      case SL_OP_MUL:  cg_emit(cg, b8g_insn(B8G_OP_MUL, dst, rl, rr, 0u)); return;
+      case SL_OP_BAND: cg_emit(cg, b8g_insn(B8G_OP_AND, dst, rl, rr, 0u)); return;
+      case SL_OP_BOR:  cg_emit(cg, b8g_insn(B8G_OP_OR,  dst, rl, rr, 0u)); return;
+      case SL_OP_BXOR: cg_emit(cg, b8g_insn(B8G_OP_XOR, dst, rl, rr, 0u)); return;
+      case SL_OP_EQ:
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 1u));
+        cg_emit(cg, b8g_insn(B8G_OP_BEQ, 0u, rl, rr, cg->count + 2u));
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 0u));
+        return;
+      case SL_OP_NE:
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 1u));
+        cg_emit(cg, b8g_insn(B8G_OP_BNE, 0u, rl, rr, cg->count + 2u));
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 0u));
+        return;
+      case SL_OP_LT:
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 1u));
+        cg_emit(cg, b8g_insn(B8G_OP_BLT, 0u, rl, rr, cg->count + 2u));
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 0u));
+        return;
+      case SL_OP_GT:
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 1u));
+        cg_emit(cg, b8g_insn(B8G_OP_BLT, 0u, rr, rl, cg->count + 2u));
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 0u));
+        return;
+      case SL_OP_LE: /* !(rr < rl) */
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 0u));
+        cg_emit(cg, b8g_insn(B8G_OP_BLT, 0u, rr, rl, cg->count + 2u));
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 1u));
+        return;
+      case SL_OP_GE: /* !(rl < rr) */
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 0u));
+        cg_emit(cg, b8g_insn(B8G_OP_BLT, 0u, rl, rr, cg->count + 2u));
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 1u));
+        return;
+      default:
+        cg->error = true;
+        return;
+    }
+  }
+}
+
+static void cg_emit_stmt(b8g_cg_t *cg, int stmt_idx) {
+  if (stmt_idx < 0 || stmt_idx >= cg->prog->stmt_count || cg->error) return;
+  const sl_stmt_t *s = &cg->prog->stmts[stmt_idx];
+
+  switch (s->kind) {
+    case SL_S_BLOCK:
+      for (int i = 0; i < s->count; ++i) cg_emit_stmt(cg, s->stmts[i]);
+      return;
+
+    case SL_S_LET: {
+      uint32_t r = cg_alloc_local(cg, s->name);
+      cg_emit_expr(cg, s->init_expr, r, 10u);
+      return;
+    }
+
+    case SL_S_ASSIGN: {
+      uint32_t r = 0;
+      if (!cg_lookup_var(cg, s->name, &r)) {
+        fprintf(stderr, "stealify-to-b8g: assign to unknown var '%s'\n", s->name);
+        cg->error = true;
+        return;
+      }
+      cg_emit_expr(cg, s->val_expr, r, 10u);
+      return;
+    }
+
+    case SL_S_IF: {
+      cg_emit_expr(cg, s->cond_expr, 10u, 10u);
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+      uint32_t br_false = cg_emit(cg, b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, 0u));
+      cg_emit_stmt(cg, s->then_stmt);
+      if (s->else_stmt >= 0) {
+        uint32_t jmp_end = cg_emit(cg, b8g_insn(B8G_OP_JMP, 0u, 0u, 0u, 0u));
+        cg->code[br_false] = b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, cg->count);
+        cg_emit_stmt(cg, s->else_stmt);
+        cg->code[jmp_end] = b8g_insn(B8G_OP_JMP, 0u, 0u, 0u, cg->count);
+      } else {
+        cg->code[br_false] = b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, cg->count);
+      }
+      return;
+    }
+
+    case SL_S_WHILE: {
+      uint32_t loop_pc = cg->count;
+      cg_emit_expr(cg, s->cond_expr, 10u, 10u);
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+      uint32_t br_exit = cg_emit(cg, b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, 0u));
+      cg_emit_stmt(cg, s->body_stmt);
+      cg_emit(cg, b8g_insn(B8G_OP_JMP, 0u, 0u, 0u, loop_pc));
+      cg->code[br_exit] = b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, cg->count);
+      return;
+    }
+
+    case SL_S_FOR: {
+      if (s->init_stmt >= 0) cg_emit_stmt(cg, s->init_stmt);
+      uint32_t loop_pc = cg->count;
+      uint32_t br_exit = 0;
+      bool has_cond = (s->cond_expr >= 0);
+      if (has_cond) {
+        cg_emit_expr(cg, s->cond_expr, 10u, 10u);
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+        br_exit = cg_emit(cg, b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, 0u));
+      }
+      cg_emit_stmt(cg, s->body_stmt);
+      if (s->step_stmt >= 0) cg_emit_stmt(cg, s->step_stmt);
+      cg_emit(cg, b8g_insn(B8G_OP_JMP, 0u, 0u, 0u, loop_pc));
+      if (has_cond) {
+        cg->code[br_exit] = b8g_insn(B8G_OP_BEQ, 0u, 10u, 15u, cg->count);
+      }
+      return;
+    }
+
+    case SL_S_RETURN:
+      if (s->val_expr >= 0) cg_emit_expr(cg, s->val_expr, 0u, 10u);
+      cg_emit(cg, b8g_insn(B8G_OP_RET, 0u, 0u, 0u, 0u));
+      return;
+  }
+}
+
+static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8g_path) {
+  sl_ast_prog_t *prog = (sl_ast_prog_t *)calloc(1u, sizeof(sl_ast_prog_t));
+  if (!prog) return false;
+  if (!sl_parse_mts_file(mts_path, prog)) {
+    free(prog);
     return false;
   }
-  uint32_t hdr[2] = { B8G_BIN_MAGIC, fn_count };
-  bool ok = (fwrite(hdr, sizeof(uint32_t), 2u, fp) == 2u) &&
-            (fn_count == 0u || fwrite(exports, sizeof(b8g_bin_export_t), fn_count, fp) == fn_count) &&
-            (fwrite(&count, sizeof(uint32_t), 1u, fp) == 1u) &&
-            (count == 0u || fwrite(code, sizeof(uint32_t), count, fp) == count);
-  fclose(fp);
-  if (ok) {
-    printf("[stealify-cc] emitted native b8g-b8g Mem-Container (0 C, 0 LLVM): %s (%u fns, %u insns)\n",
-           out_b8g_path, (unsigned)fn_count, (unsigned)count);
+
+  b8g_cg_t *cg = (b8g_cg_t *)calloc(1u, sizeof(b8g_cg_t));
+  if (!cg) { free(prog); return false; }
+  cg->prog = prog;
+
+  b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
+  uint32_t fn_pcs[SL_AST_MAX_FUNCS];
+  uint32_t export_count = 0;
+
+  for (uint32_t i = 0; i < prog->func_count && !cg->error; ++i) {
+    const sl_ast_func_t *fn = &prog->funcs[i];
+    fn_pcs[i] = cg->count;
+    cg->var_count = 0;
+    for (uint32_t p = 0; p < fn->param_count && p < 6u; ++p) {
+      snprintf(cg->var_names[cg->var_count], 64u, "%s", fn->params[p].name);
+      cg->var_regs[cg->var_count] = p + 1u; /* r1..r6 */
+      cg->var_count++;
+    }
+    cg->next_local_reg = (fn->param_count < 6u) ? (fn->param_count + 1u) : 7u;
+    if (cg->next_local_reg < 7u) cg->next_local_reg = 7u;
+
+    cg_emit_stmt(cg, fn->body_stmt);
+    /* Ensure function always ends with RET */
+    if (cg->count == fn_pcs[i] ||
+        ((cg->code[cg->count - 1u] >> 26) & 0x3Fu) != B8G_OP_RET) {
+      cg_emit(cg, b8g_insn(B8G_OP_RET, 0u, 0u, 0u, 0u));
+    }
+
+    if (fn->exported && export_count < B8G_BIN_MAX_EXPORTS) {
+      memset(&exports[export_count], 0, sizeof(exports[export_count]));
+      snprintf(exports[export_count].name, sizeof(exports[export_count].name), "%s", fn->name);
+      exports[export_count].pc = fn_pcs[i];
+      exports[export_count].insn_len = cg->count - fn_pcs[i];
+      export_count++;
+    }
   }
+
+  /* Patch all CALL instructions to exact target function PCs */
+  for (uint32_t k = 0; k < cg->patch_count && !cg->error; ++k) {
+    bool resolved = false;
+    for (uint32_t i = 0; i < prog->func_count; ++i) {
+      if (strcmp(prog->funcs[i].name, cg->patch_target[k]) == 0) {
+        cg->code[cg->patch_pc[k]] = b8g_insn(B8G_OP_CALL, 0u, 0u, 0u, fn_pcs[i]);
+        resolved = true;
+        break;
+      }
+    }
+    if (!resolved) {
+      fprintf(stderr, "stealify-to-b8g: unresolved call target '%s'\n", cg->patch_target[k]);
+      cg->error = true;
+    }
+  }
+
+  bool ok = !cg->error;
+  if (ok) {
+    FILE *fp = fopen(out_b8g_path, "wb");
+    if (!fp) {
+      fprintf(stderr, "stealify-cc (b8g-b8g): failed to write %s\n", out_b8g_path);
+      ok = false;
+    } else {
+      uint32_t hdr[2] = { B8G_BIN_MAGIC, export_count };
+      ok = (fwrite(hdr, sizeof(uint32_t), 2u, fp) == 2u) &&
+           (export_count == 0u ||
+            fwrite(exports, sizeof(b8g_bin_export_t), export_count, fp) == export_count) &&
+           (fwrite(&cg->count, sizeof(uint32_t), 1u, fp) == 1u) &&
+           (cg->count == 0u ||
+            fwrite(cg->code, sizeof(uint32_t), cg->count, fp) == cg->count);
+      fclose(fp);
+      if (ok) {
+        printf("[stealify-cc] AST -> native b8g-b8g Mem-Container (0 C, 0 LLVM): %s (%u exports, %u insns)\n",
+               out_b8g_path, (unsigned)export_count, (unsigned)cg->count);
+      }
+    }
+  }
+
+  free(cg);
+  free(prog);
   return ok;
 }
 
