@@ -29,6 +29,8 @@ typedef enum b8g_isa_op {
   B8G_OP_OR      = 0x06, /* r[rd] = r[ra] | r[rb]                           */
   B8G_OP_XOR     = 0x07, /* r[rd] = r[ra] ^ r[rb]                           */
   B8G_OP_MOV     = 0x08, /* r[rd] = r[ra]                                   */
+  B8G_OP_SHL     = 0x09, /* r[rd] = r[ra] << (r[rb] & 63)                   */
+  B8G_OP_SHR     = 0x0A, /* r[rd] = r[ra] >> (r[rb] & 63) (logical)         */
   B8G_OP_CLD     = 0x10, /* r[rd] = *(u64*)(c[ra].base + r[rb] + imm14)     */
   B8G_OP_CST     = 0x11, /* *(u64*)(c[ra].base + r[rb] + imm14) = r[rd]     */
   B8G_OP_CNARROW = 0x12, /* c[rd] = c[ra] with mask &= r[rb]                */

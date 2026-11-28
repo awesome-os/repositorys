@@ -267,8 +267,11 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
       return;
     }
 
-    /* Keep `rl` and `rr` disjoint from `dst` so comparison MOVI dst never clobbers `rl` */
-    uint32_t rl = (tmp == dst) ? (tmp + 1u) : tmp;
+    /* Pure ALU ops can reuse `tmp` directly (left-associative chains stay in 3 regs).
+       Comparisons keep `rl` disjoint from `dst` so MOVI dst never clobbers `rl`. */
+    bool is_cmp = (e->op == SL_OP_EQ || e->op == SL_OP_NE || e->op == SL_OP_LT ||
+                   e->op == SL_OP_LE || e->op == SL_OP_GT || e->op == SL_OP_GE);
+    uint32_t rl = (is_cmp && tmp == dst) ? (tmp + 1u) : tmp;
     uint32_t rr = rl + 1u;
     cg_emit_expr(cg, e->left, rl, rl);
     cg_emit_expr(cg, e->right, rr, rr);
@@ -280,6 +283,8 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
       case SL_OP_BAND: cg_emit(cg, b8g_insn(B8G_OP_AND, dst, rl, rr, 0u)); return;
       case SL_OP_BOR:  cg_emit(cg, b8g_insn(B8G_OP_OR,  dst, rl, rr, 0u)); return;
       case SL_OP_BXOR: cg_emit(cg, b8g_insn(B8G_OP_XOR, dst, rl, rr, 0u)); return;
+      case SL_OP_SHL:  cg_emit(cg, b8g_insn(B8G_OP_SHL, dst, rl, rr, 0u)); return;
+      case SL_OP_SHR:  cg_emit(cg, b8g_insn(B8G_OP_SHR, dst, rl, rr, 0u)); return;
       case SL_OP_EQ:
         cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, 1u));
         cg_emit(cg, b8g_insn(B8G_OP_BEQ, 0u, rl, rr, cg->count + 2u));
@@ -465,7 +470,6 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
       cg->var_count++;
     }
     cg->next_local_reg = (fn->param_count < 6u) ? (fn->param_count + 1u) : 7u;
-    if (cg->next_local_reg < 7u) cg->next_local_reg = 7u;
 
     cg_emit_stmt(cg, fn->body_stmt);
     /* Ensure function always ends with RET */

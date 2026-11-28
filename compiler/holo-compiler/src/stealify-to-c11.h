@@ -72,6 +72,8 @@ static const char *sl_c_binop(sl_binop_t op) {
     case SL_OP_BAND: return "&";
     case SL_OP_BOR:  return "|";
     case SL_OP_BXOR: return "^";
+    case SL_OP_SHL:  return "<<";
+    case SL_OP_SHR:  return ">>";
     case SL_OP_EQ:   return "==";
     case SL_OP_NE:   return "!=";
     case SL_OP_LT:   return "<";

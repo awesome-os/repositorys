@@ -44,6 +44,8 @@ typedef enum {
   SL_OP_BAND,
   SL_OP_BOR,
   SL_OP_BXOR,
+  SL_OP_SHL,
+  SL_OP_SHR,
   SL_OP_EQ,
   SL_OP_NE,
   SL_OP_LT,
@@ -176,6 +178,8 @@ typedef enum {
   SL_T_BAND,
   SL_T_BOR,
   SL_T_BXOR,
+  SL_T_SHL,
+  SL_T_SHR,
   SL_T_EQ,
   SL_T_NE,
   SL_T_LT,
@@ -334,6 +338,16 @@ static void sl_ast_next_tok(sl_ast_parser_t *p) {
   if (c == '|' && p->src[p->pos + 1u] == '|') {
     p->pos += 2u;
     p->cur.kind = SL_T_LOR;
+    return;
+  }
+  if (c == '<' && p->src[p->pos + 1u] == '<') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_SHL;
+    return;
+  }
+  if (c == '>' && p->src[p->pos + 1u] == '>') {
+    p->pos += 2u;
+    p->cur.kind = SL_T_SHR;
     return;
   }
   if (c == '<' && p->src[p->pos + 1u] == '=') {
@@ -552,8 +566,19 @@ static int sl_ast_parse_add(sl_ast_parser_t *p) {
   return left;
 }
 
-static int sl_ast_parse_rel(sl_ast_parser_t *p) {
+static int sl_ast_parse_shift(sl_ast_parser_t *p) {
   int left = sl_ast_parse_add(p);
+  while (!p->error && (p->cur.kind == SL_T_SHL || p->cur.kind == SL_T_SHR)) {
+    sl_binop_t op = (p->cur.kind == SL_T_SHL) ? SL_OP_SHL : SL_OP_SHR;
+    sl_ast_next_tok(p);
+    int right = sl_ast_parse_add(p);
+    left = sl_ast_make_bin(p, op, left, right);
+  }
+  return left;
+}
+
+static int sl_ast_parse_rel(sl_ast_parser_t *p) {
+  int left = sl_ast_parse_shift(p);
   while (!p->error && (p->cur.kind == SL_T_LT || p->cur.kind == SL_T_LE ||
                        p->cur.kind == SL_T_GT || p->cur.kind == SL_T_GE)) {
     sl_binop_t op = SL_OP_LT;
@@ -561,7 +586,7 @@ static int sl_ast_parse_rel(sl_ast_parser_t *p) {
     else if (p->cur.kind == SL_T_GT) op = SL_OP_GT;
     else if (p->cur.kind == SL_T_GE) op = SL_OP_GE;
     sl_ast_next_tok(p);
-    int right = sl_ast_parse_add(p);
+    int right = sl_ast_parse_shift(p);
     left = sl_ast_make_bin(p, op, left, right);
   }
   return left;

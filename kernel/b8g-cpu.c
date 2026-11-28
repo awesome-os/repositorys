@@ -65,6 +65,8 @@ b8g_cpu_trap_t b8g_cpu_step(b8g_cpu_t *cpu, const uint32_t *code, uint32_t code_
     case B8G_OP_OR:   cpu->r[rd] = cpu->r[ra] | cpu->r[rb]; break;
     case B8G_OP_XOR:  cpu->r[rd] = cpu->r[ra] ^ cpu->r[rb]; break;
     case B8G_OP_MOV:  cpu->r[rd] = cpu->r[ra]; break;
+    case B8G_OP_SHL:  cpu->r[rd] = cpu->r[ra] << (cpu->r[rb] & 63u); break;
+    case B8G_OP_SHR:  cpu->r[rd] = cpu->r[ra] >> (cpu->r[rb] & 63u); break;
 
     case B8G_OP_CLD:
     case B8G_OP_CST: {

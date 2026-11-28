@@ -61,6 +61,12 @@ static void jit_load_rdx(b8g_x64_emit_t *e, uint32_t reg) {
   jit_u8(e, (uint8_t)((reg & 0xFu) * 8u));
 }
 
+/* mov rcx, [r8 + reg*8] */
+static void jit_load_rcx(b8g_x64_emit_t *e, uint32_t reg) {
+  jit_u8(e, 0x49u); jit_u8(e, 0x8Bu); jit_u8(e, 0x48u);
+  jit_u8(e, (uint8_t)((reg & 0xFu) * 8u));
+}
+
 /* mov [r8 + reg*8], rax */
 static void jit_store_rax(b8g_x64_emit_t *e, uint32_t reg) {
   jit_u8(e, 0x49u); jit_u8(e, 0x89u); jit_u8(e, 0x40u);
@@ -91,6 +97,8 @@ static bool b8g_jit_x64_can_compile(const uint32_t *code, uint32_t count) {
       case B8G_OP_AND:
       case B8G_OP_OR:
       case B8G_OP_XOR:
+      case B8G_OP_SHL:
+      case B8G_OP_SHR:
       case B8G_OP_GATE:
       case B8G_OP_JMP:
       case B8G_OP_BEQ:
@@ -195,6 +203,18 @@ static bool b8g_jit_x64_run(const uint32_t *code, uint32_t count,
       case B8G_OP_XOR:
         jit_load_rax(&e, ra);
         jit_alu_mem(&e, 0x33u, rb); /* xor rax, [r8 + rb*8] */
+        jit_store_rax(&e, rd);
+        break;
+      case B8G_OP_SHL:
+        jit_load_rax(&e, ra);
+        jit_load_rcx(&e, rb);
+        jit_u8(&e, 0x48u); jit_u8(&e, 0xD3u); jit_u8(&e, 0xE0u); /* shl rax, cl */
+        jit_store_rax(&e, rd);
+        break;
+      case B8G_OP_SHR:
+        jit_load_rax(&e, ra);
+        jit_load_rcx(&e, rb);
+        jit_u8(&e, 0x48u); jit_u8(&e, 0xD3u); jit_u8(&e, 0xE8u); /* shr rax, cl */
         jit_store_rax(&e, rd);
         break;
       case B8G_OP_GATE:
