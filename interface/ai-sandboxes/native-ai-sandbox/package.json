@@ -1,0 +1,35 @@
+{
+  "name": "native-ai-sandbox",
+  "version": "0.1.0",
+  "description": "Zero-Docker, millisecond sandbox for running untrusted AI-generated Node, JS/TS, Python, and WASI code in Node.js or the Browser with instant copy-on-write rollback.",
+  "license": "BSD-3-Clause",
+  "type": "module",
+  "main": "./index.mts",
+  "exports": {
+    ".": "./index.mts",
+    "./node": "./sandbox-node.mts",
+    "./pnpm": "./sandbox-pnpm.mts"
+  },
+  "bin": {
+    "sandbox-node": "./sandbox-node.mts",
+    "sandbox-pnpm": "./sandbox-pnpm.mts"
+  },
+  "bundledDependencies": [
+    "b8g-boot"
+  ],
+  "dependencies": {
+    "b8g-boot": "0.1.0"
+  },
+  "keywords": [
+    "ai",
+    "sandbox",
+    "agent",
+    "code-execution",
+    "wasm",
+    "wasi",
+    "node",
+    "browser",
+    "python",
+    "cow"
+  ]
+}
