@@ -8,11 +8,13 @@
  * via `holo-build --target=b8g-si`.
  */
 import type { u32, u64 } from '../../stealify-lang/types.mts';
-import { B8G_VTABLE_MAGIC_V3 } from '../../stealify-lang/constants.mts';
+import { B8G_VTABLE_MAGIC_V3, B8G_LIFETIME_WARM_RAM } from '../../stealify-lang/constants.mts';
 
 export const HOLO_INDEX_ABI_VERSION: u32 = 3;
 export const HOLO_INDEX_HDR_SIZE: u32 = 48;
 export const HOLO_INDEX_ENTRY_SIZE: u32 = 96;
+export const HOLO_INDEX_MIN_ENTRIES: u32 = 64;
+export const HOLO_INDEX_MIN_MANIFEST_BYTES: u32 = 16384;
 
 export interface HoloHeader {
   magic: u64;
@@ -66,4 +68,16 @@ export function entryCompare(
 
 export function bsearchMid(lo: u32, hi: u32): u32 {
   return lo + ((hi - lo) >> 1);
+}
+
+// Dynamic rule: stamp binary `holo-index.bin` only when scale or sharing justifies it.
+export function shouldStampBinaryIndex(
+  entryCount: u32,
+  manifestBytes: u32,
+  lifetime: u32,
+): u32 {
+  if (entryCount >= HOLO_INDEX_MIN_ENTRIES) { return 1; }
+  if (manifestBytes >= HOLO_INDEX_MIN_MANIFEST_BYTES) { return 1; }
+  if (lifetime >= B8G_LIFETIME_WARM_RAM) { return 1; }
+  return 0;
 }

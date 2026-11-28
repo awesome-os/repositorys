@@ -118,6 +118,9 @@ const SUITE: readonly ModuleSuite[] = [
       { fn: 'entryOffset', args: [2], expected: 240 },
       { fn: 'poolBoundsOk', args: [2, 240, 64, 304], expected: 1 },
       { fn: 'entryCompare', args: [100, 1, 100, 1], expected: 1 },
+      { fn: 'shouldStampBinaryIndex', args: [3, 1200, 0], expected: 0 },
+      { fn: 'shouldStampBinaryIndex', args: [128, 1200, 0], expected: 1 },
+      { fn: 'shouldStampBinaryIndex', args: [4, 1200, 2], expected: 1 },
     ],
   },
   {
