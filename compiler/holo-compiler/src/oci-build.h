@@ -54,6 +54,40 @@ static void oci_sha512_mem(const void *data, size_t len, char out_hex[129]) {
   sha512_final_hex(&ctx, out_hex);
 }
 
+static const char *oci_display_str(int64_t v) {
+  if (v == B8G_DISPLAY_BACKGROUND) return "background";
+  if (v == B8G_DISPLAY_INTERACTIVE) return "interactive";
+  if (v == B8G_DISPLAY_SECTIUM_ART) return "sectium-art";
+  return "headless";
+}
+
+static const char *oci_locality_str(int64_t v) {
+  if (v == B8G_LOCALITY_LAN) return "lan";
+  if (v == B8G_LOCALITY_REGION) return "region";
+  if (v == B8G_LOCALITY_PUBLIC_EDGE) return "public-edge";
+  return "local-ram";
+}
+
+static const char *oci_persona_str(int64_t v) {
+  if (v == B8G_PERSONA_CREATOR) return "creator";
+  if (v == B8G_PERSONA_DEVOPS) return "devops";
+  if (v == B8G_PERSONA_KERNEL_AUDIT) return "kernel-audit";
+  return "consumer";
+}
+
+static const char *oci_lifetime_str(int64_t v) {
+  if (v == B8G_LIFETIME_EPHEMERAL) return "ephemeral";
+  if (v == B8G_LIFETIME_WARM_RAM) return "warm-ram";
+  if (v == B8G_LIFETIME_DAEMON) return "daemon";
+  return "oneshot";
+}
+
+static bool oci_is_lifecycle_hook(const char *name) {
+  return strcmp(name, "init") == 0 || strcmp(name, "readiness") == 0 ||
+         strcmp(name, "liveness") == 0 || strcmp(name, "preStop") == 0 ||
+         strcmp(name, "dispose") == 0;
+}
+
 static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
                                  const char *out_dir) {
   char blobs_dir[640], sha_dir[640];
@@ -161,6 +195,42 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   snprintf(path, sizeof(path), "%s%soci-layout", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, layout, strlen(layout));
 
+  /* Read zero-@ exported container policy constants & lifecycle hooks from AST */
+  const char *pol_display = "headless";
+  const char *pol_locality = "local-ram";
+  const char *pol_persona = "consumer";
+  const char *pol_lifetime = "oneshot";
+  char lifecycle_hooks[256] = {0};
+  {
+    sl_ast_prog_t *meta = (sl_ast_prog_t *)calloc(1u, sizeof(sl_ast_prog_t));
+    if (meta && sl_parse_mts_file(src_path, meta)) {
+      for (uint32_t i = 0; i < meta->const_count; ++i) {
+        if (!meta->consts[i].exported) continue;
+        if (strcmp(meta->consts[i].name, "CONTAINER_DISPLAY") == 0)
+          pol_display = oci_display_str(meta->consts[i].val);
+        else if (strcmp(meta->consts[i].name, "CONTAINER_LOCALITY") == 0)
+          pol_locality = oci_locality_str(meta->consts[i].val);
+        else if (strcmp(meta->consts[i].name, "CONTAINER_PERSONA") == 0)
+          pol_persona = oci_persona_str(meta->consts[i].val);
+        else if (strcmp(meta->consts[i].name, "CONTAINER_LIFETIME") == 0)
+          pol_lifetime = oci_lifetime_str(meta->consts[i].val);
+      }
+      size_t hpos = 0;
+      for (uint32_t i = 0; i < meta->func_count; ++i) {
+        if (!meta->funcs[i].exported || !oci_is_lifecycle_hook(meta->funcs[i].name)) continue;
+        hpos += (size_t)snprintf(lifecycle_hooks + hpos, sizeof(lifecycle_hooks) - hpos,
+                                 "%s%s", hpos > 0 ? "," : "", meta->funcs[i].name);
+      }
+    }
+    free(meta);
+  }
+
+  char hook_ann[320] = {0};
+  if (lifecycle_hooks[0] != '\0') {
+    snprintf(hook_ann, sizeof(hook_ann),
+             ",\n    \"app.b8g.lifecycle.hooks\": \"%s\"", lifecycle_hooks);
+  }
+
   char manifest[12288];
   int mlen = snprintf(
       manifest, sizeof(manifest),
@@ -183,12 +253,14 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
       "  \"annotations\": {\n"
       "    \"app.b8g.interface.module\": \"%s\",\n"
       "    \"app.b8g.target\": \"b8g-b8g\",\n"
-      "    \"app.b8g.policy.display\": \"headless\",\n"
-      "    \"app.b8g.policy.locality\": \"local-ram\",\n"
-      "    \"app.b8g.policy.persona\": \"consumer\"\n"
+      "    \"app.b8g.policy.lifetime\": \"%s\",\n"
+      "    \"app.b8g.policy.display\": \"%s\",\n"
+      "    \"app.b8g.policy.locality\": \"%s\",\n"
+      "    \"app.b8g.policy.persona\": \"%s\"%s\n"
       "  }\n"
       "}\n",
-      cfg_hex, cfg_len, bin_hex, bin_sz, fn_layers_json, mod_name);
+      cfg_hex, cfg_len, bin_hex, bin_sz, fn_layers_json, mod_name,
+      pol_lifetime, pol_display, pol_locality, pol_persona, hook_ann);
 
   snprintf(path, sizeof(path), "%s%smanifest.json", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, manifest, (size_t)mlen);

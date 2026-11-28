@@ -890,6 +890,17 @@ static bool sl_ast_parse_const_decl(sl_ast_parser_t *p) {
   } else if (!neg && (p->cur.kind == SL_T_KW_TRUE || p->cur.kind == SL_T_KW_FALSE)) {
     c->val = (p->cur.kind == SL_T_KW_TRUE) ? 1 : 0;
     sl_ast_next_tok(p);
+  } else if (!neg && p->cur.kind == SL_T_IDENT) {
+    bool found_ref = false;
+    for (uint32_t i = 0; i + 1u < p->prog->const_count; ++i) {
+      if (strcmp(p->prog->consts[i].name, p->cur.text) == 0) {
+        c->val = p->prog->consts[i].val;
+        found_ref = true;
+        break;
+      }
+    }
+    if (!found_ref) { p->error = true; return false; }
+    sl_ast_next_tok(p);
   } else {
     p->error = true;
     return false;

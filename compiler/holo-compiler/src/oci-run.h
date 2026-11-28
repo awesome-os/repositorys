@@ -25,13 +25,15 @@ static uint32_t oci_b8g_si_handler(void *ctx, b8g_ring_entry_t *entry, void *are
   return B8G_STATUS_OK;
 }
 
-static int run_b8g_fn_cas_blob(const char *blob_path, int call_argc, char **call_argv) {
+/* Execute a single Function-Granular CAS blob (`application/vnd.b8g.fn.v1`). */
+static bool exec_b8g_fn_cas_blob(const char *blob_path, int call_argc,
+                                 char **call_argv, uint64_t *out_val) {
   FILE *fp = fopen(blob_path, "rb");
-  if (!fp) return 1;
+  if (!fp) return false;
   uint32_t code[B8G_BIN_MAX_INSNS];
   size_t count = fread(code, sizeof(uint32_t), B8G_BIN_MAX_INSNS, fp);
   fclose(fp);
-  if (count == 0u) return 1;
+  if (count == 0u) return false;
 
   uint8_t arena_mem[4096];
   memset(arena_mem, 0, sizeof(arena_mem));
@@ -48,17 +50,17 @@ static int run_b8g_fn_cas_blob(const char *blob_path, int call_argc, char **call
   /* Tier-1 W^X x86_64 Template JIT fast path (~95% native speed, 0 LLVM) */
   uint64_t jit_res = 0;
   if (b8g_jit_x64_run(code, (uint32_t)count, cpu.r, &jit_res)) {
-    printf("%llu\n", (unsigned long long)jit_res);
-    return 0;
+    if (out_val) *out_val = jit_res;
+    return true;
   }
   /* Tier-0 fallback to b8g-cpu interpreter for capability/ring opcodes */
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)count, 4096u);
   if (trap != B8G_TRAP_HALTED) {
     fprintf(stderr, "holo-run (fn-cas): CPU trap %u\n", (unsigned)trap);
-    return 1;
+    return false;
   }
-  printf("%llu\n", (unsigned long long)cpu.r[0]);
-  return 0;
+  if (out_val) *out_val = cpu.r[0];
+  return true;
 }
 
 static bool find_fn_cas_digest(const char *manifest, const char *method_name,
@@ -362,8 +364,8 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   if (layers_sec) extract_json_str(layers_sec, "mediaType", layer_mt, sizeof(layer_mt));
   char fn_cas_hex[129] = {0};
   bool has_fn_cas = find_fn_cas_digest(manifest, method_name, fn_cas_hex);
-  free(manifest);
   if (!ok) {
+    free(manifest);
     fprintf(stderr, "holo-run: invalid OCI component manifest\n");
     return 1;
   }
@@ -371,23 +373,75 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   /* 2. Policy admissibility gate (zero ambient authority, before touching blobs) */
   uint32_t violations = b8g_policy_check_admissibility(&host_pol, &req_pol);
   if (violations != B8G_POLICY_OK) {
+    free(manifest);
     fprintf(stderr,
             "holo-run: policy gate denied execution (violations=0x%x)\n",
             (unsigned)violations);
     return 1;
   }
 
-  /* Fast-path Function-Granular CAS: verify & execute ONLY the single function blob! */
+  /* Fast-path Function-Granular CAS with zero-@ lifecycle supervisor:
+   * init -> readiness -> <method> -> preStop -> dispose */
   if (has_fn_cas) {
+    bool is_direct_hook = oci_is_lifecycle_hook(method_name);
+    if (!is_direct_hook) {
+      char hook_hex[129] = {0}, hook_blob[768], hook_actual[129] = {0};
+      uint64_t hook_val = 0;
+      if (find_fn_cas_digest(manifest, "init", hook_hex)) {
+        snprintf(hook_blob, sizeof(hook_blob), "%s%sblobs%ssha512%s%s",
+                 oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hook_hex);
+        if (!sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
+            !exec_b8g_fn_cas_blob(hook_blob, 0, NULL, &hook_val) || hook_val == 0u) {
+          free(manifest);
+          fprintf(stderr, "holo-run: lifecycle hook 'init' failed (fail-closed)\n");
+          return 1;
+        }
+      }
+      if (find_fn_cas_digest(manifest, "readiness", hook_hex)) {
+        snprintf(hook_blob, sizeof(hook_blob), "%s%sblobs%ssha512%s%s",
+                 oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hook_hex);
+        char caps_buf[32];
+        snprintf(caps_buf, sizeof(caps_buf), "%u",
+                 (unsigned)(B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE));
+        char *r_argv[1] = { caps_buf };
+        if (!sha512_file(hook_blob, hook_actual) || strcmp(hook_actual, hook_hex) != 0 ||
+            !exec_b8g_fn_cas_blob(hook_blob, 1, r_argv, &hook_val) || hook_val == 0u) {
+          free(manifest);
+          fprintf(stderr, "holo-run: lifecycle probe 'readiness' denied (fail-closed)\n");
+          return 1;
+        }
+      }
+    }
+
     char fn_blob[768], fn_actual[129] = {0};
     snprintf(fn_blob, sizeof(fn_blob), "%s%sblobs%ssha512%s%s",
              oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, fn_cas_hex);
-    if (!sha512_file(fn_blob, fn_actual) || strcmp(fn_actual, fn_cas_hex) != 0) {
-      fprintf(stderr, "holo-run (fn-cas): SHA-512 verification FAILED for %s\n", fn_blob);
+    uint64_t fn_res = 0;
+    if (!sha512_file(fn_blob, fn_actual) || strcmp(fn_actual, fn_cas_hex) != 0 ||
+        !exec_b8g_fn_cas_blob(fn_blob, call_argc, call_argv, &fn_res)) {
+      free(manifest);
+      fprintf(stderr, "holo-run (fn-cas): verification/execution FAILED for %s\n", fn_blob);
       return 1;
     }
-    return run_b8g_fn_cas_blob(fn_blob, call_argc, call_argv);
+
+    if (!is_direct_hook) {
+      const char *teardown[2] = { "preStop", "dispose" };
+      for (int h = 0; h < 2; ++h) {
+        char hook_hex[129] = {0}, hook_blob[768], hook_actual[129] = {0};
+        if (find_fn_cas_digest(manifest, teardown[h], hook_hex)) {
+          snprintf(hook_blob, sizeof(hook_blob), "%s%sblobs%ssha512%s%s",
+                   oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, hook_hex);
+          if (sha512_file(hook_blob, hook_actual) && strcmp(hook_actual, hook_hex) == 0) {
+            (void)exec_b8g_fn_cas_blob(hook_blob, 0, NULL, NULL);
+          }
+        }
+      }
+    }
+    free(manifest);
+    printf("%llu\n", (unsigned long long)fn_res);
+    return 0;
   }
+  free(manifest);
 
   /* 3. Verify SHA-512 integrity of the whole binary blob (fail closed!) */
   char blob_path[768], actual_hex[129] = {0};
