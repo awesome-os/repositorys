@@ -94,6 +94,9 @@ static void sl_c11_emit_expr(FILE *fp, const sl_ast_prog_t *prog, int idx) {
     case SL_E_VAR:
       fputs(e->name, fp);
       return;
+    case SL_E_FIELD:
+      fprintf(fp, "%s->%s", e->name, e->field);
+      return;
     case SL_E_BIN:
       fputc('(', fp);
       sl_c11_emit_expr(fp, prog, e->left);
@@ -128,6 +131,11 @@ static void sl_c11_emit_stmt(FILE *fp, const sl_ast_prog_t *prog, int idx, bool 
       return;
     case SL_S_ASSIGN:
       fprintf(fp, "  %s = ", s->name);
+      sl_c11_emit_expr(fp, prog, s->val_expr);
+      if (semi) fputs(";\n", fp);
+      return;
+    case SL_S_FIELD_ASSIGN:
+      fprintf(fp, "  %s->%s = ", s->name, s->field);
       sl_c11_emit_expr(fp, prog, s->val_expr);
       if (semi) fputs(";\n", fp);
       return;

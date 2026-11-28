@@ -22,6 +22,8 @@
 #define SL_AST_MAX_CONSTS 128u
 #define SL_AST_MAX_FUNCS 64u
 #define SL_AST_MAX_PARAMS 16u
+#define SL_AST_MAX_STRUCTS 32u
+#define SL_AST_MAX_FIELDS 16u
 #define SL_AST_MAX_EXPRS 1024
 #define SL_AST_MAX_STMTS 512
 #define SL_AST_MAX_BLOCK_STMTS 64
@@ -31,7 +33,8 @@ typedef enum {
   SL_E_NUM = 0,
   SL_E_VAR,
   SL_E_BIN,
-  SL_E_CALL
+  SL_E_CALL,
+  SL_E_FIELD
 } sl_expr_kind_t;
 
 typedef enum {
@@ -55,6 +58,7 @@ typedef struct {
   sl_expr_kind_t kind;
   int64_t num;
   char name[64];
+  char field[64];
   sl_binop_t op;
   int left;
   int right;
@@ -66,6 +70,7 @@ typedef enum {
   SL_S_BLOCK = 0,
   SL_S_LET,
   SL_S_ASSIGN,
+  SL_S_FIELD_ASSIGN,
   SL_S_IF,
   SL_S_WHILE,
   SL_S_FOR,
@@ -77,6 +82,7 @@ typedef struct {
   int stmts[SL_AST_MAX_BLOCK_STMTS];
   int count;
   char name[64];
+  char field[64];
   char ts_type[16];
   int init_expr;
   int val_expr;
@@ -110,10 +116,25 @@ typedef struct {
 } sl_ast_func_t;
 
 typedef struct {
+  char name[64];
+  char ts_type[16];
+  uint32_t offset; /* 8-byte stride: 0, 8, 16, ... for 64-bit CLD/CST */
+} sl_ast_field_t;
+
+typedef struct {
+  char name[64];
+  sl_ast_field_t fields[SL_AST_MAX_FIELDS];
+  uint32_t field_count;
+  uint32_t byte_size;
+} sl_ast_struct_t;
+
+typedef struct {
   sl_ast_const_t consts[SL_AST_MAX_CONSTS];
   uint32_t const_count;
   sl_ast_func_t funcs[SL_AST_MAX_FUNCS];
   uint32_t func_count;
+  sl_ast_struct_t structs[SL_AST_MAX_STRUCTS];
+  uint32_t struct_count;
   sl_expr_t exprs[SL_AST_MAX_EXPRS];
   int expr_count;
   sl_stmt_t stmts[SL_AST_MAX_STMTS];
@@ -130,6 +151,7 @@ typedef enum {
   SL_T_KW_IMPORT,
   SL_T_KW_EXPORT,
   SL_T_KW_CONST,
+  SL_T_KW_INTERFACE,
   SL_T_KW_FUNCTION,
   SL_T_KW_LET,
   SL_T_KW_IF,
@@ -146,6 +168,7 @@ typedef enum {
   SL_T_COLON,
   SL_T_SEMI,
   SL_T_COMMA,
+  SL_T_DOT,
   SL_T_ASSIGN,
   SL_T_PLUS,
   SL_T_MINUS,
@@ -230,6 +253,7 @@ static void sl_ast_next_tok(sl_ast_parser_t *p) {
     if (strcmp(p->cur.text, "import") == 0) p->cur.kind = SL_T_KW_IMPORT;
     else if (strcmp(p->cur.text, "export") == 0) p->cur.kind = SL_T_KW_EXPORT;
     else if (strcmp(p->cur.text, "const") == 0) p->cur.kind = SL_T_KW_CONST;
+    else if (strcmp(p->cur.text, "interface") == 0) p->cur.kind = SL_T_KW_INTERFACE;
     else if (strcmp(p->cur.text, "function") == 0) p->cur.kind = SL_T_KW_FUNCTION;
     else if (strcmp(p->cur.text, "let") == 0) p->cur.kind = SL_T_KW_LET;
     else if (strcmp(p->cur.text, "if") == 0) p->cur.kind = SL_T_KW_IF;
@@ -333,6 +357,7 @@ static void sl_ast_next_tok(sl_ast_parser_t *p) {
     case ':': p->cur.kind = SL_T_COLON; break;
     case ';': p->cur.kind = SL_T_SEMI; break;
     case ',': p->cur.kind = SL_T_COMMA; break;
+    case '.': p->cur.kind = SL_T_DOT; break;
     case '=': p->cur.kind = SL_T_ASSIGN; break;
     case '+': p->cur.kind = SL_T_PLUS; break;
     case '-': p->cur.kind = SL_T_MINUS; break;
@@ -478,6 +503,20 @@ static int sl_ast_parse_primary(sl_ast_parser_t *p) {
         }
       }
       if (!sl_ast_expect(p, SL_T_RPAREN)) return -1;
+      return id;
+    }
+
+    if (p->cur.kind == SL_T_DOT) {
+      sl_ast_next_tok(p);
+      if (p->cur.kind != SL_T_IDENT) {
+        p->error = true;
+        return -1;
+      }
+      int id = sl_ast_alloc_expr(p, SL_E_FIELD);
+      if (id < 0) return -1;
+      snprintf(p->prog->exprs[id].name, sizeof(p->prog->exprs[id].name), "%s", ident);
+      snprintf(p->prog->exprs[id].field, sizeof(p->prog->exprs[id].field), "%s", p->cur.text);
+      sl_ast_next_tok(p);
       return id;
     }
 
@@ -632,10 +671,32 @@ static int sl_ast_parse_assign_no_semi(sl_ast_parser_t *p) {
     p->error = true;
     return -1;
   }
+  char obj[64];
+  snprintf(obj, sizeof(obj), "%s", p->cur.text);
+  sl_ast_next_tok(p);
+
+  if (p->cur.kind == SL_T_DOT) {
+    sl_ast_next_tok(p);
+    if (p->cur.kind != SL_T_IDENT) {
+      p->error = true;
+      return -1;
+    }
+    int id = sl_ast_alloc_stmt(p, SL_S_FIELD_ASSIGN);
+    if (id < 0) return -1;
+    snprintf(p->prog->stmts[id].name, sizeof(p->prog->stmts[id].name), "%s", obj);
+    snprintf(p->prog->stmts[id].field, sizeof(p->prog->stmts[id].field), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+
+    if (!sl_ast_expect(p, SL_T_ASSIGN)) return -1;
+    int val = sl_ast_parse_expr(p);
+    if (val < 0) return -1;
+    p->prog->stmts[id].val_expr = val;
+    return id;
+  }
+
   int id = sl_ast_alloc_stmt(p, SL_S_ASSIGN);
   if (id < 0) return -1;
-  snprintf(p->prog->stmts[id].name, sizeof(p->prog->stmts[id].name), "%s", p->cur.text);
-  sl_ast_next_tok(p);
+  snprintf(p->prog->stmts[id].name, sizeof(p->prog->stmts[id].name), "%s", obj);
 
   if (!sl_ast_expect(p, SL_T_ASSIGN)) return -1;
   int val = sl_ast_parse_expr(p);
@@ -822,6 +883,48 @@ static bool sl_ast_parse_const_decl(sl_ast_parser_t *p) {
   return sl_ast_expect(p, SL_T_SEMI);
 }
 
+static bool sl_ast_parse_interface_decl(sl_ast_parser_t *p) {
+  if (!sl_ast_expect(p, SL_T_KW_INTERFACE)) return false;
+  if (p->prog->struct_count >= SL_AST_MAX_STRUCTS || p->cur.kind != SL_T_IDENT) {
+    p->error = true;
+    return false;
+  }
+  sl_ast_struct_t *st = &p->prog->structs[p->prog->struct_count++];
+  memset(st, 0, sizeof(*st));
+  snprintf(st->name, sizeof(st->name), "%s", p->cur.text);
+  sl_ast_next_tok(p);
+
+  if (!sl_ast_expect(p, SL_T_LBRACE)) return false;
+  while (p->cur.kind != SL_T_RBRACE && p->cur.kind != SL_T_EOF && !p->error) {
+    if (st->field_count >= SL_AST_MAX_FIELDS || p->cur.kind != SL_T_IDENT) {
+      p->error = true;
+      return false;
+    }
+    uint32_t idx = st->field_count++;
+    sl_ast_field_t *f = &st->fields[idx];
+    snprintf(f->name, sizeof(f->name), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+
+    if (!sl_ast_expect(p, SL_T_COLON)) return false;
+    if (p->cur.kind != SL_T_IDENT) {
+      p->error = true;
+      return false;
+    }
+    snprintf(f->ts_type, sizeof(f->ts_type), "%s", p->cur.text);
+    sl_ast_next_tok(p);
+    f->offset = idx * 8u;
+
+    if (p->cur.kind == SL_T_SEMI || p->cur.kind == SL_T_COMMA) {
+      sl_ast_next_tok(p);
+    } else if (p->cur.kind != SL_T_RBRACE) {
+      if (!sl_ast_expect(p, SL_T_SEMI)) return false;
+    }
+  }
+  if (!sl_ast_expect(p, SL_T_RBRACE)) return false;
+  st->byte_size = st->field_count * 8u;
+  return !p->error;
+}
+
 static bool sl_ast_parse_func_decl(sl_ast_parser_t *p, bool exported) {
   if (!sl_ast_expect(p, SL_T_KW_FUNCTION)) return false;
   if (p->prog->func_count >= SL_AST_MAX_FUNCS || p->cur.kind != SL_T_IDENT) {
@@ -933,6 +1036,7 @@ static void sl_mark_stmt(const sl_ast_prog_t *prog, int idx,
       sl_mark_expr(prog, s->init_expr, live_consts, live_funcs, changed);
       return;
     case SL_S_ASSIGN:
+    case SL_S_FIELD_ASSIGN:
       sl_mark_expr(prog, s->val_expr, live_consts, live_funcs, changed);
       return;
     case SL_S_IF:
@@ -1061,6 +1165,8 @@ static bool sl_parse_mts_unit(const char *path, sl_ast_prog_t *out,
       uint32_t before = out->const_count;
       if (!sl_ast_parse_const_decl(&p)) break;
       if (out->const_count > before) out->consts[before].exported = exported;
+    } else if (p.cur.kind == SL_T_KW_INTERFACE) {
+      if (!sl_ast_parse_interface_decl(&p)) break;
     } else if (p.cur.kind == SL_T_KW_FUNCTION) {
       if (!sl_ast_parse_func_decl(&p, exported)) break;
     } else {

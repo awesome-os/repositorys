@@ -90,6 +90,20 @@ static uint32_t cg_alloc_local(b8g_cg_t *cg, const char *name) {
   return r;
 }
 
+static bool cg_lookup_field_offset(const b8g_cg_t *cg, const char *field_name,
+                                   uint32_t *out_offset) {
+  for (uint32_t i = 0; i < cg->prog->struct_count; ++i) {
+    const sl_ast_struct_t *st = &cg->prog->structs[i];
+    for (uint32_t j = 0; j < st->field_count; ++j) {
+      if (strcmp(st->fields[j].name, field_name) == 0) {
+        *out_offset = st->fields[j].offset;
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 /* Emit expression into `dst`, using scratch regs starting at `tmp`. */
 static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp) {
   if (expr_idx < 0 || expr_idx >= cg->prog->expr_count || cg->error) {
@@ -100,6 +114,19 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
 
   if (e->kind == SL_E_NUM) {
     cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, (uint32_t)(e->num & 0x3FFFu)));
+    return;
+  }
+
+  if (e->kind == SL_E_FIELD) {
+    uint32_t off = 0;
+    if (!cg_lookup_field_offset(cg, e->field, &off)) {
+      fprintf(stderr, "stealify-to-b8g: unknown struct field '%s.%s'\n", e->name, e->field);
+      cg->error = true;
+      return;
+    }
+    /* Hardware bounds- & tag-checked 64-bit load from capability c[0] + off */
+    cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+    cg_emit(cg, b8g_insn(B8G_OP_CLD, dst, 0u, 15u, off));
     return;
   }
 
@@ -336,6 +363,19 @@ static void cg_emit_stmt(b8g_cg_t *cg, int stmt_idx) {
         return;
       }
       cg_emit_expr(cg, s->val_expr, r, 10u);
+      return;
+    }
+
+    case SL_S_FIELD_ASSIGN: {
+      uint32_t off = 0;
+      if (!cg_lookup_field_offset(cg, s->field, &off)) {
+        fprintf(stderr, "stealify-to-b8g: assign to unknown field '%s.%s'\n", s->name, s->field);
+        cg->error = true;
+        return;
+      }
+      cg_emit_expr(cg, s->val_expr, 10u, 10u);
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+      cg_emit(cg, b8g_insn(B8G_OP_CST, 10u, 0u, 15u, off));
       return;
     }
 

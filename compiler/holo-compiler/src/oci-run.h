@@ -39,8 +39,15 @@ static int run_b8g_fn_cas_blob(const char *blob_path, int call_argc, char **call
   fclose(fp);
   if (count == 0u) return 1;
 
+  uint8_t arena_mem[4096];
+  memset(arena_mem, 0, sizeof(arena_mem));
   b8g_cpu_t cpu;
   b8g_cpu_init(&cpu);
+  cpu.c[0].base = arena_mem;
+  cpu.c[0].len = sizeof(arena_mem);
+  cpu.c[0].mask = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
+  cpu.c[0].gen = 1u;
+  cpu.c[0].tag = true;
   for (int i = 0; i < call_argc && i < 15; ++i) {
     cpu.r[i + 1] = (uint64_t)strtoull(call_argv[i], NULL, 0);
   }
