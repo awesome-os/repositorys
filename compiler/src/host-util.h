@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * src/host-util.h - Shared C11 host utilities for b8g-cc & holo-compiler.
+ * src/host-util.h - Shared C11 host utilities for b8g-cc & b8g-compile.
  */
 #pragma once
 

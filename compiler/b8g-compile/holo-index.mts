@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /**
- * compiler/holo-compiler/holo-index.mts
+ * compiler/b8g-compile/holo-index.mts
  *
  * Pure StealifyLang B8G Volume/Executable (`.b8g`) binary index specification:
  * zero `#include`, zero `#define`, zero C duplication. Compiles directly to

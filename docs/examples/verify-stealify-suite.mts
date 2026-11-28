@@ -73,7 +73,7 @@ const SUITE: readonly ModuleSuite[] = [
   },
   {
     moduleName: 'holo-index',
-    relPath: 'compiler/holo-compiler/holo-index.mts',
+    relPath: 'compiler/b8g-compile/holo-index.mts',
     cases: [
       { fn: 'entryOffset', args: [2], expected: 240 },
       { fn: 'poolBoundsOk', args: [2, 240, 64, 304], expected: 1 },

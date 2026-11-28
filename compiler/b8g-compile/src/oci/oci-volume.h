@@ -36,7 +36,7 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
                         int extra_argc, char **extra_argv) {
   char *src = host_read_text_file(mts_path);
   if (!src) {
-    fprintf(stderr, "holo-compiler pack-vol: failed to read %s\n", mts_path);
+    fprintf(stderr, "b8g-compile pack-vol: failed to read %s\n", mts_path);
     return 1;
   }
   b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
@@ -52,7 +52,7 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
   free(prog);
   free(src);
   if (!ok || export_count == 0u) {
-    fprintf(stderr, "holo-compiler pack-vol: failed compiling %s\n", mts_path);
+    fprintf(stderr, "b8g-compile pack-vol: failed compiling %s\n", mts_path);
     return 1;
   }
 
@@ -98,7 +98,7 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
     const char *epath = colon + 1;
     long esz = oci_file_size(epath);
     if (esz <= 0 || esz > 1024 * 1024) {
-      fprintf(stderr, "holo-compiler pack-vol: failed to read embed %s\n", epath);
+      fprintf(stderr, "b8g-compile pack-vol: failed to read embed %s\n", epath);
       for (uint32_t j = 0; j < n; ++j) free(payloads[j]);
       return 1;
     }
@@ -156,10 +156,10 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
   bool wrote = oci_write_bytes(out_vol_path, buf, off);
   free(buf);
   if (!wrote) {
-    fprintf(stderr, "holo-compiler pack-vol: failed writing %s\n", out_vol_path);
+    fprintf(stderr, "b8g-compile pack-vol: failed writing %s\n", out_vol_path);
     return 1;
   }
-  printf("[holo-compiler] packed B8G Volume -> %s (%u entries, %llu bytes)\n",
+  printf("[b8g-compile] packed B8G Volume -> %s (%u entries, %llu bytes)\n",
          out_vol_path, (unsigned)n, (unsigned long long)off);
   return 0;
 }
@@ -223,7 +223,7 @@ static int cmd_pack_iso(const char *efi_path, const char *vol_path, const char *
   uint8_t *vol = read_bin_all(vol_path, &vol_len);
   if (!efi || !vol) {
     free(efi); free(vol);
-    fprintf(stderr, "holo-compiler pack-iso: failed to read %s or %s\n", efi_path, vol_path);
+    fprintf(stderr, "b8g-compile pack-iso: failed to read %s or %s\n", efi_path, vol_path);
     return 1;
   }
 
@@ -345,10 +345,10 @@ static int cmd_pack_iso(const char *efi_path, const char *vol_path, const char *
   bool wrote = oci_write_bytes(iso_path, iso, (size_t)TOTAL_ISO_SECS * ISO_SEC);
   free(iso);
   if (!wrote) {
-    fprintf(stderr, "holo-compiler pack-iso: failed writing %s\n", iso_path);
+    fprintf(stderr, "b8g-compile pack-iso: failed writing %s\n", iso_path);
     return 1;
   }
-  printf("[holo-compiler] built bootable UEFI ISO -> %s (%llu bytes, El Torito 0xEF + FAT12 ESP)\n",
+  printf("[b8g-compile] built bootable UEFI ISO -> %s (%llu bytes, El Torito 0xEF + FAT12 ESP)\n",
          iso_path, (unsigned long long)((size_t)TOTAL_ISO_SECS * ISO_SEC));
   return 0;
 }
@@ -415,7 +415,7 @@ static int cmd_pack_oci_tar(const char *elf_path, const char *vol_path, const ch
   uint8_t *vol = read_bin_all(vol_path, &vol_len);
   if (!elf || !vol) {
     free(elf); free(vol);
-    fprintf(stderr, "holo-compiler pack-oci-tar: failed to read %s or %s\n", elf_path, vol_path);
+    fprintf(stderr, "b8g-compile pack-oci-tar: failed to read %s or %s\n", elf_path, vol_path);
     return 1;
   }
 
@@ -486,10 +486,10 @@ static int cmd_pack_oci_tar(const char *elf_path, const char *vol_path, const ch
   free(layer.data);
   if (!ok || !oci_write_bytes(tar_path, out.data, out.len)) {
     free(out.data);
-    fprintf(stderr, "holo-compiler pack-oci-tar: failed writing %s\n", tar_path);
+    fprintf(stderr, "b8g-compile pack-oci-tar: failed writing %s\n", tar_path);
     return 1;
   }
-  printf("[holo-compiler] built FROM-scratch Linux OCI image -> %s (%llu bytes, awesome-os:b8g)\n",
+  printf("[b8g-compile] built FROM-scratch Linux OCI image -> %s (%llu bytes, awesome-os:b8g)\n",
          tar_path, (unsigned long long)out.len);
   free(out.data);
   return 0;

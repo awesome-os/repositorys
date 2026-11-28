@@ -44,7 +44,7 @@ sysroot/       ← ONE sysroot: b8g-c + 5-verb B8G-SI + 32-byte 7-tuple context 
     ↓
 kernel/        ← Pure freestanding C11 ABI (b8g-abi.h) + microkernel (b8g-kernel.c) (zero deps)
 
-compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + holo-compiler + oci-index.json)
+compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + b8g-compile + oci-index.json)
 ```
 
 | Directory | Owns | Must NEVER Depend On |
@@ -52,7 +52,7 @@ compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + holo-compiler + oci-inde
 | [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c`, `b8g-isa.h` / `b8g-cpu.c` (`b8g-b8g` ISA), aligned [`boot/`](kernel/README.md#aligned-boot-stack-kernelboot) (`b8g-boot.h` + `uefi-boot.c` + `linux-boot.c`) | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
 | [`sysroot/`](sysroot/README.md) | Single AwesomeOs sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte execution policy gate (`b8g-policy.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
 | [`interface/`](interface/README.md) | Adapters & language bridges: [`interface/stealify-lang/`](interface/stealify-lang/README.md) (zero-Node `b8g\`...\`` + C++20 `cc\`...\`` + `constants.mts`), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE`, `b8g-abi.node`, `lo/node-abi`), [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI) | Direct host syscalls bypassing `kernel/` + `sysroot/` |
-| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `holo-compiler` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `holo-build`, `holo-inspect`, `holo-run`, `b8g-ls`, `b8g-boot`, `holo-jit.dll`, `holo-index.mts` dynamic `volume.b8g`) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
+| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `b8g-compile` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `holo-build`, `holo-inspect`, `holo-run`, `b8g-ls`, `b8g-boot`, `holo-jit.dll`, `holo-index.mts` dynamic `volume.b8g`) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
 | [`docs/`](docs/README.md) | End-user guides & runnable examples ([`JS-TS-QUICKSTART.md`](docs/JS-TS-QUICKSTART.md), [`examples/js-consume-native.mts`](docs/examples/js-consume-native.mts)) | Internal build scripts |
 
 ---
@@ -113,7 +113,7 @@ External Guard (b8g_guard_vtable_t: constant-time gate + quaternion rollback + r
 kernel/b8g-kernel.c ──► Mode B Batched Ring (b8g_kick) ──► sysroot/ B8G-SI (5 verbs) ──► interface/ (WASI, Node, V8)
 ```
 
-Before rolling any upstream dependency (such as LLVM or `libv8`), `holo-compiler gate` enforces **3 ordered SHA-512 gates**:
+Before rolling any upstream dependency (such as LLVM or `libv8`), `b8g-compile gate` enforces **3 ordered SHA-512 gates**:
 1. **`app.b8g.gate.abi_hash`:** C-ABI record layouts (`-fdump-record-layouts`) — if unchanged, zero downstream consumers rebuild.
 2. **`app.b8g.gate.ast_hash`:** Normalized semantic AST (`-ast-dump=json`, stripping source locs/ids) — skips comment/format-only commits.
 3. **`app.b8g.gate.impl_hash`:** Compiled `-O2` object SHA-512 + runtime test verification.
@@ -174,13 +174,13 @@ Build **ONCE** for `--target=b8g-b8g` to produce a **156-byte** OCI 1.1 Mem-Cont
 ```powershell
 # 1. Seed & bootstrap local OCI 1.1 CAS (7 deduplicated SHA-512 LLVM 22.1.8 blobs -> 22 hardlinked tools + audit-receipt.json)
 cd compiler
-clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror holo-compiler\holo-compiler.c -o holo-compiler-seed.exe
-.\holo-compiler-seed.exe bootstrap
+clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror b8g-compile\b8g-compile.c -o b8g-compile-seed.exe
+.\b8g-compile-seed.exe bootstrap
 cd ..
 
 # 2. Verify self-hosted OCI CAS & 3-gate hashes
-.\compiler\out\oci\bin\holo-compiler.exe check --verify-cas
-.\compiler\out\oci\bin\holo-compiler.exe gate kernel\b8g-kernel.c --freestanding
+.\compiler\out\oci\bin\b8g-compile.exe check --verify-cas
+.\compiler\out\oci\bin\b8g-compile.exe gate kernel\b8g-kernel.c --freestanding
 
 # 3. Cross-compile freestanding kernel for all 4 native <arch>-b8g targets
 .\compiler\out\oci\bin\b8g-cc.exe --target=x86_64-b8g  -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-x64.o

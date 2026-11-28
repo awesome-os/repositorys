@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /**
- * compiler/holo-compiler/holo-gate.mts
+ * compiler/b8g-compile/holo-gate.mts
  *
- * Stage-2 StealifyLang self-hosted decision logic for `holo-compiler`:
+ * Stage-2 StealifyLang self-hosted decision logic for `b8g-compile`:
  *   1. Artifact classification: Volume (no policy) vs Runnable Container vs Checkpoint
  *   2. 3-Gate rolling rebuild planner (ABI -> AST -> Impl)
  *   3. Constant-time capability guard verdict (ALLOW / DENY / REVOKED)

@@ -49,7 +49,7 @@ static int cmd_gate(const char *root, const char *llvm_bin, const char *src_file
            llvm_bin, HOLO_SEP_STR, HOLO_EXE_EXT, target, fs_flag, rv_flag,
            root, HOLO_SEP_STR, root, HOLO_SEP_STR, HOLO_SEP_STR, src_file);
   if (!hash_pipe_cmd(cmd, false, abi_hex)) {
-    fprintf(stderr, "holo-compiler: Gate 1 (abi_hash) failed\n");
+    fprintf(stderr, "b8g-compile: Gate 1 (abi_hash) failed\n");
     return 1;
   }
 
@@ -60,7 +60,7 @@ static int cmd_gate(const char *root, const char *llvm_bin, const char *src_file
            llvm_bin, HOLO_SEP_STR, HOLO_EXE_EXT, target, fs_flag, rv_flag,
            root, HOLO_SEP_STR, root, HOLO_SEP_STR, HOLO_SEP_STR, src_file);
   if (!hash_pipe_cmd(cmd, true, ast_hex)) {
-    fprintf(stderr, "holo-compiler: Gate 2 (ast_hash) failed\n");
+    fprintf(stderr, "b8g-compile: Gate 2 (ast_hash) failed\n");
     return 1;
   }
 
@@ -80,7 +80,7 @@ static int cmd_gate(const char *root, const char *llvm_bin, const char *src_file
            root, HOLO_SEP_STR, root, HOLO_SEP_STR, HOLO_SEP_STR, src_file, tmp_obj);
   if (system(cmd) != 0 || !sha512_file(tmp_obj, impl_hex)) {
     remove(tmp_obj);
-    fprintf(stderr, "holo-compiler: Gate 3 (impl_hash) failed\n");
+    fprintf(stderr, "b8g-compile: Gate 3 (impl_hash) failed\n");
     return 1;
   }
   remove(tmp_obj);

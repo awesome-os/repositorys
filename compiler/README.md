@@ -1,4 +1,4 @@
-# `compiler/` — AwesomeOs Native C11 `b8g-cc` & `holo-compiler`
+# `compiler/` — AwesomeOs Native C11 `b8g-cc` & `b8g-compile`
 
 Pure native C11 compiler & OCI 1.1 CAS toolchain over upstream LLVM 22 (`clang` + `lld`) —
 **zero PowerShell, zero Node, zero Zig, zero OpenSSL**.
@@ -9,8 +9,8 @@ compiler/
 │   ├── b8g-prelude.h                ← Shared host C11 prelude & MSVC/POSIX compatibility macros
 │   └── host-util.h                  ← Shared host utilities (fs, path, process, hardlink helpers)
 ├── adapters/                        ← Pure StealifyLang target adapters (x64, arm64, rv64, wasm32)
-├── holo-compiler/
-│   ├── holo-compiler.c              ← Multicall entry: bootstrap, check, pack-oci, pack-vol, pack-iso, pack-oci-tar, boot, ls, gate, build, inspect, run
+├── b8g-compile/
+│   ├── b8g-compile.c              ← Multicall entry: bootstrap, check, pack-oci, pack-vol, pack-iso, pack-oci-tar, boot, ls, gate, build, inspect, run
 │   ├── holo-gate.mts                ← StealifyLang 3-gate validator module
 │   ├── holo-index.mts               ← StealifyLang `.b8g` binary index spec (`volume.b8g` dynamic stamping rule)
 │   ├── holo-jit-component.c         ← In-process `holo-jit.dll` (zero-Node `b8g\`...\`` Tier-1 W^X JIT)
@@ -37,10 +37,10 @@ compiler/
     └── b8g-cc-component.c           ← OCI 1.1 component wrapper exposing the `B8gCc` OCI class (`b8g_cc.mts`)
 ```
 
-Key entrypoints: [`src/host-util.h`](src/host-util.h), [`holo-compiler/holo-compiler.c`](holo-compiler/holo-compiler.c), [`holo-compiler/holo-gate.mts`](holo-compiler/holo-gate.mts), [`holo-compiler/holo-index.mts`](holo-compiler/holo-index.mts), [`holo-compiler/oci-index.json`](holo-compiler/oci-index.json), [`b8g-cc/b8g-cc.c`](b8g-cc/b8g-cc.c), and [`b8g-cc/b8g-cc-component.c`](b8g-cc/b8g-cc-component.c).
+Key entrypoints: [`src/host-util.h`](src/host-util.h), [`b8g-compile/b8g-compile.c`](b8g-compile/b8g-compile.c), [`b8g-compile/holo-gate.mts`](b8g-compile/holo-gate.mts), [`b8g-compile/holo-index.mts`](b8g-compile/holo-index.mts), [`b8g-compile/oci-index.json`](b8g-compile/oci-index.json), [`b8g-cc/b8g-cc.c`](b8g-cc/b8g-cc.c), and [`b8g-cc/b8g-cc-component.c`](b8g-cc/b8g-cc-component.c).
 
 ## OCI 1.1 & B8G Multicall CLI (`holo-build` · `holo-inspect` · `holo-run` · `b8g-ls` · `b8g-boot`)
-`holo-build.exe`, `holo-inspect.exe`, `holo-run.exe`, `b8g-ls.exe`, and `b8g-boot.exe` are 0-byte multicall hardlinks to `holo-compiler.exe` in `compiler/out/oci/bin/`, alongside `stealify-cc.exe` (hardlink to `b8g-cc.exe`) and `holo-jit.dll`:
+`holo-build.exe`, `holo-inspect.exe`, `holo-run.exe`, `b8g-ls.exe`, and `b8g-boot.exe` are 0-byte multicall hardlinks to `b8g-compile.exe` in `compiler/out/oci/bin/`, alongside `stealify-cc.exe` (hardlink to `b8g-cc.exe`) and `holo-jit.dll`:
 
 ```powershell
 # Compile StealifyLang `.mts` directly into a universal `b8g-b8g` Mem-Container (0 C, 0 LLVM) and execute via Tier-1 JIT
@@ -64,15 +64,15 @@ Key entrypoints: [`src/host-util.h`](src/host-util.h), [`holo-compiler/holo-comp
 ## Self-Hosting Bootstrap (Auditable Local OCI CAS)
 ```powershell
 # 1. Seed build once with host clang
-clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror holo-compiler\holo-compiler.c -o holo-compiler-seed.exe
+clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror b8g-compile\b8g-compile.c -o b8g-compile-seed.exe
 
-# 2. Bootstrap local OCI 1.1 CAS + hardlinked bin/ + self-hosted b8g-cc & holo-compiler + audit-receipt.json
-.\holo-compiler-seed.exe bootstrap
+# 2. Bootstrap local OCI 1.1 CAS + hardlinked bin/ + self-hosted b8g-cc & b8g-compile + audit-receipt.json
+.\b8g-compile-seed.exe bootstrap
 
 # 3. From now on, run 100% from compiler\out\oci\bin\ (zero dependency on Program Files!)
-.\out\oci\bin\holo-compiler.exe check --verify-cas
+.\out\oci\bin\b8g-compile.exe check --verify-cas
 .\out\oci\bin\b8g-cc.exe --b8g-print-config
-.\out\oci\bin\holo-compiler.exe gate ..\kernel\b8g-kernel.c --freestanding
+.\out\oci\bin\b8g-compile.exe gate ..\kernel\b8g-kernel.c --freestanding
 ```
 
 ## Native `<arch>-b8g` Freestanding Targets

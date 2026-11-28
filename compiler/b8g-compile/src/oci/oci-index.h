@@ -190,17 +190,17 @@ static int cmd_check(const oci_manifest_t *m, const char *llvm_bin, bool verify_
   char cmd[768];
   snprintf(cmd, sizeof(cmd), "\"%s%sclang%s\" --version", llvm_bin, HOLO_SEP_STR, HOLO_EXE_EXT);
   FILE *p = holo_popen(cmd, "r");
-  if (p == NULL) { fprintf(stderr, "holo-compiler: failed to run clang\n"); return 1; }
+  if (p == NULL) { fprintf(stderr, "b8g-compile: failed to run clang\n"); return 1; }
   char line[512] = {0};
   if (fgets(line, (int)sizeof(line), p) == NULL) line[0] = '\0';
   holo_pclose(p);
   line[strcspn(line, "\r\n")] = '\0';
 
   if (m->revision[0] != '\0' && strstr(line, m->revision) == NULL) {
-    fprintf(stderr, "holo-compiler: commit mismatch! expected %s, got: %s\n", m->revision, line);
+    fprintf(stderr, "b8g-compile: commit mismatch! expected %s, got: %s\n", m->revision, line);
     return 1;
   }
-  printf("holo-compiler: llvm-%s commit=%.12s bin=%s\n", m->version, m->revision, llvm_bin);
+  printf("b8g-compile: llvm-%s commit=%.12s bin=%s\n", m->version, m->revision, llvm_bin);
   printf("  clang:   %s\n", line);
 
   int verified = 0;
@@ -208,13 +208,13 @@ static int cmd_check(const oci_manifest_t *m, const char *llvm_bin, bool verify_
     char exe[640];
     snprintf(exe, sizeof(exe), "%s%s%s%s", llvm_bin, HOLO_SEP_STR, m->layers[i].rep_tool, HOLO_EXE_EXT);
     if (!holo_exists(exe)) {
-      fprintf(stderr, "holo-compiler: missing %s\n", exe);
+      fprintf(stderr, "b8g-compile: missing %s\n", exe);
       return 1;
     }
     if (verify_cas) {
       char actual[129];
       if (!sha512_file(exe, actual) || strcmp(actual, m->layers[i].sha512) != 0) {
-        fprintf(stderr, "holo-compiler: SHA-512 mismatch for %s\n", m->layers[i].rep_tool);
+        fprintf(stderr, "b8g-compile: SHA-512 mismatch for %s\n", m->layers[i].rep_tool);
         return 1;
       }
       verified++;
@@ -250,11 +250,11 @@ static int cmd_pack_oci(const oci_manifest_t *m, const char *idx_path,
     snprintf(src, sizeof(src), "%s%s%s%s", llvm_bin, HOLO_SEP_STR, m->layers[i].rep_tool, HOLO_EXE_EXT);
     snprintf(dst, sizeof(dst), "%s%s%s", p2, HOLO_SEP_STR, m->layers[i].sha512);
     if (!holo_exists(dst) && !copy_file(src, dst)) {
-      fprintf(stderr, "holo-compiler: failed packing %s\n", m->layers[i].rep_tool);
+      fprintf(stderr, "b8g-compile: failed packing %s\n", m->layers[i].rep_tool);
       return 1;
     }
   }
-  printf("holo-compiler: packed OCI 1.1 store (%d blobs) -> %s\n", m->layer_count, out_dir);
+  printf("b8g-compile: packed OCI 1.1 store (%d blobs) -> %s\n", m->layer_count, out_dir);
   return 0;
 }
 
@@ -285,7 +285,7 @@ static int cmd_bootstrap(const oci_manifest_t *m, const char *root,
   holo_mkdir(dst_clang);
   holo_mkdir(dst_ver);
   int hdrs_copied = copy_dir_files(src_inc, dst_inc);
-  printf("holo-compiler: staged %d clang builtin headers -> %s\n", hdrs_copied, dst_inc);
+  printf("b8g-compile: staged %d clang builtin headers -> %s\n", hdrs_copied, dst_inc);
 
   /* 3. Project 1:1 legacy bin/ via zero-copy hardlinks straight from blobs/sha512/. */
   char bin_dir[640], blob_path[768], alias_path[768];
@@ -302,7 +302,7 @@ static int cmd_bootstrap(const oci_manifest_t *m, const char *root,
       snprintf(alias_path, sizeof(alias_path), "%s%s%s%s", bin_dir, HOLO_SEP_STR, tok, HOLO_EXE_EXT);
       if (!holo_exists(alias_path)) {
         if (!holo_hardlink(alias_path, blob_path) && !copy_file(blob_path, alias_path)) {
-          fprintf(stderr, "holo-compiler: failed projecting %s\n", alias_path);
+          fprintf(stderr, "b8g-compile: failed projecting %s\n", alias_path);
           return 1;
         }
       }
@@ -311,24 +311,24 @@ static int cmd_bootstrap(const oci_manifest_t *m, const char *root,
     }
   }
 
-  /* 4. Self-host: compile b8g-cc and holo-compiler using the NEW local OCI bin/clang! */
+  /* 4. Self-host: compile b8g-cc and b8g-compile using the NEW local OCI bin/clang! */
   char cmd[1536], out_cc[640], out_holo[640];
   snprintf(out_cc, sizeof(out_cc), "%s%sb8g-cc%s", bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT);
-  snprintf(out_holo, sizeof(out_holo), "%s%sholo-compiler%s", bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT);
+  snprintf(out_holo, sizeof(out_holo), "%s%sb8g-compile%s", bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT);
 
   snprintf(cmd, sizeof(cmd),
            HOLO_CMD_OPEN "\"%s%sclang%s\" -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "
            "\"%s%scompiler%sb8g-cc%sb8g-cc.c\" -o \"%s\"" HOLO_CMD_CLOSE,
            bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT,
            root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, out_cc);
-  if (system(cmd) != 0) { fprintf(stderr, "holo-compiler: self-host b8g-cc failed\n"); return 1; }
+  if (system(cmd) != 0) { fprintf(stderr, "b8g-compile: self-host b8g-cc failed\n"); return 1; }
 
   snprintf(cmd, sizeof(cmd),
            HOLO_CMD_OPEN "\"%s%sclang%s\" -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror "
-           "\"%s%scompiler%sholo-compiler%sholo-compiler.c\" -o \"%s\"" HOLO_CMD_CLOSE,
+           "\"%s%scompiler%sb8g-compile%sb8g-compile.c\" -o \"%s\"" HOLO_CMD_CLOSE,
            bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT,
            root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, out_holo);
-  if (system(cmd) != 0) { fprintf(stderr, "holo-compiler: self-host holo-compiler failed\n"); return 1; }
+  if (system(cmd) != 0) { fprintf(stderr, "b8g-compile: self-host b8g-compile failed\n"); return 1; }
 
   /* 5. Write auditable bootstrap provenance receipt. */
   char idx_sha[129], cc_sha[129], holo_sha[129], receipt_path[640];
@@ -353,7 +353,7 @@ static int cmd_bootstrap(const oci_manifest_t *m, const char *root,
   fprintf(rf, "}\n");
   fclose(rf);
 
-  printf("holo-compiler: bootstrapped self-hosted OCI CAS -> %s (%d tools hardlinked, receipt written)\n",
+  printf("b8g-compile: bootstrapped self-hosted OCI CAS -> %s (%d tools hardlinked, receipt written)\n",
          out_dir, projected);
   return 0;
 }
