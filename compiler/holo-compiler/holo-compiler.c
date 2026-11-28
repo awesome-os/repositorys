@@ -265,6 +265,25 @@ static bool load_oci_index(const char *path, oci_manifest_t *m) {
   return m->layer_count > 0;
 }
 
+static bool walk_up_for_root(const char *start_dir, char *buf, size_t cap) {
+  char cur[512];
+  snprintf(cur, sizeof(cur), "%s", start_dir);
+  char probe[600];
+  for (;;) {
+    snprintf(probe, sizeof(probe), "%s%skernel%sb8g-abi.h", cur, HOLO_SEP_STR, HOLO_SEP_STR);
+    if (holo_exists(probe)) { snprintf(buf, cap, "%s", cur); return true; }
+    char *slash = strrchr(cur, HOLO_SEP);
+#if defined(_WIN32)
+    char *fslash = strrchr(cur, '/');
+    if (fslash > slash) slash = fslash;
+#endif
+    if (slash == NULL || slash == cur || (slash - cur == 2 && cur[1] == ':')) {
+      return false;
+    }
+    *slash = '\0';
+  }
+}
+
 static void discover_root(char *buf, size_t cap) {
   const char *env_root = getenv("HOLO_B8G_ROOT");
   if (env_root != NULL && env_root[0] != '\0') {
@@ -272,22 +291,16 @@ static void discover_root(char *buf, size_t cap) {
     return;
   }
   char cur[512];
-  if (holo_getcwd(cur, (int)sizeof(cur)) == NULL) { snprintf(buf, cap, "."); return; }
-  char probe[600];
-  for (;;) {
-    snprintf(probe, sizeof(probe), "%s%skernel%sb8g-abi.h", cur, HOLO_SEP_STR, HOLO_SEP_STR);
-    if (holo_exists(probe)) { snprintf(buf, cap, "%s", cur); return; }
-    char *slash = strrchr(cur, HOLO_SEP);
-#if defined(_WIN32)
-    char *fslash = strrchr(cur, '/');
-    if (fslash > slash) slash = fslash;
-#endif
-    if (slash == NULL || slash == cur || (slash - cur == 2 && cur[1] == ':')) {
-      snprintf(buf, cap, ".");
-      return;
-    }
-    *slash = '\0';
+  if (holo_getcwd(cur, (int)sizeof(cur)) != NULL && walk_up_for_root(cur, buf, cap)) {
+    return;
   }
+#if defined(_WIN32)
+  if (GetModuleFileNameA(NULL, cur, (DWORD)sizeof(cur)) > 0 &&
+      walk_up_for_root(cur, buf, cap)) {
+    return;
+  }
+#endif
+  snprintf(buf, cap, ".");
 }
 
 static void resolve_llvm_bin(char *buf, size_t cap, const char *root, bool allow_local_oci) {
@@ -622,13 +635,87 @@ static int cmd_gate(const char *root, const char *llvm_bin, const char *src_file
   return 0;
 }
 
-int main(int argc, char **argv) {
-  if (argc < 2) {
-    printf("usage: holo-compiler <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | gate <file.c> [--target=T] [--freestanding]>\n");
+#include "src/inspect-component.h"
+#include "src/oci-build.h"
+#include "src/oci-run.h"
+
+static const char *holo_basename(const char *p) {
+  const char *s1 = strrchr(p, '/');
+  const char *s2 = strrchr(p, '\\');
+  const char *b = (s1 > s2) ? s1 : s2;
+  return b ? b + 1 : p;
+}
+
+static int dispatch_build_args(const char *root, int argc, char **argv, int start) {
+  const char *src = NULL, *mod = NULL, *out = NULL;
+  for (int i = start; i < argc; ++i) {
+    if (strncmp(argv[i], "--module=", 9) == 0) mod = argv[i] + 9;
+    else if (strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;
+    else if (!src) src = argv[i];
+  }
+  if (!src || !mod || !out) {
+    fprintf(stderr, "usage: holo-build <src.c|src.cpp> --module=<name> --out=<oci-dir>\n");
     return 1;
   }
+  return cmd_oci_build(root, src, mod, out);
+}
+
+static inspect_fmt_t parse_inspect_fmt(int argc, char **argv, int start) {
+  for (int i = start; i < argc; ++i) {
+    if (strcmp(argv[i], "--mts") == 0) return INSPECT_FMT_MTS;
+    if (strcmp(argv[i], "--ts") == 0) return INSPECT_FMT_TS;
+  }
+  return INSPECT_FMT_JSON;
+}
+
+int main(int argc, char **argv) {
   char root[512], idx_path[640], llvm_bin[640];
   discover_root(root, sizeof(root));
+
+  /* Multicall argv[0] dispatch: holo-build, holo-run, holo-inspect */
+  const char *prog = (argc > 0 && argv[0]) ? holo_basename(argv[0]) : "holo-compiler";
+  if (strncmp(prog, "holo-build", 10) == 0) {
+    return dispatch_build_args(root, argc, argv, 1);
+  }
+  if (strncmp(prog, "holo-run", 8) == 0) {
+    if (argc < 3) {
+      fprintf(stderr, "usage: holo-run <oci-dir> <method> [args...]\n");
+      return 1;
+    }
+    return cmd_oci_run(argv[1], argv[2], argc - 3, argv + 3);
+  }
+  if (strncmp(prog, "holo-inspect", 12) == 0) {
+    if (argc < 2) {
+      fprintf(stderr, "usage: holo-inspect <oci-dir | lib> [module] [--ts|--mts]\n");
+      return 1;
+    }
+    const char *mod = (argc >= 3 && argv[2][0] != '-') ? argv[2] : NULL;
+    return cmd_inspect_component(argv[1], mod, parse_inspect_fmt(argc, argv, 2));
+  }
+
+  if (argc < 2) {
+    printf("usage: holo-compiler <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
+    return 1;
+  }
+  if (strcmp(argv[1], "build") == 0) {
+    return dispatch_build_args(root, argc, argv, 2);
+  }
+  if (strcmp(argv[1], "run") == 0) {
+    if (argc < 4) {
+      fprintf(stderr, "usage: holo-compiler run <oci-dir> <method> [args...]\n");
+      return 1;
+    }
+    return cmd_oci_run(argv[2], argv[3], argc - 4, argv + 4);
+  }
+  if (strcmp(argv[1], "inspect") == 0) {
+    if (argc < 3) {
+      fprintf(stderr, "usage: holo-compiler inspect <oci-dir | lib> [module] [--ts|--mts]\n");
+      return 1;
+    }
+    const char *mod = (argc >= 4 && argv[3][0] != '-') ? argv[3] : NULL;
+    return cmd_inspect_component(argv[2], mod, parse_inspect_fmt(argc, argv, 3));
+  }
+
   snprintf(idx_path, sizeof(idx_path), "%s%scompiler%sholo-compiler%soci-index.json",
            root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR);
   bool is_bootstrap = (strcmp(argv[1], "bootstrap") == 0);

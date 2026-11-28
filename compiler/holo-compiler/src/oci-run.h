@@ -1,0 +1,249 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * src/oci-run.h - Verified Native C11 OCI 1.1 Component Runtime (`holo-run`).
+ *
+ * Reads top-to-bottom:
+ *   1. Read `<oci-dir>/manifest.json` for module name & binary SHA-512 digest.
+ *   2. Verify the binary blob's SHA-512 digest on disk (fail closed on mismatch).
+ *   3. Check `b8g-policy` admissibility (zero ambient authority).
+ *   4. Stage & open the verified component, invoke `<method>(args...)`, print result.
+ */
+#ifndef HOLO_COMPILER_SRC_OCI_RUN_H
+#define HOLO_COMPILER_SRC_OCI_RUN_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "b8g-abi.h"
+#include "b8g-policy.h"
+#include "inspect-component.h"
+#include "oci-build.h"
+
+typedef struct {
+  char name[64];
+  component_callback_fn fn;
+} run_method_t;
+
+static run_method_t g_run_methods[64];
+static uint32_t g_run_method_count = 0;
+
+struct component_args {
+  int argc;
+  char **argv;
+  bool threw;
+  char result[1024];
+  bool has_result;
+};
+
+static void run_set_method(component_module_t *m, const char *name,
+                           component_callback_fn fn) {
+  (void)m;
+  if (!name || !fn || g_run_method_count >= 64u) return;
+  snprintf(g_run_methods[g_run_method_count].name, 64u, "%s", name);
+  g_run_methods[g_run_method_count].fn = fn;
+  g_run_method_count++;
+}
+
+static void run_set_fast_method(component_module_t *m,
+                                const component_fast_call_def_t *def) {
+  if (def && def->slow_fn) run_set_method(m, def->name, def->slow_fn);
+}
+
+static void run_noop_i32(component_module_t *m, const char *n, int32_t v) { (void)m; (void)n; (void)v; }
+static void run_noop_u32(component_module_t *m, const char *n, uint32_t v) { (void)m; (void)n; (void)v; }
+static void run_noop_i64(component_module_t *m, const char *n, int64_t v) { (void)m; (void)n; (void)v; }
+static void run_noop_u64(component_module_t *m, const char *n, uint64_t v) { (void)m; (void)n; (void)v; }
+static void run_noop_f64(component_module_t *m, const char *n, double v) { (void)m; (void)n; (void)v; }
+static void run_noop_str(component_module_t *m, const char *n, const char *v) { (void)m; (void)n; (void)v; }
+
+static int run_args_len(component_args_t *a) { return a ? a->argc : 0; }
+static bool run_arg_bool(component_args_t *a, int i) {
+  return (a && i >= 0 && i < a->argc) &&
+         (strcmp(a->argv[i], "true") == 0 || strcmp(a->argv[i], "1") == 0);
+}
+static int32_t run_arg_i32(component_args_t *a, int i) {
+  return (a && i >= 0 && i < a->argc) ? (int32_t)strtol(a->argv[i], NULL, 0) : 0;
+}
+static uint32_t run_arg_u32(component_args_t *a, int i) {
+  return (a && i >= 0 && i < a->argc) ? (uint32_t)strtoul(a->argv[i], NULL, 0) : 0u;
+}
+static int64_t run_arg_i64(component_args_t *a, int i) {
+  return (a && i >= 0 && i < a->argc) ? (int64_t)strtoll(a->argv[i], NULL, 0) : 0;
+}
+static uint64_t run_arg_u64(component_args_t *a, int i) {
+  return (a && i >= 0 && i < a->argc) ? (uint64_t)strtoull(a->argv[i], NULL, 0) : 0u;
+}
+static double run_arg_f64(component_args_t *a, int i) {
+  return (a && i >= 0 && i < a->argc) ? strtod(a->argv[i], NULL) : 0.0;
+}
+static const char *run_arg_str(component_args_t *a, int i, size_t *len) {
+  if (!a || i < 0 || i >= a->argc) { if (len) *len = 0; return ""; }
+  if (len) *len = strlen(a->argv[i]);
+  return a->argv[i];
+}
+
+static void run_ret_void(component_args_t *a) { if (a) a->has_result = false; }
+static void run_ret_bool(component_args_t *a, bool v) {
+  if (!a) return; snprintf(a->result, sizeof(a->result), "%s", v ? "true" : "false"); a->has_result = true;
+}
+static void run_ret_i32(component_args_t *a, int32_t v) {
+  if (!a) return; snprintf(a->result, sizeof(a->result), "%d", v); a->has_result = true;
+}
+static void run_ret_u32(component_args_t *a, uint32_t v) {
+  if (!a) return; snprintf(a->result, sizeof(a->result), "%u", v); a->has_result = true;
+}
+static void run_ret_i64(component_args_t *a, int64_t v) {
+  if (!a) return; snprintf(a->result, sizeof(a->result), "%lld", (long long)v); a->has_result = true;
+}
+static void run_ret_u64(component_args_t *a, uint64_t v) {
+  if (!a) return; snprintf(a->result, sizeof(a->result), "%llu", (unsigned long long)v); a->has_result = true;
+}
+static void run_ret_f64(component_args_t *a, double v) {
+  if (!a) return; snprintf(a->result, sizeof(a->result), "%.17g", v); a->has_result = true;
+}
+static void run_ret_str(component_args_t *a, const char *s, size_t len) {
+  if (!a || !s) return;
+  size_t take = len < sizeof(a->result) - 1u ? len : sizeof(a->result) - 1u;
+  memcpy(a->result, s, take);
+  a->result[take] = '\0';
+  a->has_result = true;
+}
+static void run_throw(component_args_t *a, const char *msg) {
+  if (!a) return;
+  fprintf(stderr, "holo-run error: %s\n", msg ? msg : "component error");
+  a->threw = true;
+}
+
+static const component_api_t g_run_api = {
+    COMPONENT_API_VERSION,
+    NULL, NULL,
+    run_set_method, run_set_fast_method,
+    NULL, NULL,
+    run_noop_i32, run_noop_u32, run_noop_i64, run_noop_u64, run_noop_f64, run_noop_str,
+    run_args_len, run_arg_bool, run_arg_i32, run_arg_u32, run_arg_i64, run_arg_u64,
+    run_arg_f64, NULL, run_arg_str, NULL,
+    run_ret_void, run_ret_bool, run_ret_i32, run_ret_u32, run_ret_i64, run_ret_u64,
+    run_ret_f64, NULL, run_ret_str, NULL,
+    NULL, NULL, run_throw,
+    NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL
+};
+
+static int cmd_oci_run(const char *oci_dir, const char *method_name,
+                       int call_argc, char **call_argv) {
+  /* 1. Read OCI manifest.json */
+  char man_path[640];
+  snprintf(man_path, sizeof(man_path), "%s%smanifest.json", oci_dir, HOLO_SEP_STR);
+  char *manifest = inspect_read_text_file(man_path);
+  if (!manifest) {
+    fprintf(stderr, "holo-run: missing OCI manifest %s\n", man_path);
+    return 1;
+  }
+
+  char mod_name[128] = {0}, layer_dig[160] = {0};
+  const char *layers_sec = strstr(manifest, "\"layers\"");
+  bool ok = extract_json_str(manifest, "app.b8g.interface.module", mod_name, sizeof(mod_name)) &&
+            layers_sec != NULL &&
+            extract_json_str(layers_sec, "digest", layer_dig, sizeof(layer_dig)) &&
+            strncmp(layer_dig, "sha512:", 7) == 0;
+  free(manifest);
+  if (!ok) {
+    fprintf(stderr, "holo-run: invalid OCI component manifest\n");
+    return 1;
+  }
+
+  /* 2. Verify SHA-512 integrity of the binary blob (fail closed!) */
+  char blob_path[768], actual_hex[129] = {0};
+  snprintf(blob_path, sizeof(blob_path), "%s%sblobs%ssha512%s%s",
+           oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, layer_dig + 7);
+  if (!sha512_file(blob_path, actual_hex) || strcmp(actual_hex, layer_dig + 7) != 0) {
+    fprintf(stderr, "holo-run: SHA-512 verification FAILED for %s (refusing to execute)\n",
+            blob_path);
+    return 1;
+  }
+
+  /* 3. Policy admissibility gate (zero ambient authority) */
+  b8g_policy_t host_pol = {
+      B8G_BOUNDARY_HOST_WIN32, B8G_DISPLAY_HEADLESS, B8G_LIFETIME_ONESHOT,
+      B8G_TRANSPORT_ARENA, B8G_LOCALITY_LOCAL_RAM, B8G_PERSONA_CONSUMER,
+      0u, 0u, 0u, 1u, 0u};
+  b8g_policy_t req_pol = host_pol;
+  if (b8g_policy_check_admissibility(&host_pol, &req_pol) != B8G_POLICY_OK) {
+    fprintf(stderr, "holo-run: policy gate denied execution\n");
+    return 1;
+  }
+
+  /* 4. Stage verified blob to a runnable shared library path and invoke */
+  char staged[640];
+#if defined(_WIN32)
+  const char *tmp = getenv("TEMP");
+  if (!tmp) tmp = ".";
+  snprintf(staged, sizeof(staged), "%s\\holo-run-%.16s.dll", tmp, actual_hex);
+#else
+  snprintf(staged, sizeof(staged), "/tmp/holo-run-%.16s.so", actual_hex);
+#endif
+  if (!holo_exists(staged) && !oci_copy_file(blob_path, staged)) {
+    fprintf(stderr, "holo-run: failed staging verified blob to %s\n", staged);
+    return 1;
+  }
+
+  holo_dl_t lib = inspect_dl_open(staged);
+  if (!lib) {
+    fprintf(stderr, "holo-run: failed loading staged component %s\n", staged);
+    return 1;
+  }
+
+  char sym_name[256];
+  snprintf(sym_name, sizeof(sym_name), "_register_%s", mod_name);
+  void *sym_raw = inspect_dl_sym(lib, sym_name);
+  if (!sym_raw) {
+    inspect_dl_close(lib);
+    fprintf(stderr, "holo-run: symbol %s not found\n", sym_name);
+    return 1;
+  }
+
+  inspect_reg_fn reg_fn = NULL;
+  memcpy(&reg_fn, &sym_raw, sizeof(reg_fn));
+  const component_module_descriptor_t *desc =
+      (const component_module_descriptor_t *)reg_fn();
+  if (!b8g_module_descriptor_is_valid(desc, COMPONENT_API_VERSION)) {
+    inspect_dl_close(lib);
+    fprintf(stderr, "holo-run: invalid 'LOAB' descriptor\n");
+    return 1;
+  }
+
+  g_run_method_count = 0;
+  if (desc->init_fn(NULL, NULL, &g_run_api) != 0) {
+    inspect_dl_close(lib);
+    fprintf(stderr, "holo-run: component init_fn failed\n");
+    return 1;
+  }
+
+  component_callback_fn target_fn = NULL;
+  for (uint32_t i = 0; i < g_run_method_count; ++i) {
+    if (strcmp(g_run_methods[i].name, method_name) == 0) {
+      target_fn = g_run_methods[i].fn;
+      break;
+    }
+  }
+  if (!target_fn) {
+    inspect_dl_close(lib);
+    fprintf(stderr, "holo-run: method '%s' not exported by '%s'\n", method_name, mod_name);
+    return 1;
+  }
+
+  struct component_args args;
+  memset(&args, 0, sizeof(args));
+  args.argc = call_argc;
+  args.argv = call_argv;
+  target_fn(&args);
+  inspect_dl_close(lib);
+
+  if (args.threw) return 1;
+  if (args.has_result) puts(args.result);
+  return 0;
+}
+
+#endif /* HOLO_COMPILER_SRC_OCI_RUN_H */

@@ -6,11 +6,30 @@ Pure native C11 compiler & OCI 1.1 CAS toolchain over upstream LLVM 22 (`clang` 
 ```
 compiler/
 ├── holo-compiler/
-│   ├── holo-compiler.c              ← Native C11 CLI (built-in SHA-512): check, pack-oci, 3-gate verifier
+│   ├── holo-compiler.c              ← Native C11 multicall CLI: bootstrap, check, pack-oci, gate, build, inspect, run
+│   ├── src/
+│   │   ├── inspect-component.h      ← Zero-drift component recorder (interface.v1+json, --ts, runtime-agnostic --mts)
+│   │   ├── oci-build.h              ← Native OCI 1.1 component builder (`holo-build`)
+│   │   └── oci-run.h                ← SHA-512 verified + b8g-policy gated OCI runtime (`holo-run`)
 │   ├── oci-index.json               ← Single source of truth: LLVM 22.1.8 commit + 7 SHA-512 multicall blobs
-│   └── oci-b8g-manifest.schema.json ← Unified OCI 1.1 + 7-tuple + 3-gate + arena checkpoint schema
+│   └── oci-b8g-manifest.schema.json ← Unified OCI 1.1 + interface.v1 + policy + 3-gate + arena schema
 └── b8g-cc/
     └── b8g-cc.c                     ← Pure C11 compiler driver (auto-root, B8G presets, --legacy 1:1 passthrough)
+```
+
+## OCI 1.1 Builder, Introspector & Runtime (`holo-build` / `holo-inspect` / `holo-run`)
+`holo-build.exe`, `holo-inspect.exe`, and `holo-run.exe` are 0-byte multicall hardlinks to `holo-compiler.exe` in `compiler/out/oci/bin/`:
+
+```powershell
+# Build a C11 or StealifyLang C++20 component into a self-describing OCI 1.1 image
+.\out\oci\bin\holo-build.exe ..\interface\stealify-lang\src\stealify-demo.cpp --module=stealify_demo --out=..\interface\stealify-lang\.awesome-oci\stealify-demo
+
+# Inspect an OCI image without running it (or emit a runtime-agnostic .mts with --mts)
+.\out\oci\bin\holo-inspect.exe ..\interface\stealify-lang\.awesome-oci\stealify-demo
+.\out\oci\bin\holo-inspect.exe ..\interface\stealify-lang\stealify-demo.dll stealify_demo --mts
+
+# Verify SHA-512 + b8g-policy and execute a method directly
+.\out\oci\bin\holo-run.exe ..\interface\stealify-lang\.awesome-oci\stealify-demo add 40 2
 ```
 
 ## Self-Hosting Bootstrap (Auditable Local OCI CAS)

@@ -1,14 +1,14 @@
-# Awesome-OS Architecture (`awesome-os-repositorys`)
+# AwesomeOs Architecture (`awesome-os-repositorys`)
 
 > **Read this first** (humans & AI agents). This document explains the exact design paradigm,
-> strict layering, and intentional non-goals of Awesome-OS so you never mistake deliberate
+> strict layering, and intentional non-goals of AwesomeOs so you never mistake deliberate
 > post-Neumann choices for "missing POSIX features".
 
 ---
 
 ## 1. The Paradigm (Read Before Critiquing)
 
-Awesome-OS is a **RAM-only, capability-based, post-Neumann operating system**:
+AwesomeOs is a **RAM-only, capability-based, post-Neumann operating system**:
 
 1. **No privilege traps, no stack-swapping context switches:**
    A "syscall" is a 64-byte ring entry (`b8g_ring_entry_t`) naming a `cap_handle` slot in that task's
@@ -50,17 +50,18 @@ compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + holo-compiler + oci-inde
 
 | Directory | Owns | Must NEVER Depend On |
 | :--- | :--- | :--- |
-| [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c` | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
-| [`sysroot/`](sysroot/README.md) | Single Awesome-OS sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte 7-tuple $\mathcal{C}_{\text{cloud}}$ gate (`b8g-context7.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
-| [`interface/`](interface/README.md) | Thin adapters for legacy & external standards: [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE` bridge, `holo-ffi`, `nodejs`), `libv8`, `sectium` | Direct host syscalls bypassing `kernel/` + `sysroot/` |
-| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + `holo-compiler` (built-in SHA-512, `bootstrap`, `check --verify-cas`, `pack-oci`, 3-gate verifier `abi_hash`→`ast_hash`→`impl_hash`) + `oci-index.json` (7 deduplicated LLVM 22.1.8 multicall blobs) | PowerShell, Node, Zig, OpenSSL |
+| [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c`, `b8g-isa.h` / `b8g-cpu.c` (`b8g-b8g` ISA) | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
+| [`sysroot/`](sysroot/README.md) | Single AwesomeOs sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte execution policy gate (`b8g-policy.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
+| [`interface/`](interface/README.md) | Adapters & language bridges: [`interface/stealify-lang/`](interface/stealify-lang/README.md) (C++20 subset + TS facade), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE`, `b8g-abi.node` + `register.mts`), [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI), [`interface/core/holo-registry/`](interface/core/holo-registry/README.md) | Direct host syscalls bypassing `kernel/` + `sysroot/` |
+| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `holo-compiler` (`bootstrap`, `check --verify-cas`, `pack-oci`, `gate`, `holo-build`, `holo-inspect [--ts|--mts]`, `holo-run`) + `oci-index.json` (7 deduplicated LLVM 22.1.8 multicall blobs) | PowerShell, Node, Zig, OpenSSL |
+| [`docs/`](docs/README.md) | End-user guides & runnable examples ([`JS-TS-QUICKSTART.md`](docs/JS-TS-QUICKSTART.md), [`examples/js-consume-native.mts`](docs/examples/js-consume-native.mts)) | Internal build scripts |
 
 ---
 
 ## 3. `B8G-SI`: The Post-POSIX Successor to WASI
 
 **`B8G-SI`** ([`sysroot/include/b8g-si.h`](sysroot/include/b8g-si.h), [`sysroot/b8g-si.c`](sysroot/b8g-si.c))
-is the **canonical native System Interface of Awesome-OS** — designed directly as the post-POSIX
+is the **canonical native System Interface of AwesomeOs** — designed directly as the post-POSIX
 successor to WASI (Preview 1 & Preview 2).
 
 - **Why not WASI as the core?** WASI Preview 1 replicates 1970s POSIX (mutable path trees, seekable
@@ -102,7 +103,7 @@ freestanding target aligned directly to `kernel/` + `sysroot/b8g-c`:
 ```
 OCI 1.1 Store (blobs/sha512/ + oci-index.json + upstream commit + arena-checkpoint.v3)
       │
-      ▼  7-Tuple Admissibility Gate: C_eff = C_caller ⊓ C_req  (sysroot/include/b8g-context7.h)
+      ▼  Execution Policy Admissibility Gate: P_eff = P_caller ⊓ P_req  (sysroot/include/b8g-policy.h)
       │    B: boundary · D: display · L: lifetime · T: transport (no HTTP/B8G016)
       │    κ: caps + epoch + tenant · Λ: locality sovereignty · Ω: persona (0 overhead for consumer)
       ▼
@@ -142,7 +143,7 @@ cd ..
 # 4. Run all C11 verification suites (zero warnings, -Werror)
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c kernel\b8g-kernel-test.c -o kernel\ktest.exe; .\kernel\ktest.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-si.c sysroot\b8g-c-test.c -o sysroot\ctest.exe; .\sysroot\ctest.exe
-.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-context7-test.c -o sysroot\ctx7.exe; .\sysroot\ctx7.exe
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-policy-test.c -o sysroot\policy-test.exe; .\sysroot\policy-test.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinterface\core\wasi kernel\b8g-kernel.c sysroot\b8g-si.c interface\core\wasi\wasi-host.c interface\core\wasi\wasi-test.c -o interface\core\wasi\wtest.exe; .\interface\core\wasi\wtest.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c interface\core\b8g-kernel\example\demo-component.c interface\core\b8g-kernel\example\host-bridge.c -o interface\core\b8g-kernel\example\htest.exe; .\interface\core\b8g-kernel\example\htest.exe
 ```

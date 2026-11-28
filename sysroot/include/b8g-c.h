@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * b8g-c.h - The single Awesome-OS C11 sysroot (`b8g-c`) over B8G-SI.
+ * b8g-c.h - The single AwesomeOs C11 sysroot (`b8g-c`) over B8G-SI.
  *
  * Freestanding, zero host-OS headers, zero POSIX. Guest programs call the 5
  * orthogonal B8G-SI verbs (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`,

@@ -1,0 +1,224 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/*
+ * src/oci-build.h - Native C11 OCI 1.1 Component Builder (`holo-build`).
+ *
+ * Reads top-to-bottom:
+ *   1. Compile `<src.c|src.cpp>` via self-hosted `b8g-cc` into a shared component.
+ *   2. Introspect its `COMPONENT_MODULE` to emit `application/vnd.b8g.interface.v1+json`.
+ *   3. Hash & store both blobs under `<out>/blobs/sha512/<digest>`.
+ *   4. Write standard OCI 1.1 `oci-layout`, `manifest.json`, and `index.json`.
+ */
+#ifndef HOLO_COMPILER_SRC_OCI_BUILD_H
+#define HOLO_COMPILER_SRC_OCI_BUILD_H
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "inspect-component.h"
+
+static bool oci_has_suffix(const char *s, const char *suf) {
+  size_t ls = strlen(s), lf = strlen(suf);
+  return ls >= lf && strcmp(s + ls - lf, suf) == 0;
+}
+
+static long oci_file_size(const char *path) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return -1;
+  fseek(f, 0, SEEK_END);
+  long sz = ftell(f);
+  fclose(f);
+  return sz;
+}
+
+static bool oci_write_bytes(const char *path, const void *data, size_t len) {
+  FILE *f = fopen(path, "wb");
+  if (!f) return false;
+  bool ok = (fwrite(data, 1u, len, f) == len);
+  fclose(f);
+  return ok;
+}
+
+static bool oci_copy_file(const char *src, const char *dst) {
+  FILE *in = fopen(src, "rb");
+  if (!in) return false;
+  FILE *out = fopen(dst, "wb");
+  if (!out) { fclose(in); return false; }
+  uint8_t buf[65536];
+  size_t n;
+  bool ok = true;
+  while ((n = fread(buf, 1u, sizeof(buf), in)) > 0u) {
+    if (fwrite(buf, 1u, n, out) != n) { ok = false; break; }
+  }
+  fclose(in);
+  fclose(out);
+  return ok;
+}
+
+static void oci_sha512_mem(const void *data, size_t len, char out_hex[129]) {
+  sha512_ctx_t ctx;
+  sha512_init(&ctx);
+  sha512_update(&ctx, (const uint8_t *)data, len);
+  sha512_final_hex(&ctx, out_hex);
+}
+
+static int cmd_oci_build(const char *root, const char *src_path,
+                         const char *mod_name, const char *out_dir) {
+  /* 1. Prepare OCI 1.1 directory layout */
+  char blobs_dir[640], sha_dir[640];
+  holo_mkdir(out_dir);
+  snprintf(blobs_dir, sizeof(blobs_dir), "%s%sblobs", out_dir, HOLO_SEP_STR);
+  holo_mkdir(blobs_dir);
+  snprintf(sha_dir, sizeof(sha_dir), "%s%ssha512", blobs_dir, HOLO_SEP_STR);
+  holo_mkdir(sha_dir);
+
+  /* 2. Compile component using self-hosted b8g-cc */
+  bool is_cpp = oci_has_suffix(src_path, ".cpp") || oci_has_suffix(src_path, ".cc") ||
+                oci_has_suffix(src_path, ".cxx");
+  const char *lib_ext =
+#if defined(_WIN32)
+      ".dll";
+#else
+      ".so";
+#endif
+  char tmp_lib[640];
+  snprintf(tmp_lib, sizeof(tmp_lib), "%s%s.build-%s%s",
+           out_dir, HOLO_SEP_STR, mod_name, lib_ext);
+
+  char b8g_cc[640], cmd[2048];
+  snprintf(b8g_cc, sizeof(b8g_cc), "%s%scompiler%sout%soci%sbin%sb8g-cc%s",
+           root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR,
+           HOLO_SEP_STR, HOLO_EXE_EXT);
+
+  const char *lang_flags = is_cpp
+                               ? "--b8g-c++ --b8g-component -std=c++20 -fno-exceptions -fno-rtti"
+                               : "--b8g-component -std=c11";
+  snprintf(cmd, sizeof(cmd),
+           HOLO_CMD_OPEN "\"%s\" %s -O2 -Wall -Wextra -Wpedantic -Werror "
+           "-I\"%s%skernel\" -I\"%s%ssysroot%sinclude\" \"%s\" -o \"%s\"" HOLO_CMD_CLOSE,
+           b8g_cc, lang_flags, root, HOLO_SEP_STR, root, HOLO_SEP_STR, HOLO_SEP_STR,
+           src_path, tmp_lib);
+
+  if (system(cmd) != 0) {
+    fprintf(stderr, "holo-build: compilation failed for %s\n", src_path);
+    return 1;
+  }
+
+  /* 3. Introspect binary to produce zero-drift interface.v1+json config */
+  uint32_t abi_ver = 0;
+  if (!inspect_record_library(tmp_lib, mod_name, &abi_ver)) {
+    remove(tmp_lib);
+    return 1;
+  }
+
+  char bin_hex[129] = {0};
+  if (!sha512_file(tmp_lib, bin_hex)) {
+    remove(tmp_lib);
+    fprintf(stderr, "holo-build: failed to hash compiled binary\n");
+    return 1;
+  }
+  long bin_sz = oci_file_size(tmp_lib);
+
+  char cfg_json[16384];
+  size_t cfg_len = inspect_format_interface_json(mod_name, abi_ver, bin_hex,
+                                                 cfg_json, sizeof(cfg_json));
+  char cfg_hex[129] = {0};
+  oci_sha512_mem(cfg_json, cfg_len, cfg_hex);
+
+  /* 4. Store both blobs in blobs/sha512/ and clean up temp library */
+  char bin_blob[768], cfg_blob[768];
+  snprintf(bin_blob, sizeof(bin_blob), "%s%s%s", sha_dir, HOLO_SEP_STR, bin_hex);
+  snprintf(cfg_blob, sizeof(cfg_blob), "%s%s%s", sha_dir, HOLO_SEP_STR, cfg_hex);
+  if (!oci_copy_file(tmp_lib, bin_blob) || !oci_write_bytes(cfg_blob, cfg_json, cfg_len)) {
+    remove(tmp_lib);
+    fprintf(stderr, "holo-build: failed writing OCI blobs\n");
+    return 1;
+  }
+  remove(tmp_lib);
+
+  /* Clean up MSVC sidecar .lib/.exp next to tmp_lib if present */
+  char sidecar[640];
+  snprintf(sidecar, sizeof(sidecar), "%s%s.build-%s.lib", out_dir, HOLO_SEP_STR, mod_name);
+  remove(sidecar);
+  snprintf(sidecar, sizeof(sidecar), "%s%s.build-%s.exp", out_dir, HOLO_SEP_STR, mod_name);
+  remove(sidecar);
+
+  /* 5. Write oci-layout, manifest.json, and index.json */
+  char path[640];
+  const char *layout = "{\"imageLayoutVersion\":\"1.0.0\"}\n";
+  snprintf(path, sizeof(path), "%s%soci-layout", out_dir, HOLO_SEP_STR);
+  oci_write_bytes(path, layout, strlen(layout));
+
+  char manifest[4096];
+  int mlen = snprintf(
+      manifest, sizeof(manifest),
+      "{\n"
+      "  \"schemaVersion\": 2,\n"
+      "  \"mediaType\": \"application/vnd.oci.image.manifest.v1+json\",\n"
+      "  \"artifactType\": \"application/vnd.b8g.component.v3\",\n"
+      "  \"config\": {\n"
+      "    \"mediaType\": \"application/vnd.b8g.interface.v1+json\",\n"
+      "    \"digest\": \"sha512:%s\",\n"
+      "    \"size\": %llu\n"
+      "  },\n"
+      "  \"layers\": [\n"
+      "    {\n"
+      "      \"mediaType\": \"application/vnd.b8g.component.v3\",\n"
+      "      \"digest\": \"sha512:%s\",\n"
+      "      \"size\": %ld\n"
+      "    }\n"
+      "  ],\n"
+      "  \"annotations\": {\n"
+      "    \"app.b8g.interface.module\": \"%s\",\n"
+      "    \"app.b8g.interface.abi_version\": \"%u\",\n"
+      "    \"app.b8g.policy.display\": \"headless\",\n"
+      "    \"app.b8g.policy.locality\": \"local-ram\",\n"
+      "    \"app.b8g.policy.persona\": \"consumer\"\n"
+      "  }\n"
+      "}\n",
+      cfg_hex, (unsigned long long)cfg_len, bin_hex, bin_sz, mod_name, (unsigned)abi_ver);
+
+  snprintf(path, sizeof(path), "%s%smanifest.json", out_dir, HOLO_SEP_STR);
+  oci_write_bytes(path, manifest, (size_t)mlen);
+
+  char man_hex[129] = {0};
+  oci_sha512_mem(manifest, (size_t)mlen, man_hex);
+
+  char index_json[1024];
+  int ilen = snprintf(
+      index_json, sizeof(index_json),
+      "{\n"
+      "  \"schemaVersion\": 2,\n"
+      "  \"mediaType\": \"application/vnd.oci.image.index.v1+json\",\n"
+      "  \"manifests\": [\n"
+      "    {\n"
+      "      \"mediaType\": \"application/vnd.oci.image.manifest.v1+json\",\n"
+      "      \"digest\": \"sha512:%s\",\n"
+      "      \"size\": %d,\n"
+      "      \"annotations\": { \"app.b8g.interface.module\": \"%s\" }\n"
+      "    }\n"
+      "  ]\n"
+      "}\n",
+      man_hex, mlen, mod_name);
+
+  snprintf(path, sizeof(path), "%s%sindex.json", out_dir, HOLO_SEP_STR);
+  oci_write_bytes(path, index_json, (size_t)ilen);
+
+  /* 6. Auto-emit runtime-agnostic <module>.mts right beside the OCI manifest */
+  snprintf(path, sizeof(path), "%s%s%s.mts", out_dir, HOLO_SEP_STR, mod_name);
+  FILE *mts_fp = fopen(path, "wb");
+  if (mts_fp != NULL) {
+    fprint_inspect_mts(mts_fp, mod_name, bin_hex);
+    fclose(mts_fp);
+  }
+
+  printf("[holo-build] built OCI 1.1 component '%s' -> %s\n", mod_name, out_dir);
+  printf("  binary:    sha512:%.16s... (%ld bytes)\n", bin_hex, bin_sz);
+  printf("  interface: sha512:%.16s... (%llu bytes)\n", cfg_hex, (unsigned long long)cfg_len);
+  printf("  mts:       %s\n", path);
+  return 0;
+}
+
+#endif /* HOLO_COMPILER_SRC_OCI_BUILD_H */

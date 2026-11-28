@@ -26,6 +26,8 @@
 #include <string.h>
 
 #if defined(_WIN32)
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
 #include <direct.h>
 #include <io.h>
 #include <process.h>
@@ -72,24 +74,15 @@ static void resolve_tool(char *buf, size_t cap, const char *root, bool cpp) {
 #endif
 }
 
-/* Walks up from cwd until `<dir>/kernel/b8g-abi.h` exists. */
-static void discover_root(char *buf, size_t cap) {
-  const char *env_root = getenv("HOLO_B8G_ROOT");
-  if (env_root != NULL && env_root[0] != '\0') {
-    snprintf(buf, cap, "%s", env_root);
-    return;
-  }
+static bool walk_up_for_root(const char *start_dir, char *buf, size_t cap) {
   char cur[512];
-  if (b8g_getcwd(cur, (int)sizeof(cur)) == NULL) {
-    snprintf(buf, cap, ".");
-    return;
-  }
+  snprintf(cur, sizeof(cur), "%s", start_dir);
   char probe[600];
   for (;;) {
     snprintf(probe, sizeof(probe), "%s%skernel%sb8g-abi.h", cur, B8G_SEP_STR, B8G_SEP_STR);
     if (b8g_exists(probe)) {
       snprintf(buf, cap, "%s", cur);
-      return;
+      return true;
     }
     char *slash = strrchr(cur, B8G_SEP);
 #if defined(_WIN32)
@@ -97,11 +90,30 @@ static void discover_root(char *buf, size_t cap) {
     if (fslash > slash) slash = fslash;
 #endif
     if (slash == NULL || slash == cur || (slash - cur == 2 && cur[1] == ':')) {
-      snprintf(buf, cap, ".");
-      return;
+      return false;
     }
     *slash = '\0';
   }
+}
+
+/* Walks up from cwd (or executable location) until `<dir>/kernel/b8g-abi.h` exists. */
+static void discover_root(char *buf, size_t cap) {
+  const char *env_root = getenv("HOLO_B8G_ROOT");
+  if (env_root != NULL && env_root[0] != '\0') {
+    snprintf(buf, cap, "%s", env_root);
+    return;
+  }
+  char cur[512];
+  if (b8g_getcwd(cur, (int)sizeof(cur)) != NULL && walk_up_for_root(cur, buf, cap)) {
+    return;
+  }
+#if defined(_WIN32)
+  if (GetModuleFileNameA(NULL, cur, (DWORD)sizeof(cur)) > 0 &&
+      walk_up_for_root(cur, buf, cap)) {
+    return;
+  }
+#endif
+  snprintf(buf, cap, ".");
 }
 
 #if defined(_WIN32)
@@ -145,6 +157,9 @@ int main(int argc, char **argv) {
   bool is_riscv = false;
   const char *b8g_mapped_target = NULL;
   int b8g_target_arg_idx = -1;
+  const char *emit_mts = NULL;
+  const char *emit_module = NULL;
+  const char *out_file = NULL;
 
   for (int i = 1; i < argc; ++i) {
     if (strcmp(argv[i], "--legacy") == 0) legacy = true;
@@ -155,6 +170,9 @@ int main(int argc, char **argv) {
     else if (strcmp(argv[i], "--b8g-wasi") == 0) wasi = true;
     else if (strcmp(argv[i], "--b8g-abi-dump") == 0) abi_dump = true;
     else if (strcmp(argv[i], "--b8g-ast-dump") == 0) ast_dump = true;
+    else if (strncmp(argv[i], "--b8g-emit-mts=", 15) == 0) emit_mts = argv[i] + 15;
+    else if (strncmp(argv[i], "--b8g-module=", 13) == 0) emit_module = argv[i] + 13;
+    else if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out_file = argv[i + 1];
     else if (strcmp(argv[i], "--target=b8g") == 0 || strcmp(argv[i], "--target=x86_64-b8g") == 0) {
       b8g_mapped_target = "--target=x86_64-unknown-none-elf";
       b8g_target_arg_idx = i;
@@ -244,7 +262,9 @@ int main(int argc, char **argv) {
         strcmp(argv[i], "--b8g-component") == 0 ||
         strcmp(argv[i], "--b8g-wasi") == 0 ||
         strcmp(argv[i], "--b8g-abi-dump") == 0 ||
-        strcmp(argv[i], "--b8g-ast-dump") == 0) {
+        strcmp(argv[i], "--b8g-ast-dump") == 0 ||
+        strncmp(argv[i], "--b8g-emit-mts=", 15) == 0 ||
+        strncmp(argv[i], "--b8g-module=", 13) == 0) {
       continue;
     }
     raw_argv[n++] = argv[i];
@@ -263,6 +283,27 @@ int main(int argc, char **argv) {
   if (rc < 0) {
     fprintf(stderr, "b8g-cc: failed to launch %s\n", tool_path);
     return 127;
+  }
+  if (rc == 0 && emit_mts != NULL) {
+    if (emit_module == NULL || out_file == NULL) {
+      fprintf(stderr, "b8g-cc: --b8g-emit-mts requires --b8g-module=<name> and -o <lib>\n");
+      return 1;
+    }
+    char inspect_path[512];
+    snprintf(inspect_path, sizeof(inspect_path), "%s", tool_path);
+    char *sep = strrchr(inspect_path, '\\');
+    char *fsep = strrchr(inspect_path, '/');
+    if (fsep > sep) sep = fsep;
+    if (sep) snprintf(sep + 1, sizeof(inspect_path) - (size_t)(sep + 1 - inspect_path), "holo-inspect.exe");
+    else snprintf(inspect_path, sizeof(inspect_path), "holo-inspect.exe");
+    char icmd[2048];
+    snprintf(icmd, sizeof(icmd), "\"\"%s\" \"%s\" \"%s\" --mts > \"%s\"\"",
+             inspect_path, out_file, emit_module, emit_mts);
+    int irc = system(icmd);
+    if (irc != 0) {
+      fprintf(stderr, "b8g-cc: failed emitting %s via %s\n", emit_mts, inspect_path);
+      return irc;
+    }
   }
   return (int)rc;
 #else

@@ -4,4 +4,4 @@ Just for Public Shared Cas and some demos if you want the full Product or need E
 Folders with a README.md are Relativ git compatible
 Folders without README.md but Folder/Directory Name based .md file in it are Modlets so self Contained
 
-Start here for the architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md) (`kernel/` · `sysroot/` · `compiler/` · `interface/`).
+Start here: [`docs/README.md`](docs/README.md) ([JS/TS Quickstart](docs/JS-TS-QUICKSTART.md)) · Architecture: [`ARCHITECTURE.md`](ARCHITECTURE.md) (`kernel/` · `sysroot/` · `compiler/` · `interface/`).

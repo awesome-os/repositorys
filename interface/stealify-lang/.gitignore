@@ -1,0 +1,11 @@
+*.dll
+*.so
+*.dylib
+*.node
+*.exe
+*.lib
+*.exp
+*.pdb
+*.o
+*.obj
+.awesome-oci/

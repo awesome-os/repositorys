@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "Awesome-OS Unified OCI 1.1 + B8G Manifest Contract",
+  "title": "AwesomeOs Unified OCI 1.1 + B8G Manifest Contract",
   "description": "Unifies Holo v11 SHA-512 CAS, upstream git provenance, 7-tuple C_cloud context requirements, declarative b8g_task_spec_t RunMain, and B8G_ARENA_V1 cold/warm checkpoints inside standard OCI 1.1 manifests.",
   "type": "object",
   "required": ["schemaVersion", "mediaType", "artifactType", "config", "layers"],
@@ -25,6 +25,7 @@
       "properties": {
         "mediaType": {
           "enum": [
+            "application/vnd.b8g.interface.v1+json",
             "application/vnd.b8g.task-spec.v3+json",
             "application/vnd.oci.empty.v1+json"
           ]
@@ -64,11 +65,14 @@
         "app.b8g.upstream.tree": { "type": "string" },
         "app.b8g.abi.magic": { "type": "string" },
         "app.b8g.abi.schema_hash": { "type": "string" },
-        "app.b8g.context.display": { "type": "string" },
-        "app.b8g.context.lifetime": { "type": "string" },
-        "app.b8g.context.transport": { "type": "string" },
-        "app.b8g.context.locality": { "type": "string" },
-        "app.b8g.context.persona": { "type": "string" },
+        "app.b8g.interface.module": { "type": "string" },
+        "app.b8g.interface.abi_version": { "type": "string" },
+        "app.b8g.policy.display": { "type": "string" },
+        "app.b8g.policy.lifetime": { "type": "string" },
+        "app.b8g.policy.transport": { "type": "string" },
+        "app.b8g.policy.locality": { "type": "string" },
+        "app.b8g.policy.persona": { "type": "string" },
+        "app.b8g.policy.required_caps": { "type": "string" },
         "app.b8g.arena.epoch": { "type": "string" },
         "app.b8g.gate.abi_hash": { "type": "string", "pattern": "^sha512:[0-9a-f]{128}$" },
         "app.b8g.gate.ast_hash": { "type": "string", "pattern": "^sha512:[0-9a-f]{128}$" },

@@ -4,7 +4,7 @@
 
 ## 1. Core Idea: Post-Neumann, RAM-Only Capability OS
 
-Instead of a traditional OS stack with kernel/user privilege traps, stack-swapping context switches, and ambient global syscalls, Awesome-OS splits the core into **four small, decoupled pieces**:
+Instead of a traditional OS stack with kernel/user privilege traps, stack-swapping context switches, and ambient global syscalls, AwesomeOs splits the core into **four small, decoupled pieces**:
 
 ```mermaid
 flowchart LR
@@ -49,26 +49,27 @@ flowchart LR
 - **Zero-zombie lifecycle:** Tasks are consumer-counted (`retain` / `release`). When the last consumer releases, the kernel discards queued work, zeroes the task's RAM in place, bumps its generation, and notifies `guard.on_unloaded()`.
 - **Declarative materialization:** Instead of imperative `spawn()`/`grant()` glue, tooling can emit one static `const b8g_task_spec_t` (with pinned or auto-assigned `cap_handle` slots) and call `kernel.materialize(&spec, out_slots)` atomically.
 
-## 5. End-to-End Stack: OCI 1.1 CAS + 7-Tuple $\mathcal{C}_{\text{cloud}}$ + `sysroot/b8g-c` + `interface/`
+## 5. End-to-End Stack: OCI 1.1 CAS + `b8g-policy` + `sysroot/b8g-c` + `interface/`
 
 ```
-OCI 1.1 Store (blobs/sha512/<hash> + oci-index.json + upstream commit + arena-checkpoint.v3)
+OCI 1.1 Store (blobs/sha512/<hash> + oci-index.json + interface.v1+json + arena-checkpoint.v3)
       │
-      ▼  7-Tuple Gate: C_eff = C_caller ⊓ C_req  (sysroot/include/b8g-context7.h)
+      ▼  Execution Policy Gate: P_eff = P_caller ⊓ P_req  (sysroot/include/b8g-policy.h)
       │    (B: boundary, D: display, L: lifetime, T: transport/no-HTTP, κ: caps+epoch, Λ: locality, Ω: persona)
       ▼
 External Guard (b8g_guard_vtable_t: constant-time gate + quaternion rollback + revoke chain)
       │
       ▼  Atomic b8g_kernel_materialize(&spec)
-kernel/b8g-kernel.c ──► Mode B Ring (b8g_kick) ──► sysroot/ B8G-SI (5 verbs) ──► interface/ (WASI, Node, V8)
+kernel/b8g-kernel.c ──► Mode B Ring (b8g_kick) ──► sysroot/ B8G-SI (5 verbs) ──► interface/ (StealifyLang, Node, WASI)
 ```
 
-- **One Sysroot (`sysroot/`):** `b8g-c` + 5-verb `B8G-SI` (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte `b8g_context7_t` admissibility gate.
-- **Unified Compiler (`compiler/`):** Upstream LLVM 22 pinned by commit hash + `7/7` deduplicated SHA-512 multicall blobs in [`compiler/holo-compiler/oci-index.json`](../compiler/holo-compiler/oci-index.json) + `b8g-cc` (native B8G mode + 1:1 `--legacy` passthrough).
-- **Legacy Interfaces (`interface/`):** WASI Preview 1 ([`interface/core/wasi/`](../interface/core/wasi/README.md)), `holo-ffi`, Node.js, V8, and Sectium map strictly **on top** of `sysroot/` + `kernel/`.
-- **Working E2E Proofs (pure C11, LLVM 22):**
-  - [`kernel/b8g-kernel-test.c`](b8g-kernel-test.c) (10 suites)
+- **One Sysroot (`sysroot/`):** `b8g-c` + 5-verb `B8G-SI` (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte `b8g_policy_t` admissibility gate.
+- **Unified Compiler & OCI Runtime (`compiler/`):** Upstream LLVM 22 pinned by commit hash + `7/7` deduplicated SHA-512 multicall blobs in [`compiler/holo-compiler/oci-index.json`](../compiler/holo-compiler/oci-index.json) + `b8g-cc` + `holo-build` / `holo-inspect` / `holo-run`.
+- **Interfaces (`interface/`):** [`interface/stealify-lang/`](../interface/stealify-lang/README.md) (C++20 subset + runtime-agnostic TS facade), [`b8g-abi.node`](../interface/core/b8g-kernel/nodejs/nodejs.md), WASI Preview 1 ([`interface/core/wasi/`](../interface/core/wasi/README.md)), and [`holo-registry`](../interface/core/holo-registry/README.md) map strictly **on top** of `sysroot/` + `kernel/`.
+- **Working E2E Proofs (pure C11/C++20 + Node.js):**
+  - [`kernel/b8g-kernel-test.c`](b8g-kernel-test.c) (10 suites) & [`kernel/b8g-cpu-test.c`](b8g-cpu-test.c) (`b8g-b8g` ISA emulator)
   - [`sysroot/b8g-c-test.c`](../sysroot/b8g-c-test.c) (5 native B8G-SI verbs)
-  - [`sysroot/b8g-context7-test.c`](../sysroot/b8g-context7-test.c) (7-tuple gate → `materialize` → ring)
+  - [`sysroot/b8g-policy-test.c`](../sysroot/b8g-policy-test.c) (policy gate → `materialize` → ring)
   - [`interface/core/wasi/wasi-test.c`](../interface/core/wasi/wasi-test.c) (4 WASI-over-B8G-SI suites)
   - [`interface/core/b8g-kernel/example/host-bridge.c`](../interface/core/b8g-kernel/example/host-bridge.c) (C11 `COMPONENT_MODULE` vertical slice)
+  - [`interface/stealify-lang/stealify-test.mts`](../interface/stealify-lang/stealify-test.mts) & [`docs/examples/js-consume-native.mts`](../docs/examples/js-consume-native.mts) (live JS/TS consumption via `b8g-abi.node`)
