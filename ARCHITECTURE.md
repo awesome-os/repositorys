@@ -52,7 +52,7 @@ compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + holo-compiler + oci-inde
 | [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c`, `b8g-isa.h` / `b8g-cpu.c` (`b8g-b8g` ISA), aligned [`boot/`](kernel/README.md#aligned-boot-stack-kernelboot) (`b8g-boot.h` + `uefi-boot.c` + `linux-boot.c`) | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
 | [`sysroot/`](sysroot/README.md) | Single AwesomeOs sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte execution policy gate (`b8g-policy.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
 | [`interface/`](interface/README.md) | Adapters & language bridges: [`interface/stealify-lang/`](interface/stealify-lang/README.md) (zero-Node `b8g\`...\`` + C++20 `cc\`...\`` + `constants.mts`), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE`, `b8g-abi.node`, `lo/node-abi`), [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI) | Direct host syscalls bypassing `kernel/` + `sysroot/` |
-| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `holo-compiler` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `holo-build`, `holo-inspect`, `holo-run`, `holo-ls`, `holo-boot`, `holo-jit.dll`, `holo-index.mts` dynamic `volume.b8g`) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
+| [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `holo-compiler` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `holo-build`, `holo-inspect`, `holo-run`, `b8g-ls`, `b8g-boot`, `holo-jit.dll`, `holo-index.mts` dynamic `volume.b8g`) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
 | [`docs/`](docs/README.md) | End-user guides & runnable examples ([`JS-TS-QUICKSTART.md`](docs/JS-TS-QUICKSTART.md), [`examples/js-consume-native.mts`](docs/examples/js-consume-native.mts)) | Internal build scripts |
 
 ---
@@ -139,7 +139,7 @@ AwesomeOs collapses Docker's separate Volume, Package, Image, and Container conc
 | :--- | :--- | :--- | :--- |
 | **Language** | **StealifyLang** (`.mts`) | Erasable typed TS with machine scalars (`i32`–`u64`, `f64`), `Policy`, and `wedge ^`. | C / C++ |
 | **Compiler** | **StealifyCc** (`stealify-cc` / `b8g-cc` / `new B8gCc()`) | Native `StealifyLang → b8g-b8g` ISA compiler (zero C, zero LLVM), plus `b8g-c` bridge over LLVM 22 for today's x86/ARM/RISC-V/WASM silicon. | `clang` / `gcc` / `tsc` |
-| **OCI Runtime** | **Holo** (`holo-build` · `holo-inspect` · `holo-run` · `holo-ls` · `holo-boot`) | Packs, verifies, inspects, lists (`bin`/`txt`/`exe`/`vol`), runs, and boots SHA-512 OCI 1.1 **Volumes** (`.b8g`) and **Containers**. | Docker + npm + `node-gyp` |
+| **OCI Runtime** | **Holo / B8G** (`holo-build` · `holo-inspect` · `holo-run` · `b8g-ls` · `b8g-boot`) | Packs, verifies, inspects, lists (`bin`/`txt`/`exe`/`vol`), runs, and boots SHA-512 OCI 1.1 **Volumes** (`.b8g`) and **Containers**. | Docker + npm + `node-gyp` |
 | **Architecture** | **B8G** (`b8g-b8g` · `b8g-abi` · `b8g-si` · `b8g-policy`) | Capability-native 32-bit ISA (`kernel/b8g-isa.h`), frozen ABI, 5 post-POSIX verbs, and admissibility policy. | POSIX + WASI + syscalls |
 
 - **Native Non-C Path (`--target=b8g-b8g`):** `stealify-cc --target=b8g-b8g sysroot/policy.mts -o policy.b8g` lowers StealifyLang directly to 32-bit `b8g-b8g` machine instructions (including 1-cycle hardware `B8G_OP_GATE`), bypassing C and LLVM completely.
@@ -155,17 +155,17 @@ Build **ONCE** for `--target=b8g-b8g` to produce a **156-byte** OCI 1.1 Mem-Cont
 | **Tier-1** | Template JIT | Lowers `b8g-b8g` 32-bit machine words directly to host native registers on load (still 0 C, 0 LLVM). |
 | **Tier-2** | Native `b8g-b8g` silicon | Executes the exact same OCI Mem-Container directly in hardware with 1-cycle `B8G_OP_GATE` capability checks. |
 
-### 5.4 Aligned Boot Stack (`holo-boot`) & Content-Typed Flat CAS (`holo-ls`)
+### 5.4 Aligned Boot Stack (`b8g-boot-*`) & Content-Typed Flat CAS (`b8g-ls`)
 
-- **No separate `holo-ffi` or `holo-pm`:** Package management is simply the flat OCI 1.1 CAS (`holo-build --cas`, `holo-ls`, `holo-run`), and **FFI is just a host-runtime bootloader** that boots a `.b8g` Volume inside Node.js or V8.
-- **One internal `.b8g` format, five aligned bootloaders:** Every environment boots the exact same `.b8g` Volume via a thin target-specific boot adapter:
-  - **Native Host (`holo-boot`):** `holo-boot <init.b8g>` — runs `.b8g` directly on `b8g-cpu` / Tier-1 x86_64 JIT with zero wrapper.
-  - **Bare-Metal UEFI (`uefi-boot`):** `holo-boot --uefi <init.b8g> --out=awesome-os.iso` — materializes `holo-boot.efi` (`14.3 KB` PE32+, [`kernel/boot/uefi-boot.c`](kernel/boot/uefi-boot.c)) + `init.b8g` into an El Torito UEFI ISO (verified live on Hyper-V Gen 2).
-  - **Legacy OCI / libcontainer (`libcontainer-boot`):** `holo-boot --libcontainer <init.b8g> --out=awesome-os-wslc.tar` — materializes `holo-boot.elf` (`12.4 KB` static ELF64, 4 raw Linux syscalls, [`kernel/boot/linux-boot.c`](kernel/boot/linux-boot.c)) + `init.b8g` into a `22.5 KB` `FROM scratch` OCI image (verified live on `wslc`).
+- **No separate `holo-ffi` or `holo-pm`:** Package management is simply the flat OCI 1.1 CAS (`holo-build --cas`, `b8g-ls`, `holo-run`), and **FFI is just a host-runtime bootloader** that boots a `.b8g` Volume inside Node.js or V8.
+- **One internal `.b8g` format, five aligned `b8g-boot-*` editions (materialize only what you need):** If you use `b8g-boot-libcontainer` (`wslc` / Docker), you don't need `b8g-boot.exe` or `b8g-boot.efi` at all:
+  - **Native Host (`b8g-boot`):** `b8g-boot <init.b8g>` — materialized as `b8g-boot.exe` only if needed on a host; runs `.b8g` directly on `b8g-cpu` / Tier-1 x86_64 JIT.
+  - **Bare-Metal UEFI (`b8g-boot-uefi`):** `b8g-boot --uefi <init.b8g> --out=awesome-os.iso` — materializes `b8g-boot.efi` (`14.3 KB` PE32+, [`kernel/boot/uefi-boot.c`](kernel/boot/uefi-boot.c)) + `init.b8g` into an El Torito UEFI ISO (verified live on Hyper-V Gen 2).
+  - **Legacy OCI / libcontainer (`b8g-boot-libcontainer`):** `b8g-boot --libcontainer <init.b8g> --out=awesome-os-wslc.tar` — materializes `b8g-boot.elf` (`12.4 KB` static ELF64, 4 raw Linux syscalls, [`kernel/boot/linux-boot.c`](kernel/boot/linux-boot.c)) + `init.b8g` into a `23.5 KB` `FROM scratch` OCI image (verified live on `wslc`).
   - **Node.js Bootloader (`b8g-boot-node`):** [`interface/core/b8g-kernel/nodejs/`](interface/core/b8g-kernel/nodejs/nodejs.md) (`b8g-abi.node`) + `holo-jit.dll` — boots `.b8g` Volumes & `COMPONENT_MODULE`s directly inside Node.js (zero `node-gyp`, zero separate FFI layer). *Inverse:* Node.js itself compiles for `--target=<arch>-b8g` as a composable `node.b8g` child `vol` materialized inside bare-metal B8G (`kernel/boot/b8g-boot.h`).
   - **V8 Isolate Bootloader (`b8g-boot-v8`):** `holo-build --target=v8` (`v8::CFunction` Fast-API) + [`interface/core/b8g-kernel/lo/node-abi/`](interface/core/b8g-kernel/lo/node-abi/node_abi_lo.c) — boots `.b8g` directly inside a V8 isolate with zero `api.js` / `gen.js` glue.
 - **In-kernel bare-metal composition (`--embed=<name>:<child.b8g>`):** A root `.b8g` Volume can embed child `.b8g` Volumes (`kind = vol`, `3`), which [`kernel/boot/b8g-boot.h`](kernel/boot/b8g-boot.h) materializes directly inside `b8g-kernel` (`b8g_kernel_materialize` → run → zero-zombie `b8g_kernel_release`) on bare-metal UEFI, `wslc`, and native host identically.
-- **Content-typed flat CAS (`bin` / `txt` / `exe` / `vol`):** `blobs/sha512/<sha512>` stays 100% flat and OCI 1.1 compliant (supporting default `dir`, `--cas=<store>` hardlink, and `--cas=<store> --store=flat` zero-copy drivers). Every blob is classified from its actual bytes — never from file extensions — into 4 fundamental kinds (`bin`, `txt`, `exe`, `vol`) stamped in OCI `app.b8g.kind` and `.b8g` entry metadata and displayed by `holo-ls <oci-dir | file.b8g | cas-dir>`. Richer formats (JSON schemas, media) live in OCI `mediaType` / `annotations`.
+- **Content-typed flat CAS (`bin` / `txt` / `exe` / `vol`):** `blobs/sha512/<sha512>` stays 100% flat and OCI 1.1 compliant (supporting default `dir`, `--cas=<store>` hardlink, and `--cas=<store> --store=flat` zero-copy drivers). Every blob is classified from its actual bytes — never from file extensions — into 4 fundamental kinds (`bin`, `txt`, `exe`, `vol`) stamped in OCI `app.b8g.kind` and `.b8g` entry metadata and displayed by `b8g-ls <oci-dir | file.b8g | cas-dir>`. Richer formats (JSON schemas, media) live in OCI `mediaType` / `annotations`.
 
 ---
 
@@ -197,11 +197,11 @@ cd ..
 
 # 5. Build ONCE, list content-typed CAS, and run/boot a universal b8g-b8g Mem-Container or .b8g Volume
 .\compiler\out\oci\bin\holo-build.exe --target=b8g-b8g sysroot\policy.mts --module=b8g_policy --out=out\policy-b8g
-.\compiler\out\oci\bin\holo-ls.exe out\policy-b8g
+.\compiler\out\oci\bin\b8g-ls.exe out\policy-b8g
 .\compiler\out\oci\bin\holo-run.exe out\policy-b8g policyAllowsCaps 7 5
 
-# 6. Aligned holo-boot (native host, bare-metal UEFI ISO, and FROM-scratch libcontainer OCI tar)
-.\compiler\out\oci\bin\holo-boot.exe compiler\out\boot\init.b8g
-.\compiler\out\oci\bin\holo-boot.exe --uefi compiler\out\boot\init.b8g --out=compiler\out\boot\awesome-os.iso
-.\compiler\out\oci\bin\holo-boot.exe --libcontainer compiler\out\boot\init.b8g --out=compiler\out\boot\awesome-os-wslc.tar
+# 6. Aligned b8g-boot (materialize only the edition you need: host, UEFI ISO, or FROM-scratch libcontainer OCI tar)
+.\compiler\out\oci\bin\b8g-boot.exe compiler\out\boot\init.b8g
+.\compiler\out\oci\bin\b8g-boot.exe --uefi compiler\out\boot\init.b8g --out=compiler\out\boot\awesome-os.iso
+.\compiler\out\oci\bin\b8g-boot.exe --libcontainer compiler\out\boot\init.b8g --out=compiler\out\boot\awesome-os-wslc.tar
 ```

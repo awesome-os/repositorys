@@ -77,11 +77,11 @@ int main(int argc, char **argv) {
     const char *mod = (argc >= 3 && argv[2][0] != '-') ? argv[2] : NULL;
     return cmd_inspect_component(argv[1], mod, parse_inspect_fmt(argc, argv, 2));
   }
-  if (strncmp(prog, "holo-ls", 7) == 0) {
-    if (argc < 2) { fprintf(stderr, "usage: holo-ls <oci-dir | file.b8g | cas-dir>\n"); return 1; }
+  if (strncmp(prog, "b8g-ls", 6) == 0) {
+    if (argc < 2) { fprintf(stderr, "usage: b8g-ls <oci-dir | file.b8g | cas-dir>\n"); return 1; }
     return cmd_oci_ls(argv[1]);
   }
-  if (strncmp(prog, "holo-boot", 9) == 0) {
+  if (strncmp(prog, "b8g-boot", 8) == 0) {
     return cmd_holo_boot(root, argc, argv, 1);
   }
 

@@ -21,7 +21,7 @@ compiler/
 │   │   │   ├── oci-gate.h           ← 3-gate (ABI / AST / impl SHA-512) verifier
 │   │   │   ├── inspect-component.h  ← Zero-drift component recorder (interface.v1+json, --ts, runtime-agnostic --mts)
 │   │   │   ├── oci-build.h          ← OCI 1.1 Container / Volume builder (`--cas`, `--store=flat`, `bin`/`txt`/`exe`/`vol` kind)
-│   │   │   ├── oci-volume.h         ← `.b8g` Volume packer, El Torito UEFI ISO, `FROM scratch` OCI tar, `holo-ls`, `holo-boot`
+│   │   │   ├── oci-volume.h         ← `.b8g` Volume packer, El Torito UEFI ISO, `FROM scratch` OCI tar, `b8g-ls`, `b8g-boot`
 │   │   │   └── oci-run.h            ← SHA-512 verified + b8g-policy gated OCI & Tier-1 JIT runtime (`holo-run`)
 │   │   └── stealify/
 │   │       ├── stealify-ast.h       ← Single StealifyLang AST + constant folding + Rollup-style tree-shaking
@@ -39,13 +39,13 @@ compiler/
 
 Key entrypoints: [`src/host-util.h`](src/host-util.h), [`holo-compiler/holo-compiler.c`](holo-compiler/holo-compiler.c), [`holo-compiler/holo-gate.mts`](holo-compiler/holo-gate.mts), [`holo-compiler/holo-index.mts`](holo-compiler/holo-index.mts), [`holo-compiler/oci-index.json`](holo-compiler/oci-index.json), [`b8g-cc/b8g-cc.c`](b8g-cc/b8g-cc.c), and [`b8g-cc/b8g-cc-component.c`](b8g-cc/b8g-cc-component.c).
 
-## OCI 1.1 Multicall CLI (`holo-build` · `holo-inspect` · `holo-run` · `holo-ls` · `holo-boot`)
-`holo-build.exe`, `holo-inspect.exe`, `holo-run.exe`, `holo-ls.exe`, and `holo-boot.exe` are 0-byte multicall hardlinks to `holo-compiler.exe` in `compiler/out/oci/bin/`, alongside `stealify-cc.exe` (hardlink to `b8g-cc.exe`) and `holo-jit.dll`:
+## OCI 1.1 & B8G Multicall CLI (`holo-build` · `holo-inspect` · `holo-run` · `b8g-ls` · `b8g-boot`)
+`holo-build.exe`, `holo-inspect.exe`, `holo-run.exe`, `b8g-ls.exe`, and `b8g-boot.exe` are 0-byte multicall hardlinks to `holo-compiler.exe` in `compiler/out/oci/bin/`, alongside `stealify-cc.exe` (hardlink to `b8g-cc.exe`) and `holo-jit.dll`:
 
 ```powershell
 # Compile StealifyLang `.mts` directly into a universal `b8g-b8g` Mem-Container (0 C, 0 LLVM) and execute via Tier-1 JIT
 .\out\oci\bin\holo-build.exe --target=b8g-b8g ..\sysroot\policy.mts --module=b8g_policy --out=..\sysroot\.awesome-oci\policy-b8g
-.\out\oci\bin\holo-ls.exe ..\sysroot\.awesome-oci\policy-b8g
+.\out\oci\bin\b8g-ls.exe ..\sysroot\.awesome-oci\policy-b8g
 .\out\oci\bin\holo-run.exe ..\sysroot\.awesome-oci\policy-b8g policyAdmissible 15 5 3 2 2 1
 
 # Flexible CAS storage drivers (hardlink dev store or zero-local-blob flat deploy)
@@ -53,12 +53,12 @@ Key entrypoints: [`src/host-util.h`](src/host-util.h), [`holo-compiler/holo-comp
 
 # Pack any file into a passive, content-typed (bin/txt/exe/vol) OCI 1.1 Volume
 .\out\oci\bin\holo-build.exe --volume ..\README.md --out=..\sysroot\.awesome-oci\readme-vol
-.\out\oci\bin\holo-ls.exe ..\sysroot\.awesome-oci\readme-vol
+.\out\oci\bin\b8g-ls.exe ..\sysroot\.awesome-oci\readme-vol
 
-# Aligned holo-boot: native host, bare-metal UEFI ISO, or FROM-scratch libcontainer OCI tar (wslc / Docker)
-.\out\oci\bin\holo-boot.exe out\boot\init.b8g
-.\out\oci\bin\holo-boot.exe --uefi out\boot\init.b8g --out=out\boot\awesome-os.iso
-.\out\oci\bin\holo-boot.exe --libcontainer out\boot\init.b8g --out=out\boot\awesome-os-wslc.tar
+# Aligned b8g-boot: materialize only the target edition you need (host, UEFI ISO, or FROM-scratch libcontainer OCI tar)
+.\out\oci\bin\b8g-boot.exe out\boot\init.b8g
+.\out\oci\bin\b8g-boot.exe --uefi out\boot\init.b8g --out=out\boot\awesome-os.iso
+.\out\oci\bin\b8g-boot.exe --libcontainer out\boot\init.b8g --out=out\boot\awesome-os-wslc.tar
 ```
 
 ## Self-Hosting Bootstrap (Auditable Local OCI CAS)

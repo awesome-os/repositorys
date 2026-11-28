@@ -6,7 +6,7 @@ Welcome to the AwesomeOs guides and runnable examples.
 | :--- | :--- | :--- |
 | **Language** | **StealifyLang** (`.mts`) | Erasable typed TS with machine scalars (`i32`–`u64`, `f64`), `Policy`, and `wedge ^` (replaces C/C++). |
 | **Compiler** | **StealifyCc** (`stealify-cc` / `b8g-cc`) | Compiles directly to native **`b8g-b8g`** ISA (zero C, zero LLVM), with `b8g-c` as the silicon bridge for x86/ARM/RISC-V/WASM. |
-| **OCI Runtime** | **Holo** (`holo-build` · `holo-inspect` · `holo-run` · `holo-ls` · `holo-boot`) | SHA-512 OCI 1.1 **Volumes** (`.b8g`, content-typed `bin`/`txt`/`exe`/`vol`), **Containers** (`b8g-policy`), and aligned boot (native / `--uefi` / `--libcontainer`). |
+| **OCI & B8G CLI** | **Holo / B8G** (`holo-build` · `holo-inspect` · `holo-run` · `b8g-ls` · `b8g-boot`) | SHA-512 OCI 1.1 **Volumes** (`.b8g`, content-typed `bin`/`txt`/`exe`/`vol`), **Containers** (`b8g-policy`), and aligned `b8g-boot-*` editions (host / `--uefi` / `--libcontainer`). |
 | **Architecture** | **B8G** (`b8g-b8g` · `b8g-abi` · `b8g-si` · `b8g-policy`) | Capability-native 32-bit ISA, frozen ABI, 5 post-POSIX verbs, and admissibility gate. |
 
 ## Guides

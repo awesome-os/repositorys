@@ -16,8 +16,8 @@ bridges). AwesomeOs collapses all of them into **four small, orthogonal primitiv
 | :--- | :--- | :--- |
 | **StealifyLang (`.mts`)** | Erasable TypeScript with machine scalars (`i32`–`u64`, `f64`) and zero `@` annotations | Write once: runs directly in Node.js for fast dev **and** compiles straight to native `b8g-b8g` ISA (`0` C, `0` LLVM) or freestanding C11/V8. |
 | **`.b8g` Volume / Executable** | One immutable, 64-byte-aligned binary slab (`B8G_VTABLE_MAGIC_V3`) | Replaces tarballs, shared libs, initramfs, and brittle V8 snapshots. Passive data = Volume (`.b8g`); with `b8g-policy` = runnable Container (`.b8g`). |
-| **Flat OCI 1.1 CAS + `holo-ls`** | Flat `blobs/sha512/<sha512>` store with 4 byte-detected kinds (`bin` · `txt` · `exe` · `vol`) | Replaces file-extension guessing, `chmod +x` drift, and separate package managers (`holo-pm` is not needed). Richer types live in OCI `mediaType` / `annotations`. |
-| **Aligned `holo-boot`** | Shared freestanding boot core (`kernel/boot/b8g-boot.h`) + thin target adapters | Replaces separate FFI subsystems (`holo-ffi`) and distro base images. Every environment — host, UEFI, `wslc`/Docker, Node.js, V8 — just boots the exact same `.b8g`. |
+| **Flat OCI 1.1 CAS + `b8g-ls`** | Flat `blobs/sha512/<sha512>` store with 4 byte-detected kinds (`bin` · `txt` · `exe` · `vol`) | Replaces file-extension guessing, `chmod +x` drift, and separate package managers (`holo-pm` is not needed). Richer types live in OCI `mediaType` / `annotations`. |
+| **Aligned `b8g-boot-*`** | Shared freestanding boot core (`kernel/boot/b8g-boot.h`) + materialize-if-needed editions | Replaces separate FFI subsystems (`holo-ffi`) and distro base images. Only materialize the edition you need (e.g. `b8g-boot-libcontainer` needs neither `b8g-boot.exe` nor `b8g-boot.efi`). |
 
 ---
 
@@ -94,16 +94,16 @@ bridges). AwesomeOs collapses all of them into **four small, orthogonal primitiv
 
 ---
 
-## 3. One `.b8g`, Five Aligned Bootloaders
+## 3. One `.b8g`, Five Aligned `b8g-boot-*` Editions
 
-Because AwesomeOs uses **one** internal format (`.b8g`), external worlds only ever see a thin
-boot adapter — no format confusion, no separate `holo-ffi` layer, and no distro bloat:
+Because AwesomeOs uses **one** internal format (`.b8g`), external worlds only ever see the thin
+`b8g-boot-*` edition they actually need — no format confusion, no separate `holo-ffi` layer, and no distro bloat:
 
-| Boot Target | Bootloader | What the Outside World Sees | Command |
+| Boot Target | Edition | What the Outside World Sees | Command |
 | :--- | :--- | :--- | :--- |
-| **1. Native Host** | `holo-boot` | Direct host execution (`b8g-cpu` / Tier-1 JIT, zero wrapper) | `holo-boot init.b8g` |
-| **2. Bare-Metal UEFI** | `uefi-boot` (`holo-boot.efi`, `14.3 KB`) | Standard El Torito UEFI ISO (`awesome-os.iso` on Hyper-V / hardware) | `holo-boot --uefi init.b8g --out=awesome-os.iso` |
-| **3. Linux / libcontainer** | `libcontainer-boot` (`holo-boot.elf`, `12.4 KB`) | Standard `23 KB` `FROM scratch` OCI `.tar` (`wslc` / Docker / K8s, `0` libc) | `holo-boot --libcontainer init.b8g --out=awesome-os-wslc.tar` |
+| **1. Native Host** | `b8g-boot` *(materialized only if needed on host)* | Direct host execution (`b8g-cpu` / Tier-1 JIT, zero wrapper) | `b8g-boot init.b8g` |
+| **2. Bare-Metal UEFI** | `b8g-boot-uefi` (`b8g-boot.efi`, `14.3 KB`) | Standard El Torito UEFI ISO (`awesome-os.iso` on Hyper-V / hardware) | `b8g-boot --uefi init.b8g --out=awesome-os.iso` |
+| **3. Linux / libcontainer** | `b8g-boot-libcontainer` (`b8g-boot.elf`, `12.4 KB`) | Standard `23 KB` `FROM scratch` OCI `.tar` (`wslc` / Docker / K8s, `0` libc) | `b8g-boot --libcontainer init.b8g --out=awesome-os-wslc.tar` |
 | **4. Node.js Host** | `b8g-boot-node` (`b8g-abi.node` + `holo-jit.dll`) | Normal ESM import (`import { b8g } from 'stealify-lang'`, `0` `node-gyp`) | *(Inverse: Node.js compiled for `--target=<arch>-b8g` ships as a composable `node.b8g` child `vol`)* |
 | **5. V8 Isolate** | `b8g-boot-v8` (`--target=v8` `v8::CFunction`) | Direct V8 Fast-API binding (`0` `api.js` / `gen.js`) | `holo-build --target=v8 src.mts --module=m --out=out` |
 
@@ -121,19 +121,19 @@ $boot = '.\compiler\out\boot'
 & "$bin\holo-compiler.exe" pack-vol .\sysroot\policy.mts "$boot\policy.b8g"
 & "$bin\holo-compiler.exe" pack-vol .\docs\examples\js-lifecycle-service.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
 
-# 2. Inspect content-typed entries (`exe` + nested `vol`) with holo-ls
-& "$bin\holo-ls.exe" "$boot\init.b8g"
+# 2. Inspect content-typed entries (`exe` + nested `vol`) with b8g-ls
+& "$bin\b8g-ls.exe" "$boot\init.b8g"
 
-# 3. Boot natively on your host
-& "$bin\holo-boot.exe" "$boot\init.b8g"
+# 3. Boot natively on your host (optional host edition)
+& "$bin\b8g-boot.exe" "$boot\init.b8g"
 
 # 4. Materialize a 23 KB FROM-scratch Linux OCI image and run LIVE in wslc (or Docker)
-& "$bin\holo-boot.exe" --libcontainer "$boot\init.b8g" --out="$boot\awesome-os-wslc.tar"
+& "$bin\b8g-boot.exe" --libcontainer "$boot\init.b8g" --out="$boot\awesome-os-wslc.tar"
 wslc load -i "$boot\awesome-os-wslc.tar"
 wslc run --rm awesome-os:b8g
 
 # 5. Materialize a bootable bare-metal UEFI ISO for Hyper-V / QEMU / USB
-& "$bin\holo-boot.exe" --uefi "$boot\init.b8g" --out="$boot\awesome-os.iso"
+& "$bin\b8g-boot.exe" --uefi "$boot\init.b8g" --out="$boot\awesome-os.iso"
 ```
 
 ---
