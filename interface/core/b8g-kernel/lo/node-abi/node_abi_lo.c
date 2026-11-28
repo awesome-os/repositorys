@@ -1,440 +1,209 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * node_abi_lo.c - Minimal in-process Node-API (N-API) host shim for just-js/lo.
+ * node_abi_lo.c - Compact in-process Node-API (N-API) host shim for just-js/lo.
  */
 #include "node_abi_lo.h"
+#include "b8g-abi.h"
 #include "../../nodejs/src/platform-dl.h"
 
-#include <stddef.h>
-#include <stdint.h>
-#include <string.h>
-
-#if defined(_WIN32)
-#define B8G_NAPI_EXPORT __declspec(dllexport)
-#else
-#define B8G_NAPI_EXPORT __attribute__((visibility("default")))
-#endif
-
 enum {
-  B8G_NODE_ABI_MAX_MODULES = 16,
-  B8G_NODE_ABI_MAX_EXPORTS = 64,
-  B8G_NODE_ABI_MAX_VALUES = 256,
-  B8G_NODE_ABI_MAX_NAME = 128,
-  B8G_NODE_ABI_MAX_STR = 256,
-  B8G_NODE_ABI_MAX_ARGS = 8
+  NAPI_MAX_MODS = 16, NAPI_MAX_EXPORTS = 64, NAPI_MAX_VALS = 256,
+  NAPI_MAX_NAME = 128, NAPI_MAX_STR = 256, NAPI_MAX_ARGS = 8
 };
 
 typedef struct napi_env__ *napi_env;
 typedef struct napi_value__ *napi_value;
 typedef struct napi_callback_info__ *napi_callback_info;
+typedef enum { napi_ok = 0, napi_invalid_arg = 1, napi_object_expected = 2,
+               napi_string_expected = 3, napi_number_expected = 6, napi_generic_failure = 9 } napi_status;
+typedef napi_value (*napi_callback)(napi_env, napi_callback_info);
+typedef napi_value (*napi_addon_register_func)(napi_env, napi_value);
+typedef struct { int nm_version; unsigned int nm_flags; const char *nm_filename;
+                 napi_addon_register_func nm_register_func; const char *nm_modname;
+                 void *nm_priv; void *reserved[4]; } napi_module;
+typedef enum { VAL_UNDEF = 0, VAL_OBJ, VAL_FN, VAL_NUM, VAL_STR } val_kind_t;
 
-typedef enum {
-  napi_ok = 0,
-  napi_invalid_arg = 1,
-  napi_object_expected = 2,
-  napi_string_expected = 3,
-  napi_name_expected = 4,
-  napi_function_expected = 5,
-  napi_number_expected = 6,
-  napi_generic_failure = 9
-} napi_status;
-
-typedef napi_value (*napi_callback)(napi_env env, napi_callback_info info);
-typedef napi_value (*napi_addon_register_func)(napi_env env,
-                                               napi_value exports);
-
-typedef struct napi_module {
-  int nm_version;
-  unsigned int nm_flags;
-  const char *nm_filename;
-  napi_addon_register_func nm_register_func;
-  const char *nm_modname;
-  void *nm_priv;
-  void *reserved[4];
-} napi_module;
-
-typedef enum {
-  b8g_val_undefined = 0,
-  b8g_val_object = 1,
-  b8g_val_function = 2,
-  b8g_val_double = 3,
-  b8g_val_string = 4
-} b8g_val_kind_t;
-
-struct napi_value__ {
-  b8g_val_kind_t kind;
-  double num;
-  napi_callback cb;
-  void *data;
-  char str[B8G_NODE_ABI_MAX_STR];
-  size_t str_len;
-};
-
-typedef struct {
-  char name[B8G_NODE_ABI_MAX_NAME];
-  napi_callback cb;
-  void *data;
-} b8g_export_entry_t;
-
+struct napi_value__ { val_kind_t kind; double num; napi_callback cb; void *data; char str[NAPI_MAX_STR]; size_t len; };
+typedef struct { char name[NAPI_MAX_NAME]; napi_callback cb; void *data; } export_t;
 struct napi_env__ {
-  int in_use;
-  b8g_lib_t lib;
-  struct napi_value__ values[B8G_NODE_ABI_MAX_VALUES];
-  size_t value_count;
+  int in_use; b8g_lib_t lib;
+  struct napi_value__ vals[NAPI_MAX_VALS]; size_t val_count;
   struct napi_value__ exports_obj;
-  b8g_export_entry_t exports[B8G_NODE_ABI_MAX_EXPORTS];
-  int32_t export_count;
+  export_t exports[NAPI_MAX_EXPORTS]; int32_t export_count;
 };
+struct napi_callback_info__ { size_t argc; napi_value argv[NAPI_MAX_ARGS]; napi_value self; void *data; };
 
-struct napi_callback_info__ {
-  size_t argc;
-  napi_value argv[B8G_NODE_ABI_MAX_ARGS];
-  napi_value this_arg;
-  void *data;
-};
+static struct napi_env__ g_mods[NAPI_MAX_MODS];
+static napi_addon_register_func g_pending_reg = NULL;
 
-static struct napi_env__ g_modules[B8G_NODE_ABI_MAX_MODULES];
-static napi_addon_register_func g_pending_register = NULL;
-
-static void *b8g_dl_sym(b8g_lib_t lib, const char *name) {
-  return b8g_lib_sym_data(lib, name);
+static struct napi_env__ *get_slot(int32_t h) {
+  return (h >= 1 && h <= NAPI_MAX_MODS && g_mods[h - 1].in_use) ? &g_mods[h - 1] : NULL;
 }
 
-static void b8g_dl_close(b8g_lib_t lib) {
-  if (lib == NULL) {
-    return;
-  }
-#if defined(_WIN32)
-  FreeLibrary(lib);
-#else
-  dlclose(lib);
-#endif
+static napi_value alloc_val(napi_env env, val_kind_t kind) {
+  if (!env || env->val_count >= (size_t)NAPI_MAX_VALS) return NULL;
+  struct napi_value__ *v = &env->vals[env->val_count++];
+  memset(v, 0, sizeof(*v));
+  v->kind = kind;
+  return v;
 }
 
-static struct napi_env__ *b8g_get_slot(int32_t handle) {
-  if (handle < 1 || handle > B8G_NODE_ABI_MAX_MODULES) {
-    return NULL;
-  }
-  struct napi_env__ *slot = &g_modules[handle - 1];
-  if (!slot->in_use) {
-    return NULL;
-  }
-  return slot;
-}
-
-static napi_value b8g_alloc_value(napi_env env, b8g_val_kind_t kind) {
-  if (env == NULL || env->value_count >= (size_t)B8G_NODE_ABI_MAX_VALUES) {
-    return NULL;
-  }
-  struct napi_value__ *val = &env->values[env->value_count++];
-  memset(val, 0, sizeof(*val));
-  val->kind = kind;
-  return val;
-}
-
-static void b8g_copy_cstr(char *dst, size_t dst_cap, const char *src,
-                          size_t src_len) {
-  if (dst_cap == 0) {
-    return;
-  }
-  size_t n = src_len;
-  if (n >= dst_cap) {
-    n = dst_cap - 1;
-  }
-  if (n > 0 && src != NULL) {
-    memcpy(dst, src, n);
-  }
+static void copy_str(char *dst, size_t cap, const char *src, size_t len) {
+  if (!cap) return;
+  size_t n = (len >= cap) ? (cap - 1u) : len;
+  if (n && src) memcpy(dst, src, n);
   dst[n] = '\0';
 }
 
-/* -------------------------------------------------------------------------
- * Minimal Embedded N-API Shim Environment
- * ------------------------------------------------------------------------- */
+/* ---- Minimal Embedded N-API Shim ---- */
 
-B8G_NAPI_EXPORT void napi_module_register(napi_module *mod) {
-  if (mod != NULL) {
-    g_pending_register = mod->nm_register_func;
-  }
+COMPONENT_EXPORT void napi_module_register(napi_module *m) {
+  if (m) g_pending_reg = m->nm_register_func;
 }
 
-B8G_NAPI_EXPORT napi_status napi_create_function(napi_env env,
-                                                 const char *utf8name,
-                                                 size_t length,
-                                                 napi_callback cb, void *data,
-                                                 napi_value *result) {
-  if (env == NULL || cb == NULL || result == NULL) {
-    return napi_invalid_arg;
-  }
-  napi_value val = b8g_alloc_value(env, b8g_val_function);
-  if (val == NULL) {
-    return napi_generic_failure;
-  }
-  val->cb = cb;
-  val->data = data;
-  if (utf8name != NULL) {
-    size_t len = (length == (size_t)-1) ? strlen(utf8name) : length;
-    b8g_copy_cstr(val->str, sizeof(val->str), utf8name, len);
-    val->str_len = strlen(val->str);
-  }
-  *result = val;
+COMPONENT_EXPORT napi_status napi_create_function(napi_env env, const char *name, size_t len,
+                                                  napi_callback cb, void *data, napi_value *out) {
+  if (!env || !cb || !out) return napi_invalid_arg;
+  napi_value v = alloc_val(env, VAL_FN);
+  if (!v) return napi_generic_failure;
+  v->cb = cb; v->data = data;
+  if (name) { copy_str(v->str, sizeof(v->str), name, len == (size_t)-1 ? strlen(name) : len); v->len = strlen(v->str); }
+  *out = v;
   return napi_ok;
 }
 
-B8G_NAPI_EXPORT napi_status napi_set_named_property(napi_env env,
-                                                    napi_value object,
-                                                    const char *utf8name,
-                                                    napi_value value) {
-  if (env == NULL || object == NULL || utf8name == NULL || value == NULL) {
-    return napi_invalid_arg;
-  }
-  if (object->kind != b8g_val_object) {
-    return napi_object_expected;
-  }
-  if (object != &env->exports_obj || value->kind != b8g_val_function) {
-    return napi_ok;
-  }
-
+COMPONENT_EXPORT napi_status napi_set_named_property(napi_env env, napi_value obj,
+                                                     const char *name, napi_value val) {
+  if (!env || !obj || !name || !val) return napi_invalid_arg;
+  if (obj->kind != VAL_OBJ) return napi_object_expected;
+  if (obj != &env->exports_obj || val->kind != VAL_FN) return napi_ok;
   for (int32_t i = 0; i < env->export_count; ++i) {
-    if (strcmp(env->exports[i].name, utf8name) == 0) {
-      env->exports[i].cb = value->cb;
-      env->exports[i].data = value->data;
+    if (strcmp(env->exports[i].name, name) == 0) {
+      env->exports[i].cb = val->cb; env->exports[i].data = val->data;
       return napi_ok;
     }
   }
-
-  if (env->export_count >= B8G_NODE_ABI_MAX_EXPORTS) {
-    return napi_generic_failure;
-  }
-
-  b8g_export_entry_t *entry = &env->exports[env->export_count++];
-  b8g_copy_cstr(entry->name, sizeof(entry->name), utf8name, strlen(utf8name));
-  entry->cb = value->cb;
-  entry->data = value->data;
+  if (env->export_count >= NAPI_MAX_EXPORTS) return napi_generic_failure;
+  export_t *e = &env->exports[env->export_count++];
+  copy_str(e->name, sizeof(e->name), name, strlen(name));
+  e->cb = val->cb; e->data = val->data;
   return napi_ok;
 }
 
-B8G_NAPI_EXPORT napi_status napi_get_cb_info(napi_env env,
-                                             napi_callback_info cbinfo,
-                                             size_t *argc, napi_value *argv,
-                                             napi_value *this_arg,
-                                             void **data) {
-  if (env == NULL || cbinfo == NULL) {
-    return napi_invalid_arg;
-  }
-  if (argc != NULL) {
-    size_t requested = *argc;
-    size_t to_copy = requested < cbinfo->argc ? requested : cbinfo->argc;
-    if (argv != NULL) {
-      for (size_t i = 0; i < to_copy; ++i) {
-        argv[i] = cbinfo->argv[i];
-      }
-      for (size_t i = to_copy; i < requested; ++i) {
-        argv[i] = NULL;
-      }
+COMPONENT_EXPORT napi_status napi_get_cb_info(napi_env env, napi_callback_info info, size_t *argc,
+                                              napi_value *argv, napi_value *self, void **data) {
+  if (!env || !info) return napi_invalid_arg;
+  if (argc) {
+    size_t req = *argc, n = req < info->argc ? req : info->argc;
+    if (argv) {
+      for (size_t i = 0; i < n; ++i) argv[i] = info->argv[i];
+      for (size_t i = n; i < req; ++i) argv[i] = NULL;
     }
-    *argc = cbinfo->argc;
+    *argc = info->argc;
   }
-  if (this_arg != NULL) {
-    *this_arg = cbinfo->this_arg;
-  }
-  if (data != NULL) {
-    *data = cbinfo->data;
-  }
+  if (self) *self = info->self;
+  if (data) *data = info->data;
   return napi_ok;
 }
 
-B8G_NAPI_EXPORT napi_status napi_get_value_double(napi_env env,
-                                                  napi_value value,
-                                                  double *result) {
-  if (env == NULL || value == NULL || result == NULL) {
-    return napi_invalid_arg;
-  }
-  if (value->kind != b8g_val_double) {
-    return napi_number_expected;
-  }
-  *result = value->num;
+COMPONENT_EXPORT napi_status napi_get_value_double(napi_env env, napi_value val, double *out) {
+  if (!env || !val || !out) return napi_invalid_arg;
+  if (val->kind != VAL_NUM) return napi_number_expected;
+  *out = val->num;
   return napi_ok;
 }
 
-B8G_NAPI_EXPORT napi_status napi_create_double(napi_env env, double value,
-                                               napi_value *result) {
-  if (env == NULL || result == NULL) {
-    return napi_invalid_arg;
-  }
-  napi_value val = b8g_alloc_value(env, b8g_val_double);
-  if (val == NULL) {
-    return napi_generic_failure;
-  }
-  val->num = value;
-  *result = val;
+COMPONENT_EXPORT napi_status napi_create_double(napi_env env, double num, napi_value *out) {
+  if (!env || !out) return napi_invalid_arg;
+  napi_value v = alloc_val(env, VAL_NUM);
+  if (!v) return napi_generic_failure;
+  v->num = num; *out = v;
   return napi_ok;
 }
 
-B8G_NAPI_EXPORT napi_status napi_get_value_string_utf8(napi_env env,
-                                                       napi_value value,
-                                                       char *buf,
-                                                       size_t bufsize,
-                                                       size_t *result) {
-  if (env == NULL || value == NULL) {
-    return napi_invalid_arg;
-  }
-  if (value->kind != b8g_val_string) {
-    return napi_string_expected;
-  }
-  if (buf == NULL) {
-    if (result != NULL) {
-      *result = value->str_len;
-    }
-    return napi_ok;
-  }
-  size_t copied = 0;
-  if (bufsize > 0) {
-    copied = value->str_len < (bufsize - 1) ? value->str_len : (bufsize - 1);
-    if (copied > 0) {
-      memcpy(buf, value->str, copied);
-    }
-    buf[copied] = '\0';
-  }
-  if (result != NULL) {
-    *result = copied;
-  }
+COMPONENT_EXPORT napi_status napi_get_value_string_utf8(napi_env env, napi_value val, char *buf,
+                                                        size_t cap, size_t *out) {
+  if (!env || !val) return napi_invalid_arg;
+  if (val->kind != VAL_STR) return napi_string_expected;
+  if (!buf) { if (out) *out = val->len; return napi_ok; }
+  size_t n = cap ? (val->len < cap - 1u ? val->len : cap - 1u) : 0u;
+  if (cap) { if (n) memcpy(buf, val->str, n); buf[n] = '\0'; }
+  if (out) *out = n;
   return napi_ok;
 }
 
-B8G_NAPI_EXPORT napi_status napi_create_string_utf8(napi_env env,
-                                                    const char *str,
-                                                    size_t length,
-                                                    napi_value *result) {
-  if (env == NULL || str == NULL || result == NULL) {
-    return napi_invalid_arg;
-  }
-  napi_value val = b8g_alloc_value(env, b8g_val_string);
-  if (val == NULL) {
-    return napi_generic_failure;
-  }
-  size_t len = (length == (size_t)-1) ? strlen(str) : length;
-  b8g_copy_cstr(val->str, sizeof(val->str), str, len);
-  val->str_len = strlen(val->str);
-  *result = val;
+COMPONENT_EXPORT napi_status napi_create_string_utf8(napi_env env, const char *s, size_t len,
+                                                     napi_value *out) {
+  if (!env || !s || !out) return napi_invalid_arg;
+  napi_value v = alloc_val(env, VAL_STR);
+  if (!v) return napi_generic_failure;
+  copy_str(v->str, sizeof(v->str), s, len == (size_t)-1 ? strlen(s) : len);
+  v->len = strlen(v->str); *out = v;
   return napi_ok;
 }
 
-/* -------------------------------------------------------------------------
- * Public lo/node-abi C11 API
- * ------------------------------------------------------------------------- */
+/* ---- Public lo/node-abi C11 API ---- */
 
 int32_t b8g_node_abi_load_module(const char *path) {
-  if (path == NULL || path[0] == '\0') {
-    return -1;
-  }
+  if (!path || !path[0]) return -1;
+  int32_t idx = -1;
+  for (int32_t i = 0; i < NAPI_MAX_MODS && idx < 0; ++i) if (!g_mods[i].in_use) idx = i;
+  if (idx < 0) return -1;
 
-  int32_t free_idx = -1;
-  for (int32_t i = 0; i < B8G_NODE_ABI_MAX_MODULES; ++i) {
-    if (!g_modules[i].in_use) {
-      free_idx = i;
-      break;
-    }
-  }
-  if (free_idx < 0) {
-    return -1;
-  }
-
-  g_pending_register = NULL;
+  g_pending_reg = NULL;
   b8g_lib_t lib = b8g_lib_open(path);
-  if (lib == NULL) {
-    g_pending_register = NULL;
-    return -1;
-  }
+  if (!lib) { g_pending_reg = NULL; return -1; }
 
-  struct napi_env__ *slot = &g_modules[free_idx];
-  memset(slot, 0, sizeof(*slot));
-  slot->in_use = 1;
-  slot->lib = lib;
-  slot->exports_obj.kind = b8g_val_object;
+  struct napi_env__ *s = &g_mods[idx];
+  memset(s, 0, sizeof(*s));
+  s->in_use = 1; s->lib = lib; s->exports_obj.kind = VAL_OBJ;
 
-  napi_addon_register_func reg_fn = NULL;
-  void *sym = b8g_dl_sym(lib, "napi_register_module_v1");
-  if (sym != NULL) {
-    memcpy(&reg_fn, &sym, sizeof(reg_fn));
-  } else if (g_pending_register != NULL) {
-    reg_fn = g_pending_register;
-  }
-  g_pending_register = NULL;
-
-  if (reg_fn != NULL) {
-    (void)reg_fn(slot, &slot->exports_obj);
-  }
-
-  return free_idx + 1;
+  napi_addon_register_func reg = g_pending_reg;
+  void *sym = b8g_lib_sym_data(lib, "napi_register_module_v1");
+  if (sym) memcpy(&reg, &sym, sizeof(reg));
+  g_pending_reg = NULL;
+  if (reg) (void)reg(s, &s->exports_obj);
+  return idx + 1;
 }
 
-int32_t b8g_node_abi_export_count(int32_t handle) {
-  struct napi_env__ *slot = b8g_get_slot(handle);
-  if (slot == NULL) {
-    return -1;
-  }
-  return slot->export_count;
+int32_t b8g_node_abi_export_count(int32_t h) {
+  struct napi_env__ *s = get_slot(h);
+  return s ? s->export_count : -1;
 }
 
-double b8g_node_abi_call_f64(int32_t handle, const char *fn_name, double a0,
-                             double a1) {
-  struct napi_env__ *slot = b8g_get_slot(handle);
-  if (slot == NULL || fn_name == NULL) {
-    return 0.0;
+double b8g_node_abi_call_f64(int32_t h, const char *fn, double a0, double a1) {
+  struct napi_env__ *s = get_slot(h);
+  if (!s || !fn) return 0.0;
+  export_t *e = NULL;
+  for (int32_t i = 0; i < s->export_count && !e; ++i) {
+    if (strcmp(s->exports[i].name, fn) == 0) e = &s->exports[i];
   }
+  if (!e || !e->cb) return 0.0;
 
-  b8g_export_entry_t *entry = NULL;
-  for (int32_t i = 0; i < slot->export_count; ++i) {
-    if (strcmp(slot->exports[i].name, fn_name) == 0) {
-      entry = &slot->exports[i];
-      break;
-    }
-  }
-  if (entry == NULL || entry->cb == NULL) {
-    return 0.0;
-  }
+  size_t saved = s->val_count;
+  napi_value v0 = alloc_val(s, VAL_NUM), v1 = alloc_val(s, VAL_NUM);
+  if (!v0 || !v1) { s->val_count = saved; return 0.0; }
+  v0->num = a0; v1->num = a1;
 
-  size_t saved_value_count = slot->value_count;
-  napi_value v0 = b8g_alloc_value(slot, b8g_val_double);
-  napi_value v1 = b8g_alloc_value(slot, b8g_val_double);
-  if (v0 == NULL || v1 == NULL) {
-    slot->value_count = saved_value_count;
-    return 0.0;
-  }
-  v0->num = a0;
-  v1->num = a1;
-
-  struct napi_callback_info__ info;
-  memset(&info, 0, sizeof(info));
-  info.argc = 2;
-  info.argv[0] = v0;
-  info.argv[1] = v1;
-  info.this_arg = &slot->exports_obj;
-  info.data = entry->data;
-
-  napi_value ret = entry->cb(slot, &info);
-  double result = 0.0;
-  if (ret != NULL && ret->kind == b8g_val_double) {
-    result = ret->num;
-  }
-
-  slot->value_count = saved_value_count;
-  return result;
+  struct napi_callback_info__ info = { 2u, { v0, v1, NULL, NULL, NULL, NULL, NULL, NULL }, &s->exports_obj, e->data };
+  napi_value ret = e->cb(s, &info);
+  double out = (ret && ret->kind == VAL_NUM) ? ret->num : 0.0;
+  s->val_count = saved;
+  return out;
 }
 
-int32_t b8g_node_abi_has_symbol(int32_t handle, const char *sym_name) {
-  struct napi_env__ *slot = b8g_get_slot(handle);
-  if (slot == NULL || sym_name == NULL || sym_name[0] == '\0') {
-    return 0;
-  }
-  return b8g_dl_sym(slot->lib, sym_name) != NULL ? 1 : 0;
+int32_t b8g_node_abi_has_symbol(int32_t h, const char *sym) {
+  struct napi_env__ *s = get_slot(h);
+  return (s && sym && sym[0] && b8g_lib_sym_data(s->lib, sym) != NULL) ? 1 : 0;
 }
 
-void b8g_node_abi_unload_module(int32_t handle) {
-  struct napi_env__ *slot = b8g_get_slot(handle);
-  if (slot == NULL) {
-    return;
-  }
-  b8g_dl_close(slot->lib);
-  memset(slot, 0, sizeof(*slot));
+void b8g_node_abi_unload_module(int32_t h) {
+  struct napi_env__ *s = get_slot(h);
+  if (!s) return;
+#if defined(_WIN32)
+  FreeLibrary(s->lib);
+#else
+  dlclose(s->lib);
+#endif
+  memset(s, 0, sizeof(*s));
 }
