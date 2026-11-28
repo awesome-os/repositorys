@@ -5,7 +5,7 @@ Zero-duplication index of the five canonical StealifyLang (`.mts`) modules repla
 | Canonical Module | Replaces C/C++ Duplication In | Key Exports |
 | :--- | :--- | :--- |
 | [`sysroot/policy.mts`](../../../sysroot/policy.mts) | `sysroot/src/policy-*.h`, `policy.hpp`, `oci-run.h` | `policyMeetMask`, `policyAllowsCaps`, `policyAdmissible` |
-| [`compiler/holo-compiler/holo-index.mts`](../../../compiler/holo-compiler/holo-index.mts) | `holo-index.bin` | `initHeader`, `isValidHeader`, `entryOffset`, `poolBoundsOk`, `entryCompare`, `bsearchMid`, `shouldStampBinaryIndex` |
+| [`compiler/holo-compiler/holo-index.mts`](../../../compiler/holo-compiler/holo-index.mts) | `volume.b8g` | `initHeader`, `isValidHeader`, `entryOffset`, `poolBoundsOk`, `entryCompare`, `bsearchMid`, `shouldStampBinaryIndex` |
 | [`compiler/holo-compiler/holo-gate.mts`](../../../compiler/holo-compiler/holo-gate.mts) | `holo-compiler.c`, `oci-build.h`, `oci-run.h` | `classifyArtifact`, `gateRebuildPlan`, `guardVerdict` |
 | [`abi-negotiator.mts`](./abi-negotiator.mts) | `b8g-abi.h`, `b8g-abi.hpp`, `b8g-abi-node.c` | `vtableCompatible`, `descriptorCompatible` |
 | [`quaternion-lock.mts`](./quaternion-lock.mts) | `b8g-isa.h`, `b8g-cpu.c` | `quatNormSq`, `quatMulW`, `quatIsUnit` |

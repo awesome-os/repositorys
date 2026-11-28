@@ -10,8 +10,19 @@ Pure freestanding C11/C++11 interface dispatch ABI and capability-dispatch micro
 | [`b8g-kernel-test.c`](b8g-kernel-test.c) | Standalone host test suite (10 suites). |
 | [`b8g-isa.h`](b8g-isa.h) | Capability-native 32-bit `b8g-b8g` ISA specification (16 general + 16 sealed capability registers). |
 | [`b8g-cpu.c`](b8g-cpu.c) | Reference freestanding `b8g-b8g` CPU emulator + test ([`b8g-cpu-test.c`](b8g-cpu-test.c)). |
+| [`boot/b8g-boot.h`](boot/b8g-boot.h) | Shared freestanding `.b8g` Volume boot core (`0` libc) reused by UEFI and Linux OCI boot adapters. |
+| [`boot/uefi-boot.c`](boot/uefi-boot.c) | Bare-metal UEFI x86_64 PE32+ boot adapter (`holo-boot.efi` / `BOOTX64.EFI`, verified live on Hyper-V Gen 2). |
+| [`boot/linux-boot.c`](boot/linux-boot.c) | Freestanding Linux x86_64 static ELF boot adapter (`holo-boot.elf`, 4 raw syscalls, `FROM scratch`, verified live on `wslc`). |
 | [`linker.ld`](linker.ld) | RISC-V 64 OpenSBI S-mode linker script (`0x80200000`). |
 | [`ARCHITECTURAL_EXPLAINER.md`](ARCHITECTURAL_EXPLAINER.md) | Architecture overview. |
+
+## Aligned Boot Stack (`kernel/boot/`)
+Materialize and boot the exact same `.b8g` Volume across host, bare-metal UEFI, and Linux OCI containers via `holo-boot`:
+```powershell
+..\compiler\out\oci\bin\holo-boot.exe ..\compiler\out\boot\init.b8g
+..\compiler\out\oci\bin\holo-boot.exe --uefi ..\compiler\out\boot\init.b8g --out=..\compiler\out\boot\awesome-os.iso
+..\compiler\out\oci\bin\holo-boot.exe --libcontainer ..\compiler\out\boot\init.b8g --out=..\compiler\out\boot\awesome-os-wslc.tar
+```
 
 ## Build & Verify (LLVM/Clang)
 ```powershell
