@@ -48,6 +48,7 @@
               "application/vnd.b8g.cas-blob.v1",
               "application/vnd.b8g.arena-image.v3",
               "application/vnd.b8g.arena-checkpoint.v3",
+              "application/vnd.b8g.isa.v1",
               "application/wasm"
             ]
           },
@@ -66,6 +67,7 @@
         "app.b8g.upstream.tree": { "type": "string" },
         "app.b8g.abi.magic": { "type": "string" },
         "app.b8g.abi.schema_hash": { "type": "string" },
+        "app.b8g.target": { "type": "string" },
         "app.b8g.interface.module": { "type": "string" },
         "app.b8g.interface.abi_version": { "type": "string" },
         "app.b8g.policy.display": { "type": "string" },

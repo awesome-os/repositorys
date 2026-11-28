@@ -20,6 +20,25 @@ See the full runnable example in [`docs/examples/js-cc-template.mts`](./examples
 
 ---
 
+## Universal 156-Byte `b8g-b8g` Mem-Container (0 C · 0 LLVM · 0 DLL)
+
+Compile any erasable StealifyLang `.mts` module directly into a portable, self-describing **156-byte `b8g-b8g` Mem-Container** — **0 C, 0 LLVM, 0 DLL** — and execute it with SHA-512 verification:
+
+```powershell
+$bin = "E:\awesome-os-repositorys\compiler\out\oci\bin"
+
+# Compile sysroot/policy.mts directly to native b8g-b8g ISA (156-byte OCI 1.1 container)
+& "$bin\holo-build.exe" --target=b8g-b8g sysroot\policy.mts `
+  --module=b8g_policy `
+  --out=sysroot\.awesome-oci\b8g-policy
+
+# Execute directly from the verified mem-container
+& "$bin\holo-run.exe" sysroot\.awesome-oci\b8g-policy policyAllowsCaps 15 5
+# => 1
+```
+
+---
+
 ## How It Works (3 Clean Layers)
 
 1. **Native Component (`.c` / `.cpp`):** Exports a single `COMPONENT_MODULE(name, init_fn)` descriptor with typed methods.
@@ -73,11 +92,18 @@ You immediately see its SHA-512 digest, ABI version, exported constants, and exa
   | Set-Content -Encoding utf8 interface\stealify-lang\.awesome-oci\stealify_demo.gen.mts
 ```
 
-This generates a pure ES/TS module with direct top-level exports:
+This generates a pure ES/TS module exposing both an idiomatic class (`StealifyDemo`) and direct top-level exports:
 
 ```ts
-export const version: number = _m.version;
-export const lang: string = _m.lang;
+export class StealifyDemo {
+  static readonly module = 'stealify_demo';
+  static readonly abiVersion = 2;
+  static readonly digest = 'sha512:...';
+  readonly version: number;
+  readonly lang: string;
+  add(arg0: number, arg1: number): number { /* ... */ }
+  greet(arg0: string): string { /* ... */ }
+}
 export const add: (arg0: number, arg1: number) => number = _m.add;
 export const greet: (arg0: string) => string = _m.greet;
 ```
@@ -96,12 +122,20 @@ registerB8gNodeHost({
   },
 });
 
-// 2. Import the pure, runtime-agnostic `.mts` module and call native functions directly
-const { version, lang, add, greet } = await import(
-  '../../interface/stealify-lang/.awesome-oci/stealify_demo.gen.mts'
+// 2. Import the idiomatic OCI-generated JS/TS class and call native methods directly
+const { StealifyDemo, add, greet } = await import(
+  '../../interface/stealify-lang/.awesome-oci/stealify-demo/stealify_demo.mts'
 );
 
-console.log({ version, lang, sum: add(40, 2), msg: greet('js-ecosystem') });
+const demo = new StealifyDemo();
+console.log({
+  module: StealifyDemo.module,
+  version: demo.version,
+  lang: demo.lang,
+  sum: demo.add(40, 2),
+  msg: demo.greet('js-ecosystem'),
+  direct: [add(20, 22), greet('functional')],
+});
 ```
 
 Run it directly in Node.js (22+ / 26+):

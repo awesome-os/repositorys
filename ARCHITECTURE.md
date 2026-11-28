@@ -141,6 +141,16 @@ AwesomeOs collapses Docker's separate Volume, Package, Image, and Container conc
 - **Native Non-C Path (`--target=b8g-b8g`):** `stealify-cc --target=b8g-b8g sysroot/policy.mts -o policy.b8g` lowers StealifyLang directly to 32-bit `b8g-b8g` machine instructions (including 1-cycle hardware `B8G_OP_GATE`), bypassing C and LLVM completely.
 - **Silicon Bridge (`b8g-c`):** Today's x86_64/aarch64/riscv64/wasm32 hardware is bridged via `b8g-c` (C11) + LLVM 22 so every StealifyLang module runs at full native speed today while evolving cleanly into the non-C `b8g-b8g` era.
 
+### 5.3 Universal `b8g-b8g` Mem-Containers (`application/vnd.b8g.isa.v1`) + Thin Host Stubs
+
+Build **ONCE** for `--target=b8g-b8g` to produce a **156-byte** OCI 1.1 Mem-Container (`application/vnd.b8g.isa.v1`) with **0 C, 0 LLVM, and 0 DLL** — one architecture-independent SHA-512 artifact that scales across three execution tiers without recompiling:
+
+| Tier | Execution Engine | Characteristics |
+| :--- | :--- | :--- |
+| **Tier-0 (Today)** | ~15 KB freestanding `b8g-cpu` thin host stub ([`kernel/b8g-cpu.c`](kernel/b8g-cpu.c), embedded in `holo-run`) | Runs any `application/vnd.b8g.isa.v1` Mem-Container directly on x86_64, aarch64, riscv64, or wasm32 with zero host SDKs or dynamic libraries. |
+| **Tier-1** | Template JIT | Lowers `b8g-b8g` 32-bit machine words directly to host native registers on load (still 0 C, 0 LLVM). |
+| **Tier-2** | Native `b8g-b8g` silicon | Executes the exact same OCI Mem-Container directly in hardware with 1-cycle `B8G_OP_GATE` capability checks. |
+
 ---
 
 ## 6. Self-Hosting Bootstrap & Verification Commands
@@ -168,4 +178,8 @@ cd ..
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-policy-test.c -o sysroot\policy-test.exe; .\sysroot\policy-test.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinterface\core\wasi kernel\b8g-kernel.c sysroot\b8g-si.c interface\core\wasi\wasi-host.c interface\core\wasi\wasi-test.c -o interface\core\wasi\wtest.exe; .\interface\core\wasi\wtest.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c interface\core\b8g-kernel\example\demo-component.c interface\core\b8g-kernel\example\host-bridge.c -o interface\core\b8g-kernel\example\htest.exe; .\interface\core\b8g-kernel\example\htest.exe
+
+# 5. Build ONCE & run a universal b8g-b8g OCI 1.1 Mem-Container (0 C, 0 LLVM, 0 DLL; Tier-0 ~15 KB b8g-cpu stub)
+.\compiler\out\oci\bin\holo-build.exe --target=b8g-b8g kernel\ring-dispatch.mts --module=ring_dispatch --out=kernel\.awesome-oci\ring-dispatch-b8g
+.\compiler\out\oci\bin\holo-run.exe kernel\.awesome-oci\ring-dispatch-b8g ringPending 2 10
 ```

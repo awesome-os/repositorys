@@ -62,6 +62,17 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
         p += 8;
         char fname[64];
         if (!sl_read_ident(&p, fname, sizeof(fname))) break;
+        char param1[64] = {0}, param2[64] = {0};
+        sl_skip_ws(&p);
+        if (*p == '(') {
+          p++;
+          sl_read_ident(&p, param1, sizeof(param1));
+          while (*p && *p != ',' && *p != ')') p++;
+          if (*p == ',') {
+            p++;
+            sl_read_ident(&p, param2, sizeof(param2));
+          }
+        }
         while (*p && *p != '{') p++;
         if (*p == '{') {
           p++;
@@ -89,7 +100,11 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
           } else if (strstr(body, " + ") != NULL) {
             code[count++] = b8g_insn(B8G_OP_ADD, 0u, 1u, 2u, 0u);
           } else if (strstr(body, " - ") != NULL) {
-            code[count++] = b8g_insn(B8G_OP_SUB, 0u, 1u, 2u, 0u);
+            /* Respect non-commutative operand order (e.g. `tail - head` -> r2 - r1) */
+            const char *minus = strstr(body, " - ");
+            const char *p2_pos = param2[0] ? strstr(body, param2) : NULL;
+            bool swapped = (p2_pos != NULL && p2_pos < minus);
+            code[count++] = b8g_insn(B8G_OP_SUB, 0u, swapped ? 2u : 1u, swapped ? 1u : 2u, 0u);
           } else if (strstr(body, " * ") != NULL) {
             code[count++] = b8g_insn(B8G_OP_MUL, 0u, 1u, 2u, 0u);
           } else {

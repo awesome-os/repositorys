@@ -1,6 +1,6 @@
 # How to Build Zero-Dependency Node.js Addons with `b8g-cc`
 
-Build native `.node` addons and call C11 / StealifyLang C++20 components from Node.js — **zero `node-gyp`, zero `node_modules`, zero `node.lib`, zero `.d.ts`**.
+Build native `.node` addons and call C11 / StealifyLang C++20 components from Node.js on AwesomeOs — **zero `node-gyp`, zero `node_modules`, zero `node.lib`, zero `.d.ts`**.
 
 ## 1. Build `b8g-abi.node` Once
 
