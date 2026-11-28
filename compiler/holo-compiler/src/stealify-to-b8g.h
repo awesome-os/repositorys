@@ -120,6 +120,32 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
   }
 
   if (e->kind == SL_E_CALL) {
+    /* Torque-style raw b8g-b8g hardware ISA intrinsics (1-cycle direct emit) */
+    if (strcmp(e->name, "b8gGate") == 0 && e->arg_count == 2) {
+      uint32_t ra = (tmp == dst) ? (tmp + 1u) : tmp;
+      uint32_t rb = ra + 1u;
+      cg_emit_expr(cg, e->args[0], ra, ra);
+      cg_emit_expr(cg, e->args[1], rb, rb);
+      cg_emit(cg, b8g_insn(B8G_OP_GATE, dst, ra, rb, 0u));
+      return;
+    }
+    if (strcmp(e->name, "b8gKick") == 0 && e->arg_count == 1 &&
+        cg->prog->exprs[e->args[0]].kind == SL_E_NUM) {
+      uint32_t imm = (uint32_t)(cg->prog->exprs[e->args[0]].num & 0x3FFFu);
+      cg_emit(cg, b8g_insn(B8G_OP_KICK, dst, 0u, 0u, imm));
+      return;
+    }
+    if (strcmp(e->name, "b8gAsm") == 0 && e->arg_count == 5) {
+      uint32_t op  = (uint32_t)cg->prog->exprs[e->args[0]].num;
+      uint32_t rd  = (uint32_t)cg->prog->exprs[e->args[1]].num;
+      uint32_t ra  = (uint32_t)cg->prog->exprs[e->args[2]].num;
+      uint32_t rb  = (uint32_t)cg->prog->exprs[e->args[3]].num;
+      uint32_t imm = (uint32_t)cg->prog->exprs[e->args[4]].num;
+      cg_emit(cg, b8g_insn(op, rd, ra, rb, imm));
+      if (rd != dst) cg_emit(cg, b8g_insn(B8G_OP_MOV, dst, rd, 0u, 0u));
+      return;
+    }
+
     /* Evaluate arguments into temporary registers first, then place into r1..rN */
     int argc = e->arg_count;
     uint32_t arg_tmps[SL_AST_MAX_CALL_ARGS];

@@ -2,10 +2,12 @@
 /**
  * interface/stealify-lang/types.mts
  *
- * Zero-cost erasable machine scalar aliases for StealifyLang `.mts` sources.
- * Erased completely in JS/Node dev mode; lowered to exact C11 integer/float
- * widths (`int32_t`, `uint32_t`, `int64_t`, `uint64_t`, `double`, `bool`) by
- * `holo-build`.
+ * Zero-cost erasable machine scalar aliases and Torque-style hardware ISA
+ * intrinsics for StealifyLang `.mts` sources.
+ *
+ * - In JS/Node dev mode: scalar types erase cleanly, and `b8gGate` runs as JS.
+ * - In `stealify-cc --target=b8g-b8g`: `b8gGate`, `b8gKick`, and `b8gAsm`
+ *   lower directly to single 32-bit `b8g-b8g` hardware instructions.
  */
 export type bool = boolean;
 export type i32 = number;
@@ -13,3 +15,25 @@ export type u32 = number;
 export type i64 = number;
 export type u64 = number;
 export type f64 = number;
+
+/** 1-cycle hardware capability gate (`B8G_OP_GATE` on `b8g-b8g`). */
+export function b8gGate(callerMask: u64, reqMask: u64): u32 {
+  return ((callerMask & reqMask) ^ reqMask) === 0 ? 1 : 0;
+}
+
+/** 1-cycle hardware Mode B ring kick (`B8G_OP_KICK` on `b8g-b8g`). */
+export function b8gKick(maxOps: u32): u32 {
+  return maxOps;
+}
+
+/** Raw 32-bit `b8g-b8g` instruction emit (`b8g_insn(op, rd, ra, rb, imm14)`). */
+export function b8gAsm(
+  op: u32,
+  rd: u32,
+  ra: u32,
+  rb: u32,
+  imm14: u32,
+): u64 {
+  return ((op & 0x3f) << 26) | ((rd & 0xf) << 22) | ((ra & 0xf) << 18) |
+         ((rb & 0xf) << 14) | (imm14 & 0x3fff);
+}
