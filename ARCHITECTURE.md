@@ -38,7 +38,7 @@ AwesomeOs is a **RAM-only, capability-based, post-Neumann operating system**:
 Dependencies point strictly downward — no upward or cyclic imports:
 
 ```
-interface/     ← Legacy & ecosystem surfaces (WASI, holo-ffi, Node.js, V8, Sectium, holo-pm)
+interface/     ← Legacy & ecosystem boot adapters (WASI, Node.js, V8, Sectium)
     ↓
 sysroot/       ← ONE sysroot: b8g-c + 5-verb B8G-SI + 32-byte 7-tuple context gate (zero POSIX)
     ↓
@@ -157,10 +157,13 @@ Build **ONCE** for `--target=b8g-b8g` to produce a **156-byte** OCI 1.1 Mem-Cont
 
 ### 5.4 Aligned Boot Stack (`holo-boot`) & Content-Typed Flat CAS (`holo-ls`)
 
-- **One internal `.b8g` format, three boot targets:** [`kernel/boot/b8g-boot.h`](kernel/boot/b8g-boot.h) is the single freestanding boot core (`0` libc) shared across bare-metal UEFI and Linux OCI containers, booting the exact same `init.b8g` Volume everywhere:
-  - **Native host:** `holo-boot <init.b8g>` — runs `.b8g` directly on the host with zero wrapper.
-  - **Bare-metal UEFI (`uefi-boot`):** `holo-boot --uefi <init.b8g> --out=awesome-os.iso` — materializes `holo-boot.efi` (`14.3 KB` PE32+, [`kernel/boot/uefi-boot.c`](kernel/boot/uefi-boot.c)) + `init.b8g` into a bootable El Torito UEFI ISO (verified live on Hyper-V Gen 2).
+- **No separate `holo-ffi` or `holo-pm`:** Package management is simply the flat OCI 1.1 CAS (`holo-build --cas`, `holo-ls`, `holo-run`), and **FFI is just a host-runtime bootloader** that boots a `.b8g` Volume inside Node.js or V8.
+- **One internal `.b8g` format, five aligned bootloaders:** Every environment boots the exact same `.b8g` Volume via a thin target-specific boot adapter:
+  - **Native Host (`holo-boot`):** `holo-boot <init.b8g>` — runs `.b8g` directly on `b8g-cpu` / Tier-1 x86_64 JIT with zero wrapper.
+  - **Bare-Metal UEFI (`uefi-boot`):** `holo-boot --uefi <init.b8g> --out=awesome-os.iso` — materializes `holo-boot.efi` (`14.3 KB` PE32+, [`kernel/boot/uefi-boot.c`](kernel/boot/uefi-boot.c)) + `init.b8g` into an El Torito UEFI ISO (verified live on Hyper-V Gen 2).
   - **Legacy OCI / libcontainer (`libcontainer-boot`):** `holo-boot --libcontainer <init.b8g> --out=awesome-os-wslc.tar` — materializes `holo-boot.elf` (`12.4 KB` static ELF64, 4 raw Linux syscalls, [`kernel/boot/linux-boot.c`](kernel/boot/linux-boot.c)) + `init.b8g` into a `22.5 KB` `FROM scratch` OCI image (verified live on `wslc`).
+  - **Node.js Bootloader (`b8g-boot-node`):** [`interface/core/b8g-kernel/nodejs/`](interface/core/b8g-kernel/nodejs/nodejs.md) (`b8g-abi.node`) + `holo-jit.dll` — boots `.b8g` Volumes & `COMPONENT_MODULE`s directly inside Node.js (zero `node-gyp`, zero separate FFI layer).
+  - **V8 Isolate Bootloader (`b8g-boot-v8`):** `holo-build --target=v8` (`v8::CFunction` Fast-API) + [`interface/core/b8g-kernel/lo/node-abi/`](interface/core/b8g-kernel/lo/node-abi/node_abi_lo.c) — boots `.b8g` directly inside a V8 isolate with zero `api.js` / `gen.js` glue.
 - **Content-typed flat CAS (`bin` / `txt` / `exe` / `vol`):** `blobs/sha512/<sha512>` stays 100% flat and OCI 1.1 compliant (supporting default `dir`, `--cas=<store>` hardlink, and `--cas=<store> --store=flat` zero-copy drivers). Every blob is classified from its actual bytes — never from file extensions — into 4 fundamental kinds (`bin`, `txt`, `exe`, `vol`) stamped in OCI `app.b8g.kind` and `.b8g` entry metadata and displayed by `holo-ls <oci-dir | file.b8g | cas-dir>`. Richer formats (JSON schemas, media) live in OCI `mediaType` / `annotations`.
 
 ---
