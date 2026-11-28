@@ -380,9 +380,9 @@ static int cmd_pack_oci_tar(const char *elf_path, const char *vol_path, const ch
     return 1;
   }
 
-  /* 1. Build single FROM-scratch rootfs layer tar containing /b8g-boot + /init.b8g */
+  /* 1. Build single FROM-scratch rootfs layer tar containing /holo-boot + /init.b8g */
   tar_buf_t layer = { NULL, 0, 0 };
-  bool ok = tar_add_file(&layer, "b8g-boot", elf, elf_len, 0755u) &&
+  bool ok = tar_add_file(&layer, "holo-boot", elf, elf_len, 0755u) &&
             tar_add_file(&layer, "init.b8g", vol, vol_len, 0644u) &&
             tar_finish(&layer);
   free(elf); free(vol);
@@ -396,7 +396,7 @@ static int cmd_pack_oci_tar(const char *elf_path, const char *vol_path, const ch
   int cfg_len = snprintf(
       cfg_json, sizeof(cfg_json),
       "{\"architecture\":\"amd64\",\"os\":\"linux\","
-      "\"config\":{\"Entrypoint\":[\"/b8g-boot\"]},"
+      "\"config\":{\"Entrypoint\":[\"/holo-boot\"]},"
       "\"rootfs\":{\"type\":\"layers\",\"diff_ids\":[\"sha256:%s\"]}}\n",
       layer_sha);
   char cfg_sha[65] = {0};
@@ -454,6 +454,161 @@ static int cmd_pack_oci_tar(const char *elf_path, const char *vol_path, const ch
          tar_path, (unsigned long long)out.len);
   free(out.data);
   return 0;
+}
+
+/* ---- Native `holo-boot`: host .b8g boot + materialized --uefi / --libcontainer ---- */
+
+static const b8g_slab_entry_t *slab_find_fn(const uint8_t *vol, size_t vol_len,
+                                            const char *fn_name) {
+  if (!vol || vol_len < sizeof(b8g_slab_hdr_t)) return NULL;
+  const b8g_slab_hdr_t *h = (const b8g_slab_hdr_t *)vol;
+  if (h->magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || h->version != 3u) return NULL;
+  const b8g_slab_entry_t *ents = (const b8g_slab_entry_t *)(vol + sizeof(b8g_slab_hdr_t));
+  uint64_t want = holo_fnv1a64(fn_name);
+  uint64_t lo = 0u, hi = h->count;
+  while (lo < hi) {
+    uint64_t mid = lo + ((hi - lo) >> 1);
+    if (ents[mid].key_hash64 < want) lo = mid + 1u;
+    else if (ents[mid].key_hash64 > want) hi = mid;
+    else return &ents[mid];
+  }
+  return NULL;
+}
+
+static bool slab_run_fn(const uint8_t *vol, size_t vol_len, const char *fn_name,
+                        uint64_t a0, uint64_t a1, uint64_t *out) {
+  const b8g_slab_entry_t *e = slab_find_fn(vol, vol_len, fn_name);
+  if (!e || e->blob_len == 0u || e->blob_off + e->blob_len > vol_len) return false;
+  b8g_cpu_t cpu;
+  b8g_cpu_init(&cpu);
+  cpu.r[1] = a0;
+  cpu.r[2] = a1;
+  const uint32_t *code = (const uint32_t *)(vol + e->blob_off);
+  b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)(e->blob_len / 4u), 4096u);
+  if (trap != B8G_TRAP_HALTED) return false;
+  if (out) *out = cpu.r[0];
+  return true;
+}
+
+static bool holo_materialize_boot_stub(const char *root, bool is_uefi,
+                                       char *out_path, size_t cap) {
+  char boot_dir[640], bin_dir[640];
+  snprintf(boot_dir, sizeof(boot_dir), "%s%scompiler%sout%sboot",
+           root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR);
+  holo_mkdir(boot_dir);
+  snprintf(bin_dir, sizeof(bin_dir), "%s%scompiler%sout%soci%sbin",
+           root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR);
+  snprintf(out_path, cap, "%s%s%s", boot_dir, HOLO_SEP_STR,
+           is_uefi ? "holo-boot.efi" : "holo-boot.elf");
+  if (holo_exists(out_path)) return true;
+
+  const char *src = is_uefi ? "uefi-boot.c" : "linux-boot.c";
+  const char *tgt = is_uefi ? "x86_64-unknown-windows-msvc" : "x86_64-unknown-linux-none -fno-pic -fno-pie";
+  char o0[640], o1[640], o2[640], cmd[2048];
+  snprintf(o0, sizeof(o0), "%s%s.stub-0.o", boot_dir, HOLO_SEP_STR);
+  snprintf(o1, sizeof(o1), "%s%s.stub-1.o", boot_dir, HOLO_SEP_STR);
+  snprintf(o2, sizeof(o2), "%s%s.stub-2.o", boot_dir, HOLO_SEP_STR);
+
+  const char *files[3] = { src, "b8g-kernel.c", "b8g-cpu.c" };
+  const char *objs[3] = { o0, o1, o2 };
+  for (int i = 0; i < 3; ++i) {
+    snprintf(cmd, sizeof(cmd),
+             HOLO_CMD_OPEN "\"%s%sclang%s\" -target %s -ffreestanding -fno-stack-protector -mno-red-zone "
+             "-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -I\"%s%skernel\" -c \"%s%skernel%s%s%s%s\" -o \"%s\"" HOLO_CMD_CLOSE,
+             bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT, tgt, root, HOLO_SEP_STR,
+             root, HOLO_SEP_STR, HOLO_SEP_STR,
+             (i == 0) ? "boot" : "", (i == 0) ? HOLO_SEP_STR : "", files[i], objs[i]);
+    if (system(cmd) != 0) return false;
+  }
+  if (is_uefi) {
+    snprintf(cmd, sizeof(cmd),
+             HOLO_CMD_OPEN "\"%s%slld-link%s\" /subsystem:efi_application /entry:efi_main /nodefaultlib "
+             "/out:\"%s\" \"%s\" \"%s\" \"%s\"" HOLO_CMD_CLOSE,
+             bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT, out_path, o0, o1, o2);
+  } else {
+    snprintf(cmd, sizeof(cmd),
+             HOLO_CMD_OPEN "\"%s%sld.lld%s\" -static -nostdlib -s -e _start -o \"%s\" \"%s\" \"%s\" \"%s\"" HOLO_CMD_CLOSE,
+             bin_dir, HOLO_SEP_STR, HOLO_EXE_EXT, out_path, o0, o1, o2);
+  }
+  int rc = system(cmd);
+  remove(o0); remove(o1); remove(o2);
+  return rc == 0;
+}
+
+static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
+  const char *input = NULL, *out = NULL;
+  bool as_uefi = false, as_libcontainer = false;
+  for (int i = start; i < argc; ++i) {
+    if (strcmp(argv[i], "--uefi") == 0) as_uefi = true;
+    else if (strcmp(argv[i], "--libcontainer") == 0) as_libcontainer = true;
+    else if (strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;
+    else if (!input) input = argv[i];
+  }
+  if (!input) {
+    fprintf(stderr, "usage: holo-boot [--uefi | --libcontainer] <init.b8g | src.mts> [--out=<iso|tar>]\n");
+    return 1;
+  }
+
+  /* If given a .mts source directly, compile it to a temporary .b8g Volume */
+  char tmp_vol[640] = {0};
+  const char *vol_path = input;
+  if (host_has_suffix(input, ".mts") || host_has_suffix(input, ".ts")) {
+    snprintf(tmp_vol, sizeof(tmp_vol), "%s%scompiler%sout%sboot%s.holo-boot-tmp.b8g",
+             root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR);
+    if (cmd_pack_vol(input, tmp_vol) != 0) return 1;
+    vol_path = tmp_vol;
+  }
+
+  int rc = 0;
+  if (as_uefi || as_libcontainer) {
+    if (!out) {
+      fprintf(stderr, "holo-boot: missing --out=<%s>\n", as_uefi ? "out.iso" : "out.tar");
+      if (tmp_vol[0]) remove(tmp_vol);
+      return 1;
+    }
+    char stub_path[640];
+    if (!holo_materialize_boot_stub(root, as_uefi, stub_path, sizeof(stub_path))) {
+      fprintf(stderr, "holo-boot: failed materializing %s\n", as_uefi ? "holo-boot.efi" : "holo-boot.elf");
+      if (tmp_vol[0]) remove(tmp_vol);
+      return 1;
+    }
+    rc = as_uefi ? cmd_pack_iso(stub_path, vol_path, out)
+                 : cmd_pack_oci_tar(stub_path, vol_path, out);
+  } else {
+    size_t vlen = 0;
+    uint8_t *vol = read_bin_all(vol_path, &vlen);
+    if (!vol || vlen < sizeof(b8g_slab_hdr_t)) {
+      free(vol);
+      fprintf(stderr, "holo-boot: failed reading .b8g Volume %s\n", vol_path);
+      if (tmp_vol[0]) remove(tmp_vol);
+      return 1;
+    }
+    const b8g_slab_hdr_t *vh = (const b8g_slab_hdr_t *)vol;
+    printf("=======================================================\n");
+    printf(" AwesomeOs B8G Microkernel (Native Holo-Boot Host)\n");
+    printf("=======================================================\n");
+    printf("[boot]   loaded %s (%llu bytes, %llu fn blobs)\n",
+           vol_path, (unsigned long long)vlen, (unsigned long long)vh->count);
+    uint64_t r_init = 0, r_ready = 0, r_req = 0;
+    if (slab_run_fn(vol, vlen, "init", 0u, 0u, &r_init) &&
+        slab_run_fn(vol, vlen, "readiness", 0x23u, 0u, &r_ready) &&
+        r_init != 0u && r_ready != 0u &&
+        slab_run_fn(vol, vlen, "handleRequest", 10u, 12u, &r_req)) {
+      printf("[b8g]    init()                => %llu\n", (unsigned long long)r_init);
+      printf("[b8g]    readiness(0x23)       => %llu\n", (unsigned long long)r_ready);
+      printf("[b8g]    handleRequest(10, 12) => %llu\n", (unsigned long long)r_req);
+      (void)slab_run_fn(vol, vlen, "preStop", 0u, 0u, NULL);
+      (void)slab_run_fn(vol, vlen, "dispose", 0u, 0u, NULL);
+      printf("[ok]     AwesomeOs native holo-boot PASSED!\n");
+    } else {
+      fprintf(stderr, "[fail]   B8G lifecycle execution failed\n");
+      rc = 1;
+    }
+    free(vol);
+  }
+
+  if (tmp_vol[0]) remove(tmp_vol);
+  return rc;
 }
 
 /* ---- Flat-CAS `ls`: display `txt` / `bin` kind from metadata or content ---- */

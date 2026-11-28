@@ -81,10 +81,16 @@ int main(int argc, char **argv) {
     if (argc < 2) { fprintf(stderr, "usage: holo-ls <oci-dir | file.b8g | cas-dir>\n"); return 1; }
     return cmd_oci_ls(argv[1]);
   }
+  if (strncmp(prog, "holo-boot", 9) == 0) {
+    return cmd_holo_boot(root, argc, argv, 1);
+  }
 
   if (argc < 2) {
-    printf("usage: holo-compiler <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | ls <oci|vol.b8g|cas> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
+    printf("usage: holo-compiler <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | pack-oci-tar <elf> <vol.b8g> <out.tar> | boot [--uefi|--libcontainer] <vol.b8g|src.mts> [--out=F] | ls <oci|vol.b8g|cas> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
     return 1;
+  }
+  if (strcmp(argv[1], "boot") == 0) {
+    return cmd_holo_boot(root, argc, argv, 2);
   }
   if (strcmp(argv[1], "ls") == 0) {
     if (argc < 3) { fprintf(stderr, "usage: holo-compiler ls <oci-dir | file.b8g | cas-dir>\n"); return 1; }
