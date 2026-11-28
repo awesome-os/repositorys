@@ -9,10 +9,6 @@
 #ifndef HOLO_COMPILER_SRC_STEALIFY_TO_C11_H
 #define HOLO_COMPILER_SRC_STEALIFY_TO_C11_H
 
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "stealify-ast.h"
 
 static const char *sl_c_type(const char *t) {

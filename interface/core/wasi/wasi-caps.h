@@ -10,37 +10,14 @@
 #define B8G_INTERFACE_WASI_CAPS_H
 
 #include "b8g-si.h"
+#include "b8g-consts.h"
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
-/* WASI capability bits aliased directly onto B8G-SI capability bits. */
-#define B8G_WASI_CAP_STDIN       B8G_SI_CAP_STREAM_PULL
-#define B8G_WASI_CAP_STDOUT      B8G_SI_CAP_STREAM_PUSH
-#define B8G_WASI_CAP_STDERR      B8G_SI_CAP_STREAM_PUSH
-#define B8G_WASI_CAP_CLOCK_MONO  B8G_SI_CAP_TIME
-#define B8G_WASI_CAP_RANDOM      B8G_SI_CAP_ENTROPY
-#define B8G_WASI_CAP_FS_READ     B8G_SI_CAP_CAS_READ
-#define B8G_WASI_CAP_FS_WRITE    B8G_SI_CAP_STREAM_PUSH
-#define B8G_WASI_CAP_EXIT        B8G_SI_CAP_RELEASE
-
-/* WASI opcodes mapped 1:1 onto B8G-SI opcodes. */
-#define B8G_WASI_OP_FD_READ         B8G_SI_OP_STREAM_PULL
-#define B8G_WASI_OP_FD_WRITE        B8G_SI_OP_STREAM_PUSH
-#define B8G_WASI_OP_CLOCK_TIME_GET  B8G_SI_OP_TIME_NOW
-#define B8G_WASI_OP_RANDOM_GET      B8G_SI_OP_ENTROPY
-#define B8G_WASI_OP_PROC_EXIT       B8G_SI_OP_RELEASE
-
-/* Standard WASI Preview 1 errno values. */
-#define B8G_WASI_ESUCCESS     0u
-#define B8G_WASI_EACCES       2u
-#define B8G_WASI_EBADF        8u
-#define B8G_WASI_EFAULT       21u
-#define B8G_WASI_EINVAL       28u
-#define B8G_WASI_ENOSYS       52u
-#define B8G_WASI_EROFS        69u
-#define B8G_WASI_ENOTCAPABLE  76u
+/* All B8G_WASI_* capability bits, opcodes, and errno values live centrally in
+ * `sysroot/include/b8g-consts.h` (mirrored from `interface/stealify-lang/constants.mts`). */
 
 /* Maps a kernel + B8G-SI completion status to a WASI Preview 1 errno. */
 static inline uint16_t b8g_wasi_status_to_errno(uint32_t status) {

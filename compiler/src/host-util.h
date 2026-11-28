@@ -5,15 +5,7 @@
 #ifndef COMPILER_SRC_HOST_UTIL_H
 #define COMPILER_SRC_HOST_UTIL_H
 
-#if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
-#define _CRT_SECURE_NO_WARNINGS
-#endif
-
-#include <stdbool.h>
-#include <stddef.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
+#include "b8g-prelude.h"
 
 #if defined(_WIN32)
 #ifndef WIN32_LEAN_AND_MEAN

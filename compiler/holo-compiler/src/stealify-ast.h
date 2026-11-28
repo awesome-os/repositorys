@@ -6,20 +6,9 @@
 #ifndef HOLO_COMPILER_SRC_STEALIFY_AST_H
 #define HOLO_COMPILER_SRC_STEALIFY_AST_H
 
-#if defined(_WIN32) && !defined(_CRT_SECURE_NO_WARNINGS)
-#define _CRT_SECURE_NO_WARNINGS
-#endif
-
-#include <ctype.h>
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "../../src/host-util.h"
 
-#define SL_AST_MAX_CONSTS 128u
+#define SL_AST_MAX_CONSTS 256u
 #define SL_AST_MAX_FUNCS 64u
 #define SL_AST_MAX_PARAMS 16u
 #define SL_AST_MAX_STRUCTS 32u
@@ -1205,12 +1194,119 @@ static bool sl_parse_mts_unit(const char *path, sl_ast_prog_t *out,
   return ok;
 }
 
+/* Compile-time AST constant folder: pre-computes constant shifts, masks,
+ * arithmetic, and top-level `const` references before codegen. */
+static bool sl_is_param_name(const sl_ast_func_t *fn, const char *name) {
+  if (!fn) return false;
+  for (uint32_t i = 0; i < fn->param_count; ++i) {
+    if (strcmp(fn->params[i].name, name) == 0) return true;
+  }
+  return false;
+}
+
+static void sl_fold_expr(sl_ast_prog_t *prog, const sl_ast_func_t *fn, int idx) {
+  if (idx < 0 || idx >= prog->expr_count) return;
+  sl_expr_t *e = &prog->exprs[idx];
+  if (e->kind == SL_E_VAR) {
+    if (!sl_is_param_name(fn, e->name)) {
+      for (uint32_t i = 0; i < prog->const_count; ++i) {
+        if (strcmp(prog->consts[i].name, e->name) == 0) {
+          e->kind = SL_E_NUM;
+          e->num = prog->consts[i].val;
+          return;
+        }
+      }
+    }
+    return;
+  }
+  if (e->kind == SL_E_CALL) {
+    for (int a = 0; a < e->arg_count; ++a) sl_fold_expr(prog, fn, e->args[a]);
+    return;
+  }
+  if (e->kind != SL_E_BIN) return;
+
+  sl_fold_expr(prog, fn, e->left);
+  sl_fold_expr(prog, fn, e->right);
+  if (e->left < 0 || e->right < 0) return;
+  const sl_expr_t *le = &prog->exprs[e->left];
+  const sl_expr_t *re = &prog->exprs[e->right];
+  if (le->kind != SL_E_NUM || re->kind != SL_E_NUM) return;
+
+  uint64_t l = (uint64_t)le->num;
+  uint64_t r = (uint64_t)re->num;
+  int64_t res = 0;
+  switch (e->op) {
+    case SL_OP_ADD:  res = (int64_t)(l + r); break;
+    case SL_OP_SUB:  res = (int64_t)(l - r); break;
+    case SL_OP_MUL:  res = (int64_t)(l * r); break;
+    case SL_OP_BAND: res = (int64_t)(l & r); break;
+    case SL_OP_BOR:  res = (int64_t)(l | r); break;
+    case SL_OP_BXOR: res = (int64_t)(l ^ r); break;
+    case SL_OP_SHL:  res = (int64_t)(l << (r & 63u)); break;
+    case SL_OP_SHR:  res = (int64_t)(l >> (r & 63u)); break;
+    case SL_OP_EQ:   res = (l == r) ? 1 : 0; break;
+    case SL_OP_NE:   res = (l != r) ? 1 : 0; break;
+    case SL_OP_LT:   res = (l < r) ? 1 : 0; break;
+    case SL_OP_LE:   res = (l <= r) ? 1 : 0; break;
+    case SL_OP_GT:   res = (l > r) ? 1 : 0; break;
+    case SL_OP_GE:   res = (l >= r) ? 1 : 0; break;
+    case SL_OP_LAND: res = (l != 0u && r != 0u) ? 1 : 0; break;
+    case SL_OP_LOR:  res = (l != 0u || r != 0u) ? 1 : 0; break;
+  }
+  e->kind = SL_E_NUM;
+  e->num = res;
+  e->left = -1;
+  e->right = -1;
+}
+
+static void sl_fold_stmt(sl_ast_prog_t *prog, const sl_ast_func_t *fn, int idx) {
+  if (idx < 0 || idx >= prog->stmt_count) return;
+  sl_stmt_t *s = &prog->stmts[idx];
+  switch (s->kind) {
+    case SL_S_BLOCK:
+      for (int i = 0; i < s->count; ++i) sl_fold_stmt(prog, fn, s->stmts[i]);
+      return;
+    case SL_S_LET:
+      sl_fold_expr(prog, fn, s->init_expr);
+      return;
+    case SL_S_ASSIGN:
+    case SL_S_FIELD_ASSIGN:
+      sl_fold_expr(prog, fn, s->val_expr);
+      return;
+    case SL_S_IF:
+      sl_fold_expr(prog, fn, s->cond_expr);
+      sl_fold_stmt(prog, fn, s->then_stmt);
+      sl_fold_stmt(prog, fn, s->else_stmt);
+      return;
+    case SL_S_WHILE:
+      sl_fold_expr(prog, fn, s->cond_expr);
+      sl_fold_stmt(prog, fn, s->body_stmt);
+      return;
+    case SL_S_FOR:
+      sl_fold_stmt(prog, fn, s->init_stmt);
+      sl_fold_expr(prog, fn, s->cond_expr);
+      sl_fold_stmt(prog, fn, s->step_stmt);
+      sl_fold_stmt(prog, fn, s->body_stmt);
+      return;
+    case SL_S_RETURN:
+      sl_fold_expr(prog, fn, s->val_expr);
+      return;
+  }
+}
+
+static void sl_fold_prog(sl_ast_prog_t *prog) {
+  for (uint32_t i = 0; i < prog->func_count; ++i) {
+    sl_fold_stmt(prog, &prog->funcs[i], prog->funcs[i].body_stmt);
+  }
+}
+
 static bool sl_parse_mts_file(const char *path, sl_ast_prog_t *out) {
   if (path == NULL || out == NULL) return false;
   memset(out, 0, sizeof(*out));
   char visited[32][512];
   uint32_t visited_count = 0;
   if (!sl_parse_mts_unit(path, out, true, visited, &visited_count)) return false;
+  sl_fold_prog(out);
   sl_treeshake_prog(out);
   return true;
 }

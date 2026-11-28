@@ -98,3 +98,62 @@ export const B8G_POLICY_ERR_EPOCH_STALE: u32 = 8;
 export const B8G_POLICY_ERR_LOCALITY: u32 = 16;
 export const B8G_POLICY_ERR_PERSONA: u32 = 32;
 export const B8G_POLICY_ERR_TENANT: u32 = 64;
+
+/* --- Legacy WASI Preview 1 Compatibility (wasi-caps.h) --- */
+export const B8G_WASI_CAP_STDIN: u64 = 4;
+export const B8G_WASI_CAP_STDOUT: u64 = 2;
+export const B8G_WASI_CAP_STDERR: u64 = 2;
+export const B8G_WASI_CAP_CLOCK_MONO: u64 = 8;
+export const B8G_WASI_CAP_RANDOM: u64 = 16;
+export const B8G_WASI_CAP_FS_READ: u64 = 1;
+export const B8G_WASI_CAP_FS_WRITE: u64 = 2;
+export const B8G_WASI_CAP_EXIT: u64 = 32;
+
+export const B8G_WASI_OP_FD_READ: u32 = 3;
+export const B8G_WASI_OP_FD_WRITE: u32 = 2;
+export const B8G_WASI_OP_CLOCK_TIME_GET: u32 = 4;
+export const B8G_WASI_OP_RANDOM_GET: u32 = 5;
+export const B8G_WASI_OP_PROC_EXIT: u32 = 6;
+
+export const B8G_WASI_ESUCCESS: u32 = 0;
+export const B8G_WASI_EACCES: u32 = 2;
+export const B8G_WASI_EBADF: u32 = 8;
+export const B8G_WASI_EFAULT: u32 = 21;
+export const B8G_WASI_EINVAL: u32 = 28;
+export const B8G_WASI_ENOSYS: u32 = 52;
+export const B8G_WASI_EROFS: u32 = 69;
+export const B8G_WASI_ENOTCAPABLE: u32 = 76;
+
+/* --- B8G-ISA 32-bit Native Opcodes (b8g-isa.h) --- */
+export const B8G_OP_HALT: u32 = 0x00;
+export const B8G_OP_MOVI: u32 = 0x01;
+export const B8G_OP_ADD: u32 = 0x02;
+export const B8G_OP_SUB: u32 = 0x03;
+export const B8G_OP_MUL: u32 = 0x04;
+export const B8G_OP_AND: u32 = 0x05;
+export const B8G_OP_OR: u32 = 0x06;
+export const B8G_OP_XOR: u32 = 0x07;
+export const B8G_OP_MOV: u32 = 0x08;
+export const B8G_OP_SHL: u32 = 0x09;
+export const B8G_OP_SHR: u32 = 0x0A;
+export const B8G_OP_CLD: u32 = 0x10;
+export const B8G_OP_CST: u32 = 0x11;
+export const B8G_OP_CNARROW: u32 = 0x12;
+export const B8G_OP_CWIPE: u32 = 0x13;
+export const B8G_OP_GATE: u32 = 0x20;
+export const B8G_OP_KICK: u32 = 0x21;
+export const B8G_OP_JMP: u32 = 0x28;
+export const B8G_OP_BEQ: u32 = 0x29;
+export const B8G_OP_BNE: u32 = 0x2A;
+export const B8G_OP_BLT: u32 = 0x2B;
+export const B8G_OP_CALL: u32 = 0x2C;
+export const B8G_OP_RET: u32 = 0x2D;
+export const B8G_OP_QMUL: u32 = 0x30;
+export const B8G_OP_QCONJ: u32 = 0x31;
+
+/* --- RV64IM + custom-0 Hardware Adapter Opcodes --- */
+export const RV64_OP_REG: u32 = 0x33;
+export const RV64_OP_IMM: u32 = 0x13;
+export const RV64_OP_JALR: u32 = 0x67;
+export const RV64_OP_CUSTOM0: u32 = 0x0B;
+export const RV64_REG_BASE: u32 = 10;

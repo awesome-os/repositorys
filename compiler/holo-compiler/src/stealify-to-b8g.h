@@ -11,12 +11,6 @@
 #ifndef HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
 #define HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
 
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "b8g-isa.h"
 #include "stealify-ast.h"
 
@@ -104,6 +98,28 @@ static bool cg_lookup_field_offset(const b8g_cg_t *cg, const char *field_name,
   return false;
 }
 
+/* Emit any 64-bit compile-time constant into `dst` (1 insn when <= 14 bits). */
+static void cg_emit_u64(b8g_cg_t *cg, uint32_t dst, uint64_t val) {
+  if (val <= 0x3FFFu) {
+    cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, (uint32_t)val));
+    return;
+  }
+  int top = 0;
+  for (int s = 56; s >= 0; s -= 14) {
+    if (((val >> s) & 0x3FFFu) != 0u) { top = s; break; }
+  }
+  cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, (uint32_t)((val >> top) & 0x3FFFu)));
+  for (int s = top - 14; s >= 0; s -= 14) {
+    uint32_t chunk = (uint32_t)((val >> s) & 0x3FFFu);
+    cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 14u));
+    cg_emit(cg, b8g_insn(B8G_OP_SHL, dst, dst, 15u, 0u));
+    if (chunk != 0u) {
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, chunk));
+      cg_emit(cg, b8g_insn(B8G_OP_OR, dst, dst, 15u, 0u));
+    }
+  }
+}
+
 /* Emit expression into `dst`, using scratch regs starting at `tmp`. */
 static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp) {
   if (expr_idx < 0 || expr_idx >= cg->prog->expr_count || cg->error) {
@@ -113,7 +129,7 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
   const sl_expr_t *e = &cg->prog->exprs[expr_idx];
 
   if (e->kind == SL_E_NUM) {
-    cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, (uint32_t)(e->num & 0x3FFFu)));
+    cg_emit_u64(cg, dst, (uint64_t)e->num);
     return;
   }
 
@@ -138,7 +154,7 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
       return;
     }
     if (cg_lookup_const(cg, e->name, &cval)) {
-      cg_emit(cg, b8g_insn(B8G_OP_MOVI, dst, 0u, 0u, (uint32_t)(cval & 0x3FFFu)));
+      cg_emit_u64(cg, dst, (uint64_t)cval);
       return;
     }
     fprintf(stderr, "stealify-to-b8g: unknown identifier '%s'\n", e->name);
