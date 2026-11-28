@@ -12,7 +12,7 @@
 #pragma once
 
 #include "b8g-abi.h"
-#include "../../src/host-util.h"
+#include "host-util.h"
 
 #if defined(_WIN32)
 typedef HMODULE holo_dl_t;

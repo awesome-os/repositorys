@@ -4,7 +4,7 @@
  */
 #pragma once
 
-#include "../../src/b8g-prelude.h"
+#include "b8g-prelude.h"
 
 typedef struct sha512_ctx {
   uint64_t h[8];

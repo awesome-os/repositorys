@@ -10,7 +10,7 @@
  */
 #pragma once
 
-#include "../../src/b8g-prelude.h"
+#include "b8g-prelude.h"
 #include "b8g-isa.h"
 
 #if defined(_WIN32)

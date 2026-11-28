@@ -11,8 +11,8 @@
 #pragma once
 
 #include "inspect-component.h"
-#include "stealify-to-c11.h"
-#include "stealify-to-b8g.h"
+#include "../stealify/stealify-to-c11.h"
+#include "../stealify/stealify-to-b8g.h"
 
 static long oci_file_size(const char *path) {
   FILE *f = fopen(path, "rb");

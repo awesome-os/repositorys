@@ -8,7 +8,7 @@
  */
 #pragma once
 
-#include "../../src/host-util.h"
+#include "host-util.h"
 #include "sha512.h"
 
 #include <sys/stat.h>

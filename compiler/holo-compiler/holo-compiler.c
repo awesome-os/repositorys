@@ -6,13 +6,13 @@
  * plain LLVM clang (`-std=c11 -O2 -Wall -Wextra -Wpedantic -Werror`) and uses
  * `oci-index.json` as the single source of truth.
  */
-#include "../src/host-util.h"
-#include "src/sha512.h"
-#include "src/oci-index.h"
-#include "src/oci-gate.h"
-#include "src/inspect-component.h"
-#include "src/oci-build.h"
-#include "src/oci-run.h"
+#include "host-util.h"
+#include "src/oci/sha512.h"
+#include "src/oci/oci-index.h"
+#include "src/oci/oci-gate.h"
+#include "src/oci/inspect-component.h"
+#include "src/oci/oci-build.h"
+#include "src/oci/oci-run.h"
 
 static const char *holo_basename(const char *p) {
   const char *s1 = strrchr(p, '/');

@@ -5,7 +5,7 @@
  */
 #pragma once
 
-#include "../../src/host-util.h"
+#include "host-util.h"
 
 enum {
   SL_AST_MAX_CONSTS = 256,
