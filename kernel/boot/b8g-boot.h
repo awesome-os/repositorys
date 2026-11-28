@@ -81,19 +81,75 @@ static const b8g_vol_entry_t *b8g_boot_vol_find(const uint8_t *vol, const char *
   return NULL;
 }
 
+typedef struct {
+  b8g_boot_print_fn print;
+  void *ctx;
+} b8g_boot_io_t;
+
+static uint32_t b8g_boot_stream_handler(void *vctx, b8g_ring_entry_t *entry, void *arena) {
+  b8g_boot_io_t *io = (b8g_boot_io_t *)vctx;
+  if (!io || !io->print || !entry || !arena) return B8G_STATUS_OK;
+  if (entry->opcode == B8G_SI_OP_STREAM_PUSH && entry->payload_len > 0u) {
+    char msg[128];
+    uint32_t n = entry->payload_len < 127u ? entry->payload_len : 127u;
+    const uint8_t *src = (const uint8_t *)arena + (entry->payload_off & 0xFFFu);
+    for (uint32_t i = 0; i < n; ++i) msg[i] = (char)src[i];
+    msg[n] = '\0';
+    io->print(io->ctx, msg);
+    entry->tag[0] = n;
+  }
+  return B8G_STATUS_OK;
+}
+
 static bool b8g_boot_vol_run_fn(const uint8_t *vol, const char *fn_name,
-                                uint64_t a0, uint64_t a1, uint64_t *out) {
+                                uint64_t a0, uint64_t a1, uint64_t *out,
+                                b8g_boot_io_t *io) {
   const b8g_vol_entry_t *e = b8g_boot_vol_find(vol, fn_name);
   if (!e || e->blob_len == 0u) return false;
+
+  static uint8_t s_arena_mem[4096];
+  static b8g_task_arena_t s_arena;
+  static b8g_ring_entry_t s_sq[4], s_cq[4];
+  memset(s_arena_mem, 0, sizeof(s_arena_mem));
+  memset(&s_arena, 0, sizeof(s_arena));
+  memset(s_sq, 0, sizeof(s_sq));
+  memset(s_cq, 0, sizeof(s_cq));
+  s_arena.magic = B8G_ARENA_MAGIC_V3;
+  s_arena.abi_version = B8G_ARENA_VERSION;
+  s_arena.state = B8G_TASK_STATE_LIVE;
+
+  b8g_cap_spec_t cap = {
+      1u, 0u, b8g_boot_stream_handler, io, 0x101u,
+      B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE
+  };
+  b8g_task_spec_t spec = {
+      B8G_TASK_SPEC_HEADER_INIT(0u, 0u), NULL, &cap, 1u, 1u
+  };
+  uint32_t tid = 0u;
+  (void)b8g_kernel_materialize(&g_b8g_kernel, &spec, NULL, 0u, &tid);
+
   b8g_cpu_t cpu;
   b8g_cpu_init(&cpu);
   cpu.r[1] = a0;
   cpu.r[2] = a1;
+  cpu.c[0].base = s_arena_mem;
+  cpu.c[0].len = sizeof(s_arena_mem);
+  cpu.c[0].mask = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
+  cpu.c[0].gen = 1u;
+  cpu.c[0].tag = true;
+  if (tid != 0u) b8g_cpu_attach_ring(&cpu, &g_b8g_kernel, tid, &s_arena, s_sq, s_cq, 4u);
+
   const uint32_t *code = (const uint32_t *)(vol + e->blob_off);
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)(e->blob_len / 4u), 4096u);
+  if (tid != 0u) (void)b8g_kernel_release(&g_b8g_kernel, tid);
   if (trap != B8G_TRAP_HALTED) return false;
   if (out) *out = cpu.r[0];
   return true;
+}
+
+static uint32_t b8g_boot_gate(void *ctx, uint64_t lock, uint64_t required_mask) {
+  (void)ctx; (void)lock; (void)required_mask;
+  return B8G_GATE_ALLOW;
 }
 
 static bool b8g_boot_run(const char *platform, const char *nl,
@@ -104,7 +160,11 @@ static bool b8g_boot_run(const char *platform, const char *nl,
   print(ctx, " AwesomeOs B8G Microkernel ("); print(ctx, platform); print(ctx, ")"); print(ctx, nl);
   print(ctx, "======================================================="); print(ctx, nl);
 
-  b8g_kernel_init(&g_b8g_kernel, NULL);
+  static const b8g_guard_vtable_t kBootGuard = {
+      { B8G_VTABLE_MAGIC_V3, B8G_GUARD_ABI_VERSION, (uint32_t)sizeof(b8g_guard_vtable_t), 0u, 0u, 0u },
+      NULL, b8g_boot_gate, NULL, NULL
+  };
+  b8g_kernel_init(&g_b8g_kernel, &kBootGuard);
   print(ctx, "[kernel] b8g-kernel initialized (0 libc, 0 runtime bloat)"); print(ctx, nl);
 
   if (!vol || vol_len < sizeof(b8g_vol_hdr_t)) {
@@ -124,16 +184,25 @@ static bool b8g_boot_run(const char *platform, const char *nl,
   b8g_boot_print_u64(print, ctx, vh->count);
   print(ctx, " fn blobs)"); print(ctx, nl);
 
+  b8g_boot_io_t io = { print, ctx };
   uint64_t r_init = 0, r_ready = 0, r_req = 0;
-  if (b8g_boot_vol_run_fn(vol, "init", 0u, 0u, &r_init) &&
-      b8g_boot_vol_run_fn(vol, "readiness", 0x23u, 0u, &r_ready) &&
-      r_init != 0u && r_ready != 0u &&
-      b8g_boot_vol_run_fn(vol, "handleRequest", 10u, 12u, &r_req)) {
+  bool ran_main = false;
+  if (b8g_boot_vol_run_fn(vol, "init", 0u, 0u, &r_init, &io) &&
+      b8g_boot_vol_run_fn(vol, "readiness", 0x23u, 0u, &r_ready, &io) &&
+      r_init != 0u && r_ready != 0u) {
     print(ctx, "[b8g]    init()                => "); b8g_boot_print_u64(print, ctx, r_init); print(ctx, nl);
     print(ctx, "[b8g]    readiness(0x23)       => "); b8g_boot_print_u64(print, ctx, r_ready); print(ctx, nl);
-    print(ctx, "[b8g]    handleRequest(10, 12) => "); b8g_boot_print_u64(print, ctx, r_req); print(ctx, nl);
+    if (b8g_boot_vol_run_fn(vol, "main", 0u, 0u, &r_req, &io)) {
+      print(ctx, "[b8g]    main()                => "); b8g_boot_print_u64(print, ctx, r_req); print(ctx, nl);
+      ran_main = true;
+    } else if (b8g_boot_vol_run_fn(vol, "handleRequest", 10u, 12u, &r_req, &io)) {
+      print(ctx, "[b8g]    handleRequest(10, 12) => "); b8g_boot_print_u64(print, ctx, r_req); print(ctx, nl);
+      ran_main = true;
+    }
+  }
+  if (ran_main) {
 
-    /* In-kernel holo-boot: materialize & run any embedded child `.b8g` (`kind == 3` / `vol`) */
+    /* In-kernel b8g-boot: materialize & run any embedded child `.b8g` (`kind == 3` / `vol`) */
     const b8g_vol_entry_t *ents = (const b8g_vol_entry_t *)(vol + sizeof(b8g_vol_hdr_t));
     for (uint64_t i = 0; i < vh->count; ++i) {
       if (ents[i].kind != 3u) continue;
@@ -144,32 +213,30 @@ static bool b8g_boot_run(const char *platform, const char *nl,
       const b8g_vol_hdr_t *ch = (const b8g_vol_hdr_t *)cv;
       if (ch->magic != (uint64_t)B8G_VTABLE_MAGIC_V3 || ch->version != 3u) continue;
 
-      /* Materialize an isolated b8g-kernel child task (zero-zombie release after run) */
-      static const b8g_task_spec_t kChildSpec = {
-          B8G_TASK_SPEC_HEADER_INIT(0u, 0u), NULL, NULL, 0u, 1u
-      };
-      uint32_t child_tid = 0u;
-      (void)b8g_kernel_materialize(&g_b8g_kernel, &kChildSpec, NULL, 0u, &child_tid);
-
       uint64_t cres = 0;
-      if (b8g_boot_vol_run_fn(cv, "policyAllowsCaps", 7u, 5u, &cres)) {
+      if (b8g_boot_vol_run_fn(cv, "main", 0u, 0u, &cres, &io)) {
+        print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
+        b8g_boot_print_u64(print, ctx, clen); print(ctx, " B, ");
+        b8g_boot_print_u64(print, ctx, ch->count);
+        print(ctx, " blobs) main() => ");
+        b8g_boot_print_u64(print, ctx, cres); print(ctx, nl);
+      } else if (b8g_boot_vol_run_fn(cv, "policyAllowsCaps", 7u, 5u, &cres, &io)) {
         print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
         b8g_boot_print_u64(print, ctx, clen); print(ctx, " B, ");
         b8g_boot_print_u64(print, ctx, ch->count);
         print(ctx, " blobs) policyAllowsCaps(7, 5) => ");
         b8g_boot_print_u64(print, ctx, cres); print(ctx, nl);
-      } else if (b8g_boot_vol_run_fn(cv, "init", 0u, 0u, &cres)) {
+      } else if (b8g_boot_vol_run_fn(cv, "init", 0u, 0u, &cres, &io)) {
         print(ctx, "[vol]    nested "); print(ctx, ents[i].name); print(ctx, ".b8g (");
         b8g_boot_print_u64(print, ctx, clen); print(ctx, " B, ");
         b8g_boot_print_u64(print, ctx, ch->count);
         print(ctx, " blobs) init() => ");
         b8g_boot_print_u64(print, ctx, cres); print(ctx, nl);
       }
-      if (child_tid != 0u) (void)b8g_kernel_release(&g_b8g_kernel, child_tid);
     }
 
-    (void)b8g_boot_vol_run_fn(vol, "preStop", 0u, 0u, NULL);
-    (void)b8g_boot_vol_run_fn(vol, "dispose", 0u, 0u, NULL);
+    (void)b8g_boot_vol_run_fn(vol, "preStop", 0u, 0u, NULL, &io);
+    (void)b8g_boot_vol_run_fn(vol, "dispose", 0u, 0u, NULL, &io);
     print(ctx, "[ok]     AwesomeOs B8G boot PASSED!"); print(ctx, nl);
     return true;
   }

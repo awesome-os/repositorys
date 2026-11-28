@@ -1,7 +1,8 @@
 # AwesomeOs User Guide — Why Everything Exists & The 3 Core Cycles
 
-> **Keep it simple:** You only need this 2-minute overview to build, pack, inspect, and boot
-> `.b8g` apps. Deep-dive kernel & ABI details live in [`ARCHITECTURE.md`](../ARCHITECTURE.md)
+> **Keep it simple:** As a user, you write and audit plain **StealifyLang** (`.mts`), compile
+> with `stealify-cc`, and inspect/boot `.b8g` with `b8g-ls` & `b8g-boot`. Raw systems tooling
+> (`b8g-cc`, `holo-compiler`) and deep kernel specs live in [`ARCHITECTURE.md`](../ARCHITECTURE.md)
 > for tech geeks — or let any LLM audit the whole ~13k-line codebase directly in seconds.
 
 ---

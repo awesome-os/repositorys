@@ -45,6 +45,7 @@ static void linux_print_cb(void *ctx, const char *ascii) {
   if (n > 0u) (void)sys_write(1, ascii, n);
 }
 
+__attribute__((force_align_arg_pointer))
 void _start(void) {
   long fd = sys_open("/init.b8g", 0 /* O_RDONLY */, 0);
   const uint8_t *vol_ptr = NULL;
