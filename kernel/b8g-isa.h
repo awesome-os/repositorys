@@ -18,33 +18,7 @@
 extern "C" {
 #endif
 
-typedef enum b8g_isa_op {
-  B8G_OP_HALT    = 0x00,
-  B8G_OP_MOVI    = 0x01, /* r[rd] = imm14                                   */
-  B8G_OP_ADD     = 0x02, /* r[rd] = r[ra] + r[rb]                           */
-  B8G_OP_SUB     = 0x03, /* r[rd] = r[ra] - r[rb]                           */
-  B8G_OP_MUL     = 0x04, /* r[rd] = r[ra] * r[rb]                           */
-  B8G_OP_AND     = 0x05, /* r[rd] = r[ra] & r[rb]                           */
-  B8G_OP_OR      = 0x06, /* r[rd] = r[ra] | r[rb]                           */
-  B8G_OP_XOR     = 0x07, /* r[rd] = r[ra] ^ r[rb]                           */
-  B8G_OP_MOV     = 0x08, /* r[rd] = r[ra]                                   */
-  B8G_OP_SHL     = 0x09, /* r[rd] = r[ra] << (r[rb] & 63)                   */
-  B8G_OP_SHR     = 0x0A, /* r[rd] = r[ra] >> (r[rb] & 63) (logical)         */
-  B8G_OP_CLD     = 0x10, /* r[rd] = *(u64*)(c[ra].base + r[rb] + imm14)     */
-  B8G_OP_CST     = 0x11, /* *(u64*)(c[ra].base + r[rb] + imm14) = r[rd]     */
-  B8G_OP_CNARROW = 0x12, /* c[rd] = c[ra] with mask &= r[rb]                */
-  B8G_OP_CWIPE   = 0x13, /* zero c[ra] RAM in place and clear c[ra].tag     */
-  B8G_OP_GATE    = 0x20, /* r[rd] = (((r[ra] & r[rb]) ^ r[rb]) == 0) ? 1:0  */
-  B8G_OP_KICK    = 0x21, /* r[rd] = kernel.kick_ring(max_ops = imm14)       */
-  B8G_OP_JMP     = 0x28, /* pc = imm14                                      */
-  B8G_OP_BEQ     = 0x29, /* if (r[ra] == r[rb]) pc = imm14                  */
-  B8G_OP_BNE     = 0x2A, /* if (r[ra] != r[rb]) pc = imm14                  */
-  B8G_OP_BLT     = 0x2B, /* if (r[ra] <  r[rb]) pc = imm14                  */
-  B8G_OP_CALL    = 0x2C, /* push (pc + 1) onto call_stack; pc = imm14       */
-  B8G_OP_RET     = 0x2D, /* if (call_sp == 0) HALTED; else pc = pop()       */
-  B8G_OP_QMUL    = 0x30, /* q[rd] = q[ra] * q[rb]  (Hamilton product on S^3)*/
-  B8G_OP_QCONJ   = 0x31  /* q[rd] = q[ra]*         (exact inverse on S^3)   */
-} b8g_isa_op_t;
+#include "../bootstrap-c/include/b8g-isa-ops.h"
 
 static inline uint32_t b8g_insn(uint32_t op, uint32_t rd, uint32_t ra,
                                 uint32_t rb, uint32_t imm14) {

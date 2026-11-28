@@ -86,7 +86,9 @@ typedef struct _EFI_GRAPHICS_OUTPUT_PROTOCOL EFI_GRAPHICS_OUTPUT_PROTOCOL;
 struct _EFI_GRAPHICS_OUTPUT_PROTOCOL {
   void *QueryMode;
   void *SetMode;
-  void *Blt;
+  EFI_STATUS (*Blt)(EFI_GRAPHICS_OUTPUT_PROTOCOL *, void *, uint32_t,
+                    uint64_t, uint64_t, uint64_t, uint64_t,
+                    uint64_t, uint64_t, uint64_t);
   EFI_GRAPHICS_OUTPUT_PROTOCOL_MODE *Mode;
 };
 
@@ -127,11 +129,19 @@ typedef struct {
 
 static b8g_fb_t g_fb;
 static bool g_fb_ready = false;
+static EFI_GRAPHICS_OUTPUT_PROTOCOL *g_gop = NULL;
+
+static void uefi_fb_flush(void) {
+  if (!g_fb_ready || !g_gop || !g_gop->Blt) return;
+  /* EfiBltVideoToVideo = 3: self-blit fence forces Hyper-V VMBus synthetic video flush. */
+  (void)g_gop->Blt(g_gop, NULL, 3u, 0u, 0u, 0u, 0u, g_fb.width, g_fb.height, 0u);
+}
 
 static void uefi_print_cb(void *ctx, const char *ascii) {
   if (!ascii) return;
   if (g_fb_ready) {
     b8g_fb_write(&g_fb, ascii);
+    uefi_fb_flush();
     return;
   }
   EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *con = (EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *)ctx;
@@ -174,9 +184,11 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
   EFI_FILE_PROTOCOL *root = NULL, *f = NULL;
   EFI_GRAPHICS_OUTPUT_PROTOCOL *gop = NULL;
   (void)SystemTable->BootServices->LocateProtocol(&gGop, NULL, (void **)&gop);
+  g_gop = gop;
 
   g_fb_ready = uefi_gop_init_fb(gop);
-  if (!g_fb_ready) con->ClearScreen(con);
+  if (g_fb_ready) uefi_fb_flush();
+  else con->ClearScreen(con);
 
   uint64_t vol_len = 0u;
   const uint8_t *vol_ptr = NULL;
@@ -194,14 +206,26 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
 
   bool ok = b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
                          vol_ptr, vol_len, "\\INIT.B8G");
-  if (g_fb_ready) b8g_fb_status_bar(&g_fb, ok);
+  if (g_fb_ready) {
+    b8g_fb_status_bar(&g_fb, ok);
+    uefi_fb_flush();
+  }
 
-  uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
+  uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [c] clear  [q] exit\r\n> ");
+  if (SystemTable->ConIn && SystemTable->ConIn->Reset) {
+    (void)SystemTable->ConIn->Reset(SystemTable->ConIn, false);
+  }
   for (;;) {
+    if (g_fb_ready) {
+      b8g_fb_draw_cursor(&g_fb, true);
+      uefi_fb_flush();
+    }
     uint64_t idx = 0;
     SystemTable->BootServices->WaitForEvent(1u, &SystemTable->ConIn->WaitForKey, &idx);
     EFI_INPUT_KEY key;
     if (SystemTable->ConIn->ReadKeyStroke(SystemTable->ConIn, &key) != 0) continue;
+    if (g_fb_ready) b8g_fb_draw_cursor(&g_fb, false);
+
     if (key.ScanCode == 0x17u || key.UnicodeChar == 27u ||
         key.UnicodeChar == 'q' || key.UnicodeChar == 'Q') {
       uefi_print_cb(con, "q\r\n");
@@ -211,13 +235,33 @@ EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
       uefi_print_cb(con, "l\r\n");
       (void)b8g_boot_ls("\r\n", uefi_print_cb, con, vol_ptr, vol_len);
       uefi_print_cb(con, "\r\n> ");
+    } else if (key.UnicodeChar == 'c' || key.UnicodeChar == 'C') {
+      if (g_fb_ready) {
+        b8g_fb_clear(&g_fb);
+        b8g_fb_status_bar(&g_fb, ok);
+        uefi_fb_flush();
+      } else {
+        con->ClearScreen(con);
+      }
+      uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [c] clear  [q] exit\r\n> ");
     } else if (key.UnicodeChar == 'r' || key.UnicodeChar == 'R') {
-      if (g_fb_ready) b8g_fb_clear(&g_fb);
-      else con->ClearScreen(con);
+      if (g_fb_ready) {
+        b8g_fb_clear(&g_fb);
+        uefi_fb_flush();
+      } else {
+        con->ClearScreen(con);
+      }
       ok = b8g_boot_run("Bare-Metal UEFI x86_64", "\r\n", uefi_print_cb, con,
                         vol_ptr, vol_len, "\\INIT.B8G");
-      if (g_fb_ready) b8g_fb_status_bar(&g_fb, ok);
-      uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [q] exit\r\n> ");
+      if (g_fb_ready) {
+        b8g_fb_status_bar(&g_fb, ok);
+        uefi_fb_flush();
+      }
+      uefi_print_cb(con, "\r\n[r] re-boot \\INIT.B8G  [l] b8g-ls \\INIT.B8G  [c] clear  [q] exit\r\n> ");
+    } else if (key.UnicodeChar >= 32u && key.UnicodeChar < 127u) {
+      char echo[2] = { (char)key.UnicodeChar, '\0' };
+      uefi_print_cb(con, echo);
+      uefi_print_cb(con, " ? (use r, l, c, q)\r\n> ");
     }
   }
   return 0;
