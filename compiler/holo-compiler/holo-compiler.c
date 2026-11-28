@@ -12,6 +12,7 @@
 #include "src/oci/oci-gate.h"
 #include "src/oci/inspect-component.h"
 #include "src/oci/oci-build.h"
+#include "src/oci/oci-volume.h"
 #include "src/oci/oci-run.h"
 
 static const char *holo_basename(const char *p) {
@@ -85,6 +86,14 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "run") == 0) {
     if (argc < 4) { fprintf(stderr, "usage: holo-compiler run <oci-dir> <method> [args...]\n"); return 1; }
     return cmd_oci_run(argv[2], argv[3], argc - 4, argv + 4);
+  }
+  if (strcmp(argv[1], "pack-vol") == 0) {
+    if (argc < 4) { fprintf(stderr, "usage: holo-compiler pack-vol <src.mts> <out.b8g-vol>\n"); return 1; }
+    return cmd_pack_vol(argv[2], argv[3]);
+  }
+  if (strcmp(argv[1], "pack-iso") == 0) {
+    if (argc < 5) { fprintf(stderr, "usage: holo-compiler pack-iso <BOOTX64.EFI> <init.b8g-vol> <out.iso>\n"); return 1; }
+    return cmd_pack_iso(argv[2], argv[3], argv[4]);
   }
   if (strcmp(argv[1], "inspect") == 0) {
     if (argc < 3) { fprintf(stderr, "usage: holo-compiler inspect <oci-dir | lib> [module] [--ts|--mts]\n"); return 1; }
