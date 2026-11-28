@@ -39,6 +39,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "../sysroot/include/b8g-consts.h"
+
 /* ========================================================================== */
 /* 0. Export / visibility                                                     */
 /* ========================================================================== */
@@ -54,7 +56,6 @@
 #define COMPONENT_IMPORT
 #endif
 
-#define COMPONENT_API_VERSION 2
 #define COMPONENT_EXPORT_API COMPONENT_EXPORT
 
 #ifdef __cplusplus
@@ -141,9 +142,8 @@ typedef struct component_buffer_info {
   size_t length;
 } component_buffer_info_t;
 
-/* Capability reference. Local or remote, always passed by value. */
-#define COMPONENT_CAP_FLAG_PIPELINED 0x1u
-#define COMPONENT_CAP_FLAG_REVOKED 0x2u
+/* Capability reference. Local or remote, always passed by value.
+ * COMPONENT_CAP_FLAG_* constants live centrally in `b8g-consts.h`. */
 
 typedef struct component_cap_ref {
   uint64_t instance_id;  /* owning instance / node (0 = local)              */
@@ -230,8 +230,6 @@ typedef int (*component_module_init_fn)(component_env_t *env,
                                         component_module_t *exports,
                                         const component_api_t *api);
 
-#define COMPONENT_MODULE_MAGIC 0x4C4F4142 /* 'LOAB' */
-
 /* The only thing a component exports (via `_register_<name>`). */
 typedef struct component_module_descriptor {
   uint32_t magic;   /* COMPONENT_MODULE_MAGIC */
@@ -277,12 +275,7 @@ typedef component_module_init_fn b8g_module_init_fn;
 /* 2. Versioned vtables: B8gAbiHeader                                         */
 /* ========================================================================== */
 
-/* "B8G3" header magic for append-only native vtables. Distinct from the
- * B8G_ARENA_V1 RAM-structure magic (0x33564742) that the kernel UAPI exposes
- * as B8G_ABI_MAGIC_V3, so the legacy macro name is intentionally not defined
- * here. */
-#define B8G_VTABLE_MAGIC_V3 0x42384733u
-#define B8G_VTABLE_HEADER_SIZE 32u
+/* "B8G3" header magic & size live centrally in `b8g-consts.h`. */
 
 /* Every native B8G vtable starts with this header at offset 0, then appends
  * function slots per version. A vN provider serves every consumer with
@@ -365,12 +358,7 @@ static inline bool b8g_module_descriptor_is_valid(const component_module_descrip
  * quaternion locking, back-propagated revocation chain) before every call.
  * Without a guard the kernel fails closed. */
 
-/* B8G_ARENA_V1 RAM-structure magic ("BGV3"), shared with the Holo-Linux UAPI. */
-#define B8G_ARENA_MAGIC_V3 0x33564742u
-#define B8G_ARENA_VERSION 3u
-
-#define B8G_TASK_STATE_UNUSED 0u
-#define B8G_TASK_STATE_LIVE 1u
+/* B8G_ARENA_V1 RAM-structure magic ("BGV3") and task states live in `b8g-consts.h`. */
 
 #if defined(__cplusplus)
 #define B8G_ALIGNAS(n) alignas(n)
@@ -419,24 +407,8 @@ typedef struct b8g_ring_entry_t {
   uint64_t tag[2];
 } b8g_ring_entry_t;
 
-/* Completion status written by the kernel. Handler-defined statuses should
- * be 0 (OK) or >= B8G_STATUS_USER. */
-#define B8G_STATUS_OK 0u
-#define B8G_STATUS_NO_CAP 1u  /* no live capability in that slot           */
-#define B8G_STATUS_DENIED 2u  /* guard refused this call                    */
-#define B8G_STATUS_REVOKED 3u /* guard reported the capability revoked      */
-#define B8G_STATUS_USER 16u
-
-/* Handler behind a capability slot. `task_arena` points at the submitting
- * task's 64-byte arena header. Returns the completion status. */
+/* Completion status & guard verdict constants live centrally in `b8g-consts.h`. */
 typedef uint32_t (*b8g_cap_handler_fn)(void *ctx, b8g_ring_entry_t *entry, void *task_arena);
-
-/* Guard verdicts. */
-#define B8G_GATE_ALLOW 0u
-#define B8G_GATE_DENY 1u    /* not now; the capability stays             */
-#define B8G_GATE_REVOKED 2u /* permanently invalid; kernel drops the slot */
-
-#define B8G_GUARD_ABI_VERSION 3u
 
 /* External guard, injected into the kernel. Versioned like every vtable. */
 typedef struct b8g_guard_vtable {
@@ -451,10 +423,7 @@ typedef struct b8g_guard_vtable {
   int32_t (*rollback)(void *ctx, uint32_t task_id, void *task_arena, size_t arena_size);
 } b8g_guard_vtable_t;
 
-/* Declarative task manifest (versioned by B8gAbiHeader). Tooling emits one
- * static const b8g_task_spec_t instead of imperative spawn/grant glue; the
- * kernel materializes it atomically (all-or-nothing, zero partial state). */
-#define B8G_TASK_SPEC_ABI_VERSION 3u
+/* Declarative task manifest (versioned by B8gAbiHeader, B8G_TASK_SPEC_ABI_VERSION in b8g-consts.h). */
 
 typedef struct b8g_cap_spec {
   uint32_t slot;          /* 0 = auto-assign, >=1 = pinned cap_handle slot */

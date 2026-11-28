@@ -193,8 +193,8 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
 
   for (uint32_t i = 0; i < prog->const_count; ++i) {
     const sl_ast_const_t *c = &prog->consts[i];
-    fprintf(fp, "#undef %s\nstatic const %s %s = (%s)(%lldLL);\n",
-            c->name, sl_c_type(c->ts_type), c->name, sl_c_type(c->ts_type),
+    fprintf(fp, "static const %s sl_const_%s = (%s)(%lldLL);\n",
+            sl_c_type(c->ts_type), c->name, sl_c_type(c->ts_type),
             (long long)c->val);
   }
   fprintf(fp, "\n");
@@ -245,7 +245,7 @@ static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name
   fprintf(fp, "  (void)env;\n  if (!b8g_api_is_compatible(api, 1)) return -1;\n  g_api = api;\n");
   for (uint32_t i = 0; i < prog->const_count; ++i) {
     if (!prog->consts[i].exported) continue;
-    fprintf(fp, "  api->%s(exports, \"%s\", %s);\n",
+    fprintf(fp, "  api->%s(exports, \"%s\", sl_const_%s);\n",
             sl_const_fn(prog->consts[i].ts_type), prog->consts[i].name, prog->consts[i].name);
   }
   for (uint32_t i = 0; i < prog->func_count; ++i) {

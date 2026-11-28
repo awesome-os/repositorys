@@ -12,6 +12,53 @@
 extern "C" {
 #endif
 
+/* --- 0. Component ABI v2, Versioned Vtables, Kernel Ring & B8G-SI --- */
+enum {
+  COMPONENT_API_VERSION      = 2,
+  COMPONENT_MODULE_MAGIC     = 0x4C4F4142, /* 'LOAB' */
+  COMPONENT_CAP_FLAG_PIPELINED = 1,
+  COMPONENT_CAP_FLAG_REVOKED   = 2,
+
+  B8G_VTABLE_MAGIC_V3        = 0x42384733, /* 'B8G3' */
+  B8G_VTABLE_HEADER_SIZE     = 32,
+  B8G_ARENA_MAGIC_V3         = 0x33564742, /* 'BGV3' */
+  B8G_ARENA_VERSION          = 3,
+  B8G_GUARD_ABI_VERSION      = 3,
+  B8G_TASK_SPEC_ABI_VERSION  = 3,
+
+  B8G_TASK_STATE_UNUSED      = 0,
+  B8G_TASK_STATE_LIVE        = 1,
+
+  B8G_STATUS_OK              = 0,
+  B8G_STATUS_NO_CAP          = 1,
+  B8G_STATUS_DENIED          = 2,
+  B8G_STATUS_REVOKED         = 3,
+  B8G_STATUS_USER            = 16,
+
+  B8G_GATE_ALLOW             = 0,
+  B8G_GATE_DENY              = 1,
+  B8G_GATE_REVOKED           = 2,
+
+  /* B8G-SI 5 orthogonal system verbs */
+  B8G_SI_CAP_CAS_READ        = 1,
+  B8G_SI_CAP_STREAM_PUSH     = 2,
+  B8G_SI_CAP_STREAM_PULL     = 4,
+  B8G_SI_CAP_TIME            = 8,
+  B8G_SI_CAP_ENTROPY         = 16,
+  B8G_SI_CAP_RELEASE         = 32,
+
+  B8G_SI_OP_CAS_READ         = 1,
+  B8G_SI_OP_STREAM_PUSH      = 2,
+  B8G_SI_OP_STREAM_PULL      = 3,
+  B8G_SI_OP_TIME_NOW         = 4,
+  B8G_SI_OP_ENTROPY          = 5,
+  B8G_SI_OP_RELEASE          = 6,
+
+  B8G_SI_ERR_EFAULT          = 1,
+  B8G_SI_ERR_READONLY        = 2,
+  B8G_SI_ERR_ENOSYS          = 3
+};
+
 /* --- 1. Execution Policy 7 Axes & Admissibility Bits --- */
 enum {
   /* ExecutionBoundary (B) */

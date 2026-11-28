@@ -11,12 +11,6 @@
 #ifndef HOLO_COMPILER_SRC_OCI_RUN_H
 #define HOLO_COMPILER_SRC_OCI_RUN_H
 
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "b8g-abi.h"
 #include "b8g-isa.h"
 #include "b8g-jit-x64.h"

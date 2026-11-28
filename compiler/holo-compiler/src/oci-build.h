@@ -11,12 +11,6 @@
 #ifndef HOLO_COMPILER_SRC_OCI_BUILD_H
 #define HOLO_COMPILER_SRC_OCI_BUILD_H
 
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "inspect-component.h"
 #include "stealify-to-c11.h"
 #include "stealify-to-b8g.h"

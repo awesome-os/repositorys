@@ -11,10 +11,7 @@
 #ifndef HOLO_COMPILER_SRC_B8G_JIT_X64_H
 #define HOLO_COMPILER_SRC_B8G_JIT_X64_H
 
-#include <stdbool.h>
-#include <stdint.h>
-#include <string.h>
-
+#include "../../src/b8g-prelude.h"
 #include "b8g-isa.h"
 
 #if defined(_WIN32)

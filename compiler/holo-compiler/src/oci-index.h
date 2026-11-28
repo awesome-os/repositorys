@@ -9,25 +9,20 @@
 #ifndef HOLO_COMPILER_SRC_OCI_INDEX_H
 #define HOLO_COMPILER_SRC_OCI_INDEX_H
 
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "../../src/host-util.h"
 #include "sha512.h"
+
+#define HOLO_SEP HOST_SEP
+#define HOLO_SEP_STR HOST_SEP_STR
+#define holo_exists(p) host_exists(p)
 
 #if defined(_WIN32)
 #include <sys/stat.h>
 #define HOLO_DEFAULT_LLVM_BIN "C:\\Program Files\\LLVM-22.1.8\\bin"
-#define HOLO_SEP '\\'
-#define HOLO_SEP_STR "\\"
 #define HOLO_EXE_EXT ".exe"
 #define holo_mkdir(p) _mkdir(p)
 #define holo_popen _popen
 #define holo_pclose _pclose
-#define holo_exists(p) host_exists(p)
 #define holo_hardlink(dst, src) (CreateHardLinkA((dst), (src), NULL) != 0)
 #define HOLO_CMD_OPEN  "\""
 #define HOLO_CMD_CLOSE "\""
@@ -35,13 +30,10 @@
 #include <dirent.h>
 #include <sys/stat.h>
 #define HOLO_DEFAULT_LLVM_BIN "/usr/bin"
-#define HOLO_SEP '/'
-#define HOLO_SEP_STR "/"
 #define HOLO_EXE_EXT ""
 #define holo_mkdir(p) mkdir((p), 0755)
 #define holo_popen popen
 #define holo_pclose pclose
-#define holo_exists(p) host_exists(p)
 #define holo_hardlink(dst, src) (link((src), (dst)) == 0)
 #define HOLO_CMD_OPEN  ""
 #define HOLO_CMD_CLOSE ""

@@ -12,12 +12,6 @@
 #ifndef HOLO_COMPILER_SRC_INSPECT_COMPONENT_H
 #define HOLO_COMPILER_SRC_INSPECT_COMPONENT_H
 
-#include <stdbool.h>
-#include <stdint.h>
-#include <stdio.h>
-#include <stdlib.h>
-#include <string.h>
-
 #include "b8g-abi.h"
 #include "../../src/host-util.h"
 

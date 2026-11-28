@@ -21,26 +21,8 @@
 extern "C" {
 #endif
 
-/* 5 orthogonal B8G-SI capability mask bits (checked by b8g_guard_vtable_t.gate). */
-#define B8G_SI_CAP_CAS_READ     (1ULL << 0)
-#define B8G_SI_CAP_STREAM_PUSH  (1ULL << 1)
-#define B8G_SI_CAP_STREAM_PULL  (1ULL << 2)
-#define B8G_SI_CAP_TIME         (1ULL << 3)
-#define B8G_SI_CAP_ENTROPY      (1ULL << 4)
-#define B8G_SI_CAP_RELEASE      (1ULL << 5)
-
-/* Ring opcodes (`b8g_ring_entry_t.opcode`). */
-#define B8G_SI_OP_CAS_READ      1u
-#define B8G_SI_OP_STREAM_PUSH   2u
-#define B8G_SI_OP_STREAM_PULL   3u
-#define B8G_SI_OP_TIME_NOW      4u
-#define B8G_SI_OP_ENTROPY       5u
-#define B8G_SI_OP_RELEASE       6u
-
-/* B8G-SI handler error codes (returned as `B8G_STATUS_USER + code`). */
-#define B8G_SI_ERR_EFAULT       1u /* arena slice out of bounds */
-#define B8G_SI_ERR_READONLY     2u /* write attempted on immutable blob/stream */
-#define B8G_SI_ERR_ENOSYS       3u /* unsupported verb for this capability */
+/* B8G_SI_CAP_*, B8G_SI_OP_*, and B8G_SI_ERR_* live centrally in `b8g-consts.h`
+ * (pulled in via `b8g-abi.h`). */
 
 /* Immutable content-addressed blob view (replaces read-only POSIX files). */
 typedef struct b8g_si_blob {
