@@ -30,7 +30,7 @@
  *   r0     = return value
  */
 static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8g_path) {
-  char *src = sl_read_text_file(mts_path);
+  char *src = host_read_text_file(mts_path);
   if (!src) {
     fprintf(stderr, "stealify-cc (b8g-b8g): failed to read %s\n", mts_path);
     return false;

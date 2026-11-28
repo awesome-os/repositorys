@@ -19,10 +19,9 @@
 #include <string.h>
 
 #include "b8g-abi.h"
+#include "../../src/host-util.h"
 
 #if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 typedef HMODULE holo_dl_t;
 static holo_dl_t inspect_dl_open(const char *path) { return LoadLibraryA(path); }
 static void inspect_dl_close(holo_dl_t lib) { if (lib) FreeLibrary(lib); }
@@ -420,21 +419,6 @@ static void print_inspect_mts(const char *mod_name, const char *digest_hex) {
   fprint_inspect_mts(stdout, mod_name, digest_hex);
 }
 
-static char *inspect_read_text_file(const char *path) {
-  FILE *f = fopen(path, "rb");
-  if (!f) return NULL;
-  fseek(f, 0, SEEK_END);
-  long sz = ftell(f);
-  fseek(f, 0, SEEK_SET);
-  if (sz <= 0 || sz > 2 * 1024 * 1024) { fclose(f); return NULL; }
-  char *buf = (char *)malloc((size_t)sz + 1u);
-  if (!buf) { fclose(f); return NULL; }
-  size_t rd = fread(buf, 1u, (size_t)sz, f);
-  buf[rd] = '\0';
-  fclose(f);
-  return buf;
-}
-
 typedef enum {
   INSPECT_FMT_JSON = 0,
   INSPECT_FMT_TS = 1,
@@ -444,7 +428,7 @@ typedef enum {
 static int cmd_inspect_oci_dir(const char *oci_dir, inspect_fmt_t fmt) {
   char man_path[640];
   snprintf(man_path, sizeof(man_path), "%s%smanifest.json", oci_dir, HOLO_SEP_STR);
-  char *manifest = inspect_read_text_file(man_path);
+  char *manifest = host_read_text_file(man_path);
   if (!manifest) {
     fprintf(stderr, "holo-inspect: missing %s\n", man_path);
     return 1;
@@ -461,7 +445,7 @@ static int cmd_inspect_oci_dir(const char *oci_dir, inspect_fmt_t fmt) {
     }
     char mts_path[768];
     snprintf(mts_path, sizeof(mts_path), "%s%s%s.mts", oci_dir, HOLO_SEP_STR, mod_name);
-    char *mts_txt = inspect_read_text_file(mts_path);
+    char *mts_txt = host_read_text_file(mts_path);
     if (!mts_txt) {
       fprintf(stderr, "holo-inspect: missing generated %s\n", mts_path);
       return 1;
@@ -484,7 +468,7 @@ static int cmd_inspect_oci_dir(const char *oci_dir, inspect_fmt_t fmt) {
   char blob_path[768];
   snprintf(blob_path, sizeof(blob_path), "%s%sblobs%ssha512%s%s",
            oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, cfg_dig + 7);
-  char *cfg_json = inspect_read_text_file(blob_path);
+  char *cfg_json = host_read_text_file(blob_path);
   if (!cfg_json) {
     fprintf(stderr, "holo-inspect: missing config blob %s\n", blob_path);
     return 1;

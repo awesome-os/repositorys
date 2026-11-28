@@ -136,7 +136,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   /* 1. Read OCI manifest.json */
   char man_path[640];
   snprintf(man_path, sizeof(man_path), "%s%smanifest.json", oci_dir, HOLO_SEP_STR);
-  char *manifest = inspect_read_text_file(man_path);
+  char *manifest = host_read_text_file(man_path);
   if (!manifest) {
     fprintf(stderr, "holo-run: missing OCI manifest %s\n", man_path);
     return 1;

@@ -25,32 +25,21 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../src/host-util.h"
 #include "../holo-compiler/src/stealify-to-c11.h"
 #include "../holo-compiler/src/stealify-to-b8g.h"
 
-static bool b8g_has_suffix(const char *s, const char *suf) {
-  size_t ls = strlen(s), lf = strlen(suf);
-  return ls >= lf && strcmp(s + ls - lf, suf) == 0;
-}
-
 #if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
-#include <direct.h>
-#include <io.h>
 #include <process.h>
 #define B8G_DEFAULT_BIN "C:\\Program Files\\LLVM-22.1.8\\bin"
 #define B8G_SEP '\\'
 #define B8G_SEP_STR "\\"
-#define b8g_getcwd _getcwd
-#define b8g_exists(p) (_access((p), 0) == 0)
+#define b8g_exists(p) host_exists(p)
 #else
-#include <unistd.h>
 #define B8G_DEFAULT_BIN ""
 #define B8G_SEP '/'
 #define B8G_SEP_STR "/"
-#define b8g_getcwd getcwd
-#define b8g_exists(p) (access((p), F_OK) == 0)
+#define b8g_exists(p) host_exists(p)
 #endif
 
 static void resolve_tool(char *buf, size_t cap, const char *root, bool cpp) {
@@ -80,48 +69,6 @@ static void resolve_tool(char *buf, size_t cap, const char *root, bool cpp) {
 #else
   snprintf(buf, cap, "%s", name);
 #endif
-}
-
-static bool walk_up_for_root(const char *start_dir, char *buf, size_t cap) {
-  char cur[512];
-  snprintf(cur, sizeof(cur), "%s", start_dir);
-  char probe[600];
-  for (;;) {
-    snprintf(probe, sizeof(probe), "%s%skernel%sb8g-abi.h", cur, B8G_SEP_STR, B8G_SEP_STR);
-    if (b8g_exists(probe)) {
-      snprintf(buf, cap, "%s", cur);
-      return true;
-    }
-    char *slash = strrchr(cur, B8G_SEP);
-#if defined(_WIN32)
-    char *fslash = strrchr(cur, '/');
-    if (fslash > slash) slash = fslash;
-#endif
-    if (slash == NULL || slash == cur || (slash - cur == 2 && cur[1] == ':')) {
-      return false;
-    }
-    *slash = '\0';
-  }
-}
-
-/* Walks up from cwd (or executable location) until `<dir>/kernel/b8g-abi.h` exists. */
-static void discover_root(char *buf, size_t cap) {
-  const char *env_root = getenv("HOLO_B8G_ROOT");
-  if (env_root != NULL && env_root[0] != '\0') {
-    snprintf(buf, cap, "%s", env_root);
-    return;
-  }
-  char cur[512];
-  if (b8g_getcwd(cur, (int)sizeof(cur)) != NULL && walk_up_for_root(cur, buf, cap)) {
-    return;
-  }
-#if defined(_WIN32)
-  if (GetModuleFileNameA(NULL, cur, (DWORD)sizeof(cur)) > 0 &&
-      walk_up_for_root(cur, buf, cap)) {
-    return;
-  }
-#endif
-  snprintf(buf, cap, ".");
 }
 
 #if defined(_WIN32)
@@ -184,7 +131,7 @@ int main(int argc, char **argv) {
     else if (strncmp(argv[i], "--b8g-module=", 13) == 0) emit_module = argv[i] + 13;
     else if (strcmp(argv[i], "-o") == 0 && i + 1 < argc) out_file = argv[i + 1];
     else if (strcmp(argv[i], "--target=b8g-b8g") == 0) target_b8g_native = true;
-    else if (b8g_has_suffix(argv[i], ".mts") || b8g_has_suffix(argv[i], ".ts")) mts_input = argv[i];
+    else if (host_has_suffix(argv[i], ".mts") || host_has_suffix(argv[i], ".ts")) mts_input = argv[i];
     else if (strcmp(argv[i], "--target=b8g") == 0 || strcmp(argv[i], "--target=x86_64-b8g") == 0) {
       b8g_mapped_target = "--target=x86_64-unknown-none-elf";
       b8g_target_arg_idx = i;
@@ -217,7 +164,7 @@ int main(int argc, char **argv) {
 
   char tool_path[512];
   char root[512];
-  discover_root(root, sizeof(root));
+  host_discover_root(root, sizeof(root));
   resolve_tool(tool_path, sizeof(tool_path), root, use_cpp);
 
   char inc_kernel[600];
@@ -290,7 +237,7 @@ int main(int argc, char **argv) {
       continue;
     }
     if (!legacy && !did_lower_mts &&
-        (b8g_has_suffix(argv[i], ".mts") || b8g_has_suffix(argv[i], ".ts"))) {
+        (host_has_suffix(argv[i], ".mts") || host_has_suffix(argv[i], ".ts"))) {
       const char *mod = emit_module ? emit_module : "stealify_mod";
 #if defined(_WIN32)
       const char *tmp = getenv("TEMP");

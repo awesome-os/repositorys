@@ -15,16 +15,14 @@
 #include <string.h>
 
 #include "b8g-abi.h"
+#include "../src/host-util.h"
 
 #if defined(_WIN32)
-#define WIN32_LEAN_AND_MEAN
-#include <windows.h>
 #define CC_CMD_OPEN  "\""
 #define CC_CMD_CLOSE "\""
 #define CC_SEP       "\\"
 #define CC_EXE       ".exe"
 #else
-#include <unistd.h>
 #define CC_CMD_OPEN  ""
 #define CC_CMD_CLOSE ""
 #define CC_SEP       "/"
@@ -34,13 +32,10 @@
 static const component_api_t *g_api = NULL;
 
 static void resolve_oci_bin(char *out, size_t cap) {
-  const char *env_root = getenv("HOLO_B8G_ROOT");
-  if (env_root && env_root[0]) {
-    snprintf(out, cap, "%s%scompiler%sout%soci%sbin",
-             env_root, CC_SEP, CC_SEP, CC_SEP, CC_SEP);
-    return;
-  }
-  snprintf(out, cap, "E:\\awesome-os-repositorys\\compiler\\out\\oci\\bin");
+  char root[512];
+  host_discover_root(root, sizeof(root));
+  snprintf(out, cap, "%s%scompiler%sout%soci%sbin",
+           root, CC_SEP, CC_SEP, CC_SEP, CC_SEP);
 }
 
 static void fn_compile(component_args_t *args) {

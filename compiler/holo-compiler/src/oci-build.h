@@ -20,11 +20,6 @@
 #include "inspect-component.h"
 #include "stealify-to-c11.h"
 
-static bool oci_has_suffix(const char *s, const char *suf) {
-  size_t ls = strlen(s), lf = strlen(suf);
-  return ls >= lf && strcmp(s + ls - lf, suf) == 0;
-}
-
 static long oci_file_size(const char *path) {
   FILE *f = fopen(path, "rb");
   if (!f) return -1;
@@ -141,9 +136,9 @@ static int cmd_oci_build(const char *root, const char *src_path,
   holo_mkdir(sha_dir);
 
   /* 2. Compile component using self-hosted b8g-cc (lowering .mts -> C11 if needed) */
-  bool is_mts = oci_has_suffix(src_path, ".mts") || oci_has_suffix(src_path, ".ts");
-  bool is_cpp = oci_has_suffix(src_path, ".cpp") || oci_has_suffix(src_path, ".cc") ||
-                oci_has_suffix(src_path, ".cxx");
+  bool is_mts = host_has_suffix(src_path, ".mts") || host_has_suffix(src_path, ".ts");
+  bool is_cpp = host_has_suffix(src_path, ".cpp") || host_has_suffix(src_path, ".cc") ||
+                host_has_suffix(src_path, ".cxx");
   char lowered_c[640] = {0};
   const char *compile_src = src_path;
   if (is_mts) {
