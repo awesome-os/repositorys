@@ -13,6 +13,27 @@ export const WASI_EBADF = 8;
 export const WASI_EINVAL = 28;
 export const WASI_ENOENT = 44;
 export const WASI_ENOSYS = 52;
+export const WASI_EROFS = 69;
+
+const WASI_OFLAGS_CREAT = 1;
+const WASI_OFLAGS_TRUNC = 8;
+const WASI_RIGHT_FD_WRITE = 1n << 6n;
+
+export interface B8gCowOverlaySnapshot {
+  readonly written: Record<string, Uint8Array>;
+  readonly deleted: string[];
+}
+
+export interface B8gMountedVolume {
+  (path: string): Uint8Array | undefined;
+  readonly overlay: Map<string, Uint8Array>;
+  readonly tombstones: Set<string>;
+  readFile(path: string): Uint8Array | undefined;
+  writeFile(path: string, data: Uint8Array | string): void;
+  unlinkFile(path: string): boolean;
+  listEntries(): string[];
+  exportCowOverlay(): B8gCowOverlaySnapshot;
+}
 
 /**
  * Pluggable 5-verb B8G-SI host surface injected into `b8g-wasi`.
@@ -24,18 +45,33 @@ export interface B8gWasiHost {
   readonly env?: Readonly<Record<string, string>>;
   readonly onStdout?: (chunk: string) => void;
   readonly onStderr?: (chunk: string) => void;
-  readonly casRead?: (path: string) => Uint8Array | undefined;
+  readonly casRead?: ((path: string) => Uint8Array | undefined) | B8gMountedVolume;
+  readonly casWrite?: (path: string, data: Uint8Array) => void;
+  readonly casUnlink?: (path: string) => boolean;
   readonly streamPush?: (handle: number, data: Uint8Array) => number;
   readonly streamPull?: (handle: number, maxLen: number) => Uint8Array | undefined;
   readonly nowNs?: () => bigint;
   readonly randomFill?: (dst: Uint8Array) => void;
 }
 
-/** Zero-copy `.b8g` Volume reader (`B8G_VTABLE_MAGIC_V3 = 0x42384733`) for `B8gWasiHost.casRead`. */
-export function mountB8gVolume(vol: Uint8Array): (path: string) => Uint8Array | undefined {
+function isMountedVolume(
+  fn: B8gWasiHost['casRead'],
+): fn is B8gMountedVolume {
+  return typeof fn === 'function' && 'writeFile' in fn && 'unlinkFile' in fn;
+}
+
+/**
+ * Zero-copy `.b8g` Volume reader (`B8G_VTABLE_MAGIC_V3 = 0x42384733`) with an
+ * in-memory writable Copy-on-Write (CoW) RAM overlay and deletion tombstones.
+ */
+export function mountB8gVolume(vol: Uint8Array): B8gMountedVolume {
   const dv = new DataView(vol.buffer, vol.byteOffset, vol.byteLength);
   const dec = new TextDecoder();
-  const entries = new Map<string, Uint8Array>();
+  const enc = new TextEncoder();
+  const baseEntries = new Map<string, Uint8Array>();
+  const overlay = new Map<string, Uint8Array>();
+  const tombstones = new Set<string>();
+
   if (vol.byteLength >= 48 && dv.getUint32(0, true) === 0x42384733 && dv.getUint32(8, true) === 3) {
     const count = Number(dv.getBigUint64(16, true));
     for (let i = 0; i < count; ++i) {
@@ -47,14 +83,69 @@ export function mountB8gVolume(vol: Uint8Array): (path: string) => Uint8Array | 
       while (nend < off + 63 && vol[nend] !== 0) nend++;
       const name = dec.decode(vol.subarray(off + 24, nend));
       if (boff + blen <= vol.byteLength) {
-        entries.set(name, vol.subarray(boff, boff + blen));
+        baseEntries.set(name, vol.subarray(boff, boff + blen));
       }
     }
   }
-  return (rawPath: string) => {
-    const clean = rawPath.replace(/^\/+/, '');
-    return entries.get(clean);
+
+  const normalize = (rawPath: string): string => rawPath.replace(/^\/+/, '');
+
+  const readFile = (rawPath: string): Uint8Array | undefined => {
+    const clean = normalize(rawPath);
+    if (tombstones.has(clean)) return undefined;
+    const cow = overlay.get(clean);
+    if (cow !== undefined) return cow;
+    return baseEntries.get(clean);
   };
+
+  const writeFile = (rawPath: string, data: Uint8Array | string): void => {
+    const clean = normalize(rawPath);
+    const bytes = typeof data === 'string' ? enc.encode(data) : new Uint8Array(data);
+    tombstones.delete(clean);
+    overlay.set(clean, bytes);
+  };
+
+  const unlinkFile = (rawPath: string): boolean => {
+    const clean = normalize(rawPath);
+    const inOverlay = overlay.delete(clean);
+    const inBase = baseEntries.has(clean) && !tombstones.has(clean);
+    if (baseEntries.has(clean)) {
+      tombstones.add(clean);
+    }
+    return inOverlay || inBase;
+  };
+
+  const listEntries = (): string[] => {
+    const names = new Set<string>();
+    for (const k of baseEntries.keys()) {
+      if (!tombstones.has(k)) names.add(k);
+    }
+    for (const k of overlay.keys()) {
+      names.add(k);
+    }
+    return Array.from(names).sort();
+  };
+
+  const exportCowOverlay = (): B8gCowOverlaySnapshot => {
+    const written: Record<string, Uint8Array> = {};
+    for (const [k, v] of overlay.entries()) {
+      written[k] = new Uint8Array(v);
+    }
+    return {
+      written,
+      deleted: Array.from(tombstones).sort(),
+    };
+  };
+
+  return Object.assign(readFile, {
+    overlay,
+    tombstones,
+    readFile,
+    writeFile,
+    unlinkFile,
+    listEntries,
+    exportCowOverlay,
+  });
 }
 
 class WasiExit extends Error {
@@ -81,8 +172,25 @@ export function createB8gWasiImports(
   const view = (): DataView => new DataView(getMemory().buffer);
   const bytes = (): Uint8Array => new Uint8Array(getMemory().buffer);
 
+  const casWrite =
+    host.casWrite ??
+    (isMountedVolume(host.casRead)
+      ? (p: string, d: Uint8Array) => host.casRead.writeFile(p, d)
+      : undefined);
+  const casUnlink =
+    host.casUnlink ??
+    (isMountedVolume(host.casRead)
+      ? (p: string) => host.casRead.unlinkFile(p)
+      : undefined);
+
   /* Virtual FD table: 0=stdin, 1=stdout, 2=stderr, 3=preopen "/" (CAS), 4+=open CAS/stream handles */
-  interface OpenFd { data?: Uint8Array; pos: number; streamHandle?: number; }
+  interface OpenFd {
+    data?: Uint8Array;
+    pos: number;
+    streamHandle?: number;
+    path?: string;
+    writable?: boolean;
+  }
   const fds = new Map<number, OpenFd>();
   let nextFd = 4;
 
@@ -151,6 +259,29 @@ export function createB8gWasiImports(
         dv.setUint32(nwrittenPtr, written, true);
         return WASI_ESUCCESS;
       }
+      if (entry?.writable && entry.path !== undefined && casWrite) {
+        let totalLen = 0;
+        for (let i = 0; i < iovsLen; ++i) {
+          totalLen += dv.getUint32(iovsPtr + i * 8 + 4, true);
+        }
+        const cur = entry.data ?? new Uint8Array(0);
+        const needed = entry.pos + totalLen;
+        const nextBuf = needed > cur.length ? new Uint8Array(needed) : new Uint8Array(cur.length);
+        nextBuf.set(cur);
+        for (let i = 0; i < iovsLen; ++i) {
+          const ptr = dv.getUint32(iovsPtr + i * 8, true);
+          const len = dv.getUint32(iovsPtr + i * 8 + 4, true);
+          if (len > 0) {
+            nextBuf.set(mem.subarray(ptr, ptr + len), entry.pos);
+            entry.pos += len;
+            written += len;
+          }
+        }
+        entry.data = nextBuf;
+        casWrite(entry.path, nextBuf);
+        dv.setUint32(nwrittenPtr, written, true);
+        return WASI_ESUCCESS;
+      }
       return WASI_EBADF;
     },
     fd_read(fd: number, iovsPtr: number, iovsLen: number, nreadPtr: number): number {
@@ -204,17 +335,39 @@ export function createB8gWasiImports(
     },
     path_open(
       dirFd: number, _dirflags: number, pathPtr: number, pathLen: number,
-      _oflags: number, _baseRights: bigint, _inhRights: bigint, _fdflags: number,
+      oflags: number, baseRights: bigint, _inhRights: bigint, _fdflags: number,
       openedFdPtr: number,
     ): number {
       if (dirFd !== 3 || !host.casRead) return WASI_EBADF;
       const name = dec.decode(bytes().subarray(pathPtr, pathPtr + pathLen));
+      const wantCreate = (oflags & WASI_OFLAGS_CREAT) !== 0;
+      const wantTrunc = (oflags & WASI_OFLAGS_TRUNC) !== 0;
+      const wantWrite = wantCreate || wantTrunc || (baseRights & WASI_RIGHT_FD_WRITE) !== 0n;
+      if (wantWrite) {
+        if (!casWrite) return WASI_EROFS;
+        const existing = host.casRead(name);
+        if (!existing && !wantCreate) return WASI_ENOENT;
+        const initial = wantTrunc || !existing ? new Uint8Array(0) : new Uint8Array(existing);
+        if (wantTrunc || !existing) {
+          casWrite(name, initial);
+        }
+        const fd = nextFd++;
+        fds.set(fd, { data: initial, pos: 0, path: name, writable: true });
+        view().setUint32(openedFdPtr, fd, true);
+        return WASI_ESUCCESS;
+      }
       const blob = host.casRead(name);
       if (!blob) return WASI_ENOENT;
       const fd = nextFd++;
-      fds.set(fd, { data: blob, pos: 0 });
+      fds.set(fd, { data: blob, pos: 0, path: name, writable: false });
       view().setUint32(openedFdPtr, fd, true);
       return WASI_ESUCCESS;
+    },
+    path_unlink_file(dirFd: number, pathPtr: number, pathLen: number): number {
+      if (dirFd !== 3 || !host.casRead) return WASI_EBADF;
+      if (!casUnlink) return WASI_EROFS;
+      const name = dec.decode(bytes().subarray(pathPtr, pathPtr + pathLen));
+      return casUnlink(name) ? WASI_ESUCCESS : WASI_ENOENT;
     },
     fd_close(fd: number): number {
       fds.delete(fd);

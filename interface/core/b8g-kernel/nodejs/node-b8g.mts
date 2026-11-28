@@ -16,7 +16,7 @@ import {
   B8G_LOCALITY_LOCAL_RAM,
   B8G_PERSONA_CONSUMER,
 } from '../../../stealify-lang/constants.mts';
-import { mountB8gVolume } from '../../wasi/b8g-wasi.mts';
+import { mountB8gVolume, type B8gCowOverlaySnapshot } from '../../wasi/b8g-wasi.mts';
 
 /* ---- 1. Declarative B8G Container Policy (zero-@) ---- */
 export const CONTAINER_LIFETIME: u32 = B8G_LIFETIME_WARM_RAM;
@@ -53,6 +53,9 @@ export interface NodeB8gRuntime {
     readFileSync(path: string, encoding: 'utf8'): string;
     readFileSync(path: string): Uint8Array;
     readFileSync(path: string, encoding?: 'utf8'): string | Uint8Array;
+    writeFileSync(path: string, data: Uint8Array | string): void;
+    unlinkSync(path: string): void;
+    readdirSync(dir?: string): string[];
   };
   readonly crypto: {
     randomBytes(size: number): Uint8Array;
@@ -64,6 +67,7 @@ export interface NodeB8gRuntime {
     readonly stderr: { write(chunk: string): boolean };
     hrtimeBigInt(): bigint;
   };
+  exportCowOverlay(): B8gCowOverlaySnapshot;
 }
 
 /**
@@ -74,7 +78,7 @@ export function createNodeB8g(
   volBytes: Uint8Array,
   host: NodeB8gHost = {},
 ): NodeB8gRuntime {
-  const casRead = mountB8gVolume(volBytes);
+  const vol = mountB8gVolume(volBytes);
   const dec = new TextDecoder();
   const outFn = host.onStdout ?? ((s: string) => console.log(s));
   const errFn = host.onStderr ?? ((s: string) => console.error(s));
@@ -84,7 +88,7 @@ export function createNodeB8g(
   function readFileSync(path: string, encoding: 'utf8'): string;
   function readFileSync(path: string): Uint8Array;
   function readFileSync(path: string, encoding?: 'utf8'): string | Uint8Array {
-    const blob = casRead(path);
+    const blob = vol.readFile(path);
     if (!blob) throw new Error(`ENOENT: no such .b8g entry '${path}'`);
     return encoding === 'utf8' ? dec.decode(blob) : blob;
   }
@@ -93,9 +97,24 @@ export function createNodeB8g(
     spec: NODE_B8G_SPEC,
     fs: {
       existsSync(path: string): boolean {
-        return casRead(path) !== undefined;
+        return vol.readFile(path) !== undefined;
       },
       readFileSync,
+      writeFileSync(path: string, data: Uint8Array | string): void {
+        vol.writeFile(path, data);
+      },
+      unlinkSync(path: string): void {
+        if (!vol.unlinkFile(path)) {
+          throw new Error(`ENOENT: no such .b8g entry '${path}'`);
+        }
+      },
+      readdirSync(dir = ''): string[] {
+        const prefix = dir.replace(/^\/+/, '').replace(/\/+$/, '');
+        const all = vol.listEntries();
+        if (prefix === '' || prefix === '.') return all;
+        const pfx = `${prefix}/`;
+        return all.filter((name) => name.startsWith(pfx)).map((name) => name.slice(pfx.length));
+      },
     },
     crypto: {
       randomBytes(size: number): Uint8Array {
@@ -122,6 +141,9 @@ export function createNodeB8g(
       hrtimeBigInt(): bigint {
         return nowNs();
       },
+    },
+    exportCowOverlay(): B8gCowOverlaySnapshot {
+      return vol.exportCowOverlay();
     },
   };
 }

@@ -269,6 +269,24 @@ static bool b8g_write_vol_slab(const char *out_path, b8g_slab_entry_t *entries,
   return ok;
 }
 
+static size_t b8g_name_len(const char *s, size_t max_len) {
+  size_t n = 0u;
+  while (n < max_len && s[n] != '\0') ++n;
+  return n;
+}
+
+static bool b8g_is_tombstoned(const char *name, size_t max_name,
+                              const b8g_line_t *tombs, size_t tomb_count) {
+  size_t nlen = b8g_name_len(name, max_name);
+  if (nlen == 0u) return false;
+  for (size_t i = 0u; i < tomb_count; ++i) {
+    if (tombs[i].len == nlen && memcmp(tombs[i].ptr, name, nlen) == 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
 static int cmd_b8g_snapshot_create(const char *seed_path, const char *next_path,
                                    const char *out_path) {
   b8g_vol_view_t seed_v, next_v;
@@ -289,7 +307,8 @@ static int cmd_b8g_snapshot_create(const char *seed_path, const char *next_path,
   char seed_tag[160];
   int tag_len = snprintf(seed_tag, sizeof(seed_tag), "sha512:%s", seed_sha);
 
-  size_t max_out = (size_t)next_v.hdr->count + 1u;
+  /* Reserve slots for `b8g.seed`, optional `b8g.tombstones`, and all next entries */
+  size_t max_out = (size_t)next_v.hdr->count + 2u;
   b8g_slab_entry_t *entries =
       (b8g_slab_entry_t *)calloc(max_out, sizeof(b8g_slab_entry_t));
   const uint8_t **payloads =
@@ -315,6 +334,7 @@ static int cmd_b8g_snapshot_create(const char *seed_path, const char *next_path,
   for (uint64_t i = 0; i < next_v.hdr->count; ++i) {
     const b8g_slab_entry_t *ne = &next_v.entries[i];
     if (strncmp(ne->name, "b8g.seed", sizeof(ne->name)) == 0) continue;
+    if (strncmp(ne->name, "b8g.tombstones", sizeof(ne->name)) == 0) continue;
     const b8g_slab_entry_t *se = b8g_vol_find_name(&seed_v, ne->name);
     if (se && se->kind == ne->kind && se->blob_len == ne->blob_len) {
       char s_sha[129] = {0}, n_sha[129] = {0};
@@ -330,8 +350,52 @@ static int cmd_b8g_snapshot_create(const char *seed_path, const char *next_path,
     ++delta_entries;
   }
 
+  /* Collect deletion tombstones: entries present in seed_v but absent in next_v */
+  size_t deleted_count = 0u;
+  size_t tomb_len = 0u;
+  for (uint64_t i = 0; i < seed_v.hdr->count; ++i) {
+    const b8g_slab_entry_t *se = &seed_v.entries[i];
+    if (strncmp(se->name, "b8g.seed", sizeof(se->name)) == 0) continue;
+    if (strncmp(se->name, "b8g.tombstones", sizeof(se->name)) == 0) continue;
+    if (!b8g_vol_find_name(&next_v, se->name)) {
+      tomb_len += b8g_name_len(se->name, sizeof(se->name)) + 1u;
+      ++deleted_count;
+    }
+  }
+
+  uint8_t *tomb_buf = NULL;
+  if (deleted_count > 0u) {
+    tomb_buf = (uint8_t *)malloc(tomb_len);
+    if (!tomb_buf) {
+      free(entries);
+      free(payloads);
+      b8g_vol_free(&seed_v);
+      b8g_vol_free(&next_v);
+      return 1;
+    }
+    size_t pos = 0u;
+    for (uint64_t i = 0; i < seed_v.hdr->count; ++i) {
+      const b8g_slab_entry_t *se = &seed_v.entries[i];
+      if (strncmp(se->name, "b8g.seed", sizeof(se->name)) == 0) continue;
+      if (strncmp(se->name, "b8g.tombstones", sizeof(se->name)) == 0) continue;
+      if (!b8g_vol_find_name(&next_v, se->name)) {
+        size_t nlen = b8g_name_len(se->name, sizeof(se->name));
+        memcpy(tomb_buf + pos, se->name, nlen);
+        pos += nlen;
+        tomb_buf[pos++] = (uint8_t)'\n';
+      }
+    }
+    entries[n].key_hash64 = holo_fnv1a64("b8g.tombstones");
+    entries[n].blob_len = (uint64_t)tomb_len;
+    memcpy(entries[n].name, "b8g.tombstones", 15u);
+    entries[n].kind = B8G_BLOB_TXT;
+    payloads[n] = tomb_buf;
+    ++n;
+  }
+
   size_t out_bytes = 0u;
   bool ok = b8g_write_vol_slab(out_path, entries, payloads, n, &out_bytes);
+  free(tomb_buf);
   free(entries);
   free(payloads);
   if (!ok) {
@@ -341,9 +405,10 @@ static int cmd_b8g_snapshot_create(const char *seed_path, const char *next_path,
     return 1;
   }
 
-  printf("[b8g-snapshot] wrote CoW diff -> %s (%llu/%llu entries, %llu B vs %llu B)\n",
+  printf("[b8g-snapshot] wrote CoW diff -> %s (%llu/%llu entries, deleted=%llu, %llu B vs %llu B)\n",
          out_path, (unsigned long long)delta_entries,
          (unsigned long long)next_v.hdr->count,
+         (unsigned long long)deleted_count,
          (unsigned long long)out_bytes, (unsigned long long)next_v.len);
   b8g_vol_free(&seed_v);
   b8g_vol_free(&next_v);
@@ -394,6 +459,16 @@ static int cmd_b8g_snapshot_restore(const char *seed_path,
     return 1;
   }
 
+  /* Parse optional `b8g.tombstones` deletion list from diff_v */
+  b8g_line_t *tomb_lines = NULL;
+  size_t tomb_count = 0u;
+  const b8g_slab_entry_t *tomb_ent =
+      b8g_vol_find_name(&diff_v, "b8g.tombstones");
+  if (tomb_ent && tomb_ent->kind == B8G_BLOB_TXT && tomb_ent->blob_len > 0u) {
+    tomb_count = b8g_split_lines((const char *)(diff_v.buf + tomb_ent->blob_off),
+                                 (size_t)tomb_ent->blob_len, &tomb_lines);
+  }
+
   size_t max_out = (size_t)seed_v.hdr->count + (size_t)diff_v.hdr->count;
   if (max_out == 0u) max_out = 1u;
   b8g_slab_entry_t *entries =
@@ -401,6 +476,7 @@ static int cmd_b8g_snapshot_restore(const char *seed_path,
   const uint8_t **payloads =
       (const uint8_t **)calloc(max_out, sizeof(const uint8_t *));
   if (!entries || !payloads) {
+    free(tomb_lines);
     free(entries);
     free(payloads);
     b8g_vol_free(&seed_v);
@@ -409,21 +485,28 @@ static int cmd_b8g_snapshot_restore(const char *seed_path,
   }
 
   size_t n = 0u;
-  /* 1. Copy all seed entries not overridden by diff_v */
+  size_t skipped_tombs = 0u;
+  /* 1. Copy all seed entries not overridden by diff_v and not tombstoned */
   for (uint64_t i = 0; i < seed_v.hdr->count; ++i) {
     const b8g_slab_entry_t *se = &seed_v.entries[i];
     if (strncmp(se->name, "b8g.seed", sizeof(se->name)) == 0) continue;
+    if (strncmp(se->name, "b8g.tombstones", sizeof(se->name)) == 0) continue;
     if (b8g_vol_find_name(&diff_v, se->name) != NULL) continue;
+    if (b8g_is_tombstoned(se->name, sizeof(se->name), tomb_lines, tomb_count)) {
+      ++skipped_tombs;
+      continue;
+    }
     entries[n] = *se;
     entries[n].key_hash64 = holo_fnv1a64(se->name);
     entries[n].blob_off = 0u;
     payloads[n] = seed_v.buf + se->blob_off;
     ++n;
   }
-  /* 2. Overlay all diff entries (excluding `b8g.seed`) */
+  /* 2. Overlay all diff entries (excluding `b8g.seed` and `b8g.tombstones`) */
   for (uint64_t i = 0; i < diff_v.hdr->count; ++i) {
     const b8g_slab_entry_t *de = &diff_v.entries[i];
     if (strncmp(de->name, "b8g.seed", sizeof(de->name)) == 0) continue;
+    if (strncmp(de->name, "b8g.tombstones", sizeof(de->name)) == 0) continue;
     entries[n] = *de;
     entries[n].key_hash64 = holo_fnv1a64(de->name);
     entries[n].blob_off = 0u;
@@ -433,6 +516,7 @@ static int cmd_b8g_snapshot_restore(const char *seed_path,
 
   size_t out_bytes = 0u;
   bool ok = b8g_write_vol_slab(out_path, entries, payloads, n, &out_bytes);
+  free(tomb_lines);
   free(entries);
   free(payloads);
   b8g_vol_free(&seed_v);
@@ -441,8 +525,9 @@ static int cmd_b8g_snapshot_restore(const char *seed_path,
     fprintf(stderr, "b8g-snapshot --restore: failed writing %s\n", out_path);
     return 1;
   }
-  printf("[b8g-snapshot] restored -> %s (%llu entries, %llu B, seed verified)\n",
-         out_path, (unsigned long long)n, (unsigned long long)out_bytes);
+  printf("[b8g-snapshot] restored -> %s (%llu entries, deleted=%llu, %llu B, seed verified)\n",
+         out_path, (unsigned long long)n, (unsigned long long)skipped_tombs,
+         (unsigned long long)out_bytes);
   return 0;
 }
 

@@ -8,8 +8,9 @@
  */
 #pragma once
 
-#include "b8g-policy.h"
-
+#include "../src/policy-axes.h"
+#include "../../bootstrap-c/include/b8g-policy-eval.h"
+#include "../src/policy-guard.h"
 #include "../../bootstrap-c/include/b8g-lattice-tables.h"
 
 static inline bool b8g_lat_find_str(const char *json, size_t jlen, const char *key,

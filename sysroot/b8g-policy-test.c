@@ -8,7 +8,7 @@
 
 #include "b8g-kernel.h"
 #include "b8g-c.h"
-#include "b8g-policy.h"
+#include "b8g-lattice.h"
 
 static uint32_t noop_stream_handler(void *ctx, b8g_ring_entry_t *e, void *arena) {
   (void)ctx;

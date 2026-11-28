@@ -15,6 +15,7 @@
 #include "src/oci/oci-volume.h"
 #include "src/oci/oci-diff.h"
 #include "src/oci/oci-run.h"
+#include "src/oci/oci-stamp.h"
 
 static const char *holo_basename(const char *p) {
   const char *s1 = strrchr(p, '/');
@@ -99,7 +100,8 @@ int main(int argc, char **argv) {
         strcmp(argv[1], "pack-vol") == 0 || strcmp(argv[1], "pack-iso") == 0 ||
         strcmp(argv[1], "pack-oci-tar") == 0 || strcmp(argv[1], "inspect") == 0 ||
         strcmp(argv[1], "gate") == 0 || strcmp(argv[1], "bootstrap") == 0 ||
-        strcmp(argv[1], "check") == 0 || strcmp(argv[1], "pack-oci") == 0));
+        strcmp(argv[1], "check") == 0 || strcmp(argv[1], "pack-oci") == 0 ||
+        strcmp(argv[1], "stamp") == 0));
     if (!is_subcmd) {
       bool is_oci_build = false;
       for (int i = 1; i < argc; ++i) {
@@ -116,8 +118,11 @@ int main(int argc, char **argv) {
   }
 
   if (argc < 2) {
-    printf("usage: b8g-build <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | pack-oci-tar <elf> <vol.b8g> <out.tar> | boot [--uefi|--libcontainer] <vol.b8g|src.mts> [--out=F] | ls <oci|vol.b8g|cas> | diff <old.b8g> <new.b8g> | snapshot [--restore] <seed.b8g> <next|diff.b8g> <out.b8g> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
+    printf("usage: b8g-build <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | pack-oci-tar <elf> <vol.b8g> <out.tar> | stamp <in.b8g> --target=<exe|elf|wasm|iso|tar> [-o <out>] | boot [--uefi|--libcontainer] <vol.b8g|src.mts> [--out=F] | ls <oci|vol.b8g|cas> | diff <old.b8g> <new.b8g> | snapshot [--restore] <seed.b8g> <next|diff.b8g> <out.b8g> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
     return 1;
+  }
+  if (strcmp(argv[1], "stamp") == 0) {
+    return oci_cmd_stamp(argc, argv);
   }
   if (strcmp(argv[1], "boot") == 0) {
     return cmd_holo_boot(root, argc, argv, 2);

@@ -13,7 +13,7 @@
 #include "b8g-abi.h"
 #include "b8g-isa.h"
 #include "../stealify/b8g-jit-x64.h"
-#include "b8g-policy.h"
+#include "b8g-lattice.h"
 #include "b8g-si.h"
 #include "inspect-component.h"
 #include "oci-build.h"

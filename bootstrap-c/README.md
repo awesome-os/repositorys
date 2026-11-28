@@ -10,16 +10,18 @@
 | :--- | :--- | :--- |
 | `bootstrap-c/include/b8g-consts.h` | `interface/stealify-lang/constants.mts` | `sha512:66168b1ea693622d` |
 | `bootstrap-c/include/b8g-isa-ops.h` | `interface/stealify-lang/constants.mts` | `sha512:66168b1ea693622d` |
-| `bootstrap-c/include/b8g-lattice-tables.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:f07d920a8fb439a7` |
+| `bootstrap-c/include/b8g-lattice-tables.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:8f7dfa04a41dff06` |
 | `bootstrap-c/include/b8g-fb-tables.h` | `interface/stealify-lang/display-tables.mts` | `sha512:3fc9e69e87cd0eef` |
-| `bootstrap-c/README.md` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:f07d920a8fb439a7` |
+| `bootstrap-c/include/b8g-abi-types.h` | `interface/stealify-lang/abi-schema.mts` | `sha512:f7946f4888beb781` |
+| `bootstrap-c/include/b8g-policy-eval.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:8f7dfa04a41dff06` |
+| `bootstrap-c/README.md` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:8f7dfa04a41dff06` |
 
 ## Drift Verification & Re-stamping
 
 ```sh
-# Re-stamp all 5 files deterministically (LF line endings):
+# Re-stamp all 7 files deterministically (LF line endings):
 node interface/stealify-lang/stamp-bootstrap-c.mts
 
-# Fail-fast drift check (exits 0 if all 5 files match byte-for-byte, 1 otherwise):
+# Fail-fast drift check (exits 0 if all 7 files match byte-for-byte, 1 otherwise):
 node interface/stealify-lang/stamp-bootstrap-c.mts --check
 ```
