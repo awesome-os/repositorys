@@ -24,7 +24,8 @@ typedef enum {
   SL_E_VAR,
   SL_E_BIN,
   SL_E_CALL,
-  SL_E_FIELD
+  SL_E_FIELD,
+  SL_E_STR
 } sl_expr_kind_t;
 
 typedef enum {
@@ -47,10 +48,12 @@ typedef enum {
 } sl_binop_t;
 
 typedef struct {
-  sl_expr_kind_t kind;
+  int kind;
   int64_t num;
   char name[64];
   char field[64];
+  char str_val[128];
+  uint32_t str_len;
   sl_binop_t op;
   int left;
   int right;
@@ -66,11 +69,12 @@ typedef enum {
   SL_S_IF,
   SL_S_WHILE,
   SL_S_FOR,
-  SL_S_RETURN
+  SL_S_RETURN,
+  SL_S_EXPR
 } sl_stmt_kind_t;
 
 typedef struct {
-  sl_stmt_kind_t kind;
+  int kind;
   int stmts[SL_AST_MAX_BLOCK_STMTS];
   int count;
   char name[64];
@@ -183,7 +187,8 @@ typedef enum {
 
 typedef struct {
   sl_tok_kind_t kind;
-  char text[64];
+  char text[128];
+  uint32_t text_len;
   int64_t num;
 } sl_tok_t;
 
@@ -277,24 +282,39 @@ static void sl_ast_next_tok(sl_ast_parser_t *p) {
     return;
   }
 
-  /* String literal (primarily for import paths) */
+  /* String literal (supports \n, \r, \t, \\, \", \', \xHH) */
   if (c == '\'' || c == '"') {
     char quote = c;
     p->pos++;
     size_t n = 0;
     while (p->src[p->pos] != '\0' && p->src[p->pos] != quote) {
-      if (p->src[p->pos] == '\\' && p->src[p->pos + 1u] != '\0') {
-        p->pos++;
+      char ch = p->src[p->pos++];
+      if (ch == '\\' && p->src[p->pos] != '\0') {
+        char esc = p->src[p->pos++];
+        if (esc == 'n') ch = '\n';
+        else if (esc == 'r') ch = '\r';
+        else if (esc == 't') ch = '\t';
+        else if (esc == '\\') ch = '\\';
+        else if (esc == '"') ch = '"';
+        else if (esc == '\'') ch = '\'';
+        else if (esc == 'x' && isxdigit((unsigned char)p->src[p->pos]) &&
+                 isxdigit((unsigned char)p->src[p->pos + 1u])) {
+          char hex[3] = { p->src[p->pos], p->src[p->pos + 1u], '\0' };
+          ch = (char)(unsigned char)strtoul(hex, NULL, 16);
+          p->pos += 2u;
+        } else {
+          ch = esc;
+        }
       }
       if (n + 1u < sizeof(p->cur.text)) {
-        p->cur.text[n++] = p->src[p->pos];
+        p->cur.text[n++] = ch;
       }
-      p->pos++;
     }
     if (p->src[p->pos] == quote) {
       p->pos++;
     }
     p->cur.text[n] = '\0';
+    p->cur.text_len = (uint32_t)n;
     p->cur.kind = SL_T_STR;
     return;
   }
@@ -443,6 +463,21 @@ static int sl_ast_parse_expr(sl_ast_parser_t *p);
 
 static int sl_ast_parse_primary(sl_ast_parser_t *p) {
   if (p->error) return -1;
+
+  if (p->cur.kind == SL_T_STR) {
+    int id = sl_ast_alloc_expr(p, SL_E_STR);
+    if (id >= 0) {
+      uint32_t n = p->cur.text_len;
+      if (n >= sizeof(p->prog->exprs[id].str_val)) {
+        n = (uint32_t)(sizeof(p->prog->exprs[id].str_val) - 1u);
+      }
+      memcpy(p->prog->exprs[id].str_val, p->cur.text, n);
+      p->prog->exprs[id].str_val[n] = '\0';
+      p->prog->exprs[id].str_len = n;
+    }
+    sl_ast_next_tok(p);
+    return id;
+  }
 
   if (p->cur.kind == SL_T_NUM) {
     int64_t val = p->cur.num;
@@ -842,6 +877,22 @@ static int sl_ast_parse_stmt(sl_ast_parser_t *p) {
   }
 
   if (p->cur.kind == SL_T_IDENT) {
+    size_t saved_pos = p->pos;
+    sl_tok_t saved_cur = p->cur;
+    sl_ast_next_tok(p);
+    if (p->cur.kind == SL_T_LPAREN) {
+      p->pos = saved_pos;
+      p->cur = saved_cur;
+      int expr = sl_ast_parse_expr(p);
+      if (expr < 0) return -1;
+      if (!sl_ast_expect(p, SL_T_SEMI)) return -1;
+      int id = sl_ast_alloc_stmt(p, SL_S_EXPR);
+      if (id < 0) return -1;
+      p->prog->stmts[id].val_expr = expr;
+      return id;
+    }
+    p->pos = saved_pos;
+    p->cur = saved_cur;
     int id = sl_ast_parse_assign_no_semi(p);
     if (id < 0) return -1;
     if (!sl_ast_expect(p, SL_T_SEMI)) return -1;
@@ -1081,6 +1132,7 @@ static void sl_mark_stmt(const sl_ast_prog_t *prog, int idx,
       sl_mark_stmt(prog, s->body_stmt, live_consts, live_funcs, changed);
       return;
     case SL_S_RETURN:
+    case SL_S_EXPR:
       sl_mark_expr(prog, s->val_expr, live_consts, live_funcs, changed);
       return;
   }
@@ -1301,6 +1353,7 @@ static void sl_fold_stmt(sl_ast_prog_t *prog, const sl_ast_func_t *fn, int idx) 
       sl_fold_stmt(prog, fn, s->body_stmt);
       return;
     case SL_S_RETURN:
+    case SL_S_EXPR:
       sl_fold_expr(prog, fn, s->val_expr);
       return;
   }

@@ -138,17 +138,43 @@ typedef struct {
   void *ctx;
 } b8g_boot_io_t;
 
+typedef struct {
+  b8g_boot_io_t *io;
+  const uint8_t *arena_mem;
+  b8g_task_arena_t *ring_arena;
+} b8g_boot_stream_ctx_t;
+
 static uint32_t b8g_boot_stream_handler(void *vctx, b8g_ring_entry_t *entry, void *arena) {
-  b8g_boot_io_t *io = (b8g_boot_io_t *)vctx;
-  if (!io || !io->print || !entry || !arena) return B8G_STATUS_OK;
-  if (entry->opcode == B8G_SI_OP_STREAM_PUSH && entry->payload_len > 0u) {
-    char msg[128];
-    uint32_t n = entry->payload_len < 127u ? entry->payload_len : 127u;
-    const uint8_t *src = (const uint8_t *)arena + (entry->payload_off & 0xFFFu);
-    for (uint32_t i = 0; i < n; ++i) msg[i] = (char)src[i];
-    msg[n] = '\0';
-    io->print(io->ctx, msg);
+  (void)arena;
+  b8g_boot_stream_ctx_t *sctx = (b8g_boot_stream_ctx_t *)vctx;
+  if (!sctx || !sctx->io || !sctx->io->print || !entry || !sctx->arena_mem) return B8G_STATUS_OK;
+  if (entry->opcode == B8G_SI_OP_STREAM_PUSH) {
+    uint32_t n = entry->payload_len;
+    if (n == 0u) {
+      const uint8_t *p = sctx->arena_mem;
+      uint64_t len64 = ((uint64_t)p[0])       | ((uint64_t)p[1] << 8)  |
+                       ((uint64_t)p[2] << 16) | ((uint64_t)p[3] << 24) |
+                       ((uint64_t)p[4] << 32) | ((uint64_t)p[5] << 40) |
+                       ((uint64_t)p[6] << 48) | ((uint64_t)p[7] << 56);
+      n = (len64 > 127u) ? 127u : (uint32_t)len64;
+    } else if (n > 127u) {
+      n = 127u;
+    }
+    uint32_t off = entry->payload_off & 0xFFFu;
+    if (off + n > 4096u) n = 4096u - off;
+    if (n > 0u) {
+      char msg[128];
+      const uint8_t *src = sctx->arena_mem + off;
+      for (uint32_t i = 0u; i < n; ++i) msg[i] = (char)src[i];
+      msg[n] = '\0';
+      sctx->io->print(sctx->io->ctx, msg);
+    }
     entry->tag[0] = n;
+    if (sctx->ring_arena) {
+      sctx->ring_arena->sq_head = 0u;
+      sctx->ring_arena->sq_tail = 1u;
+      sctx->ring_arena->cq_head = sctx->ring_arena->cq_tail;
+    }
   }
   return B8G_STATUS_OK;
 }
@@ -169,16 +195,23 @@ static bool b8g_boot_vol_run_fn(const uint8_t *vol, const char *fn_name,
   s_arena.magic = B8G_ARENA_MAGIC_V3;
   s_arena.abi_version = B8G_ARENA_VERSION;
   s_arena.state = B8G_TASK_STATE_LIVE;
+  s_arena.sq_head = 0u;
+  s_arena.sq_tail = 1u;
+  s_sq[0].opcode = B8G_SI_OP_STREAM_PUSH;
+  s_sq[0].cap_handle = 1u;
+  s_sq[0].payload_off = 8u;
+  s_sq[0].payload_len = 0u;
 
+  b8g_boot_stream_ctx_t sctx = { io, s_arena_mem, &s_arena };
   b8g_cap_spec_t cap = {
-      1u, 0u, b8g_boot_stream_handler, io, 0x101u,
+      1u, 0u, b8g_boot_stream_handler, &sctx, 0x101u,
       B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE
   };
   b8g_task_spec_t spec = {
       B8G_TASK_SPEC_HEADER_INIT(0u, 0u), NULL, &cap, 1u, 1u
   };
   uint32_t tid = 0u;
-  (void)b8g_kernel_materialize(&g_b8g_kernel, &spec, NULL, 0u, &tid);
+  b8g_err_t mat_err = b8g_kernel_materialize(&g_b8g_kernel, &spec, NULL, 0u, &tid);
 
   b8g_cpu_t cpu;
   b8g_cpu_init(&cpu);
@@ -189,11 +222,11 @@ static bool b8g_boot_vol_run_fn(const uint8_t *vol, const char *fn_name,
   cpu.c[0].mask = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
   cpu.c[0].gen = 1u;
   cpu.c[0].tag = true;
-  if (tid != 0u) b8g_cpu_attach_ring(&cpu, &g_b8g_kernel, tid, &s_arena, s_sq, s_cq, 4u);
+  if (mat_err == B8G_OK) b8g_cpu_attach_ring(&cpu, &g_b8g_kernel, tid, &s_arena, s_sq, s_cq, 4u);
 
   const uint32_t *code = (const uint32_t *)(vol + e->blob_off);
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)(e->blob_len / 4u), 4096u);
-  if (tid != 0u) (void)b8g_kernel_release(&g_b8g_kernel, tid);
+  if (mat_err == B8G_OK) (void)b8g_kernel_release(&g_b8g_kernel, tid);
   if (trap != B8G_TRAP_HALTED) return false;
   if (out) *out = cpu.r[0];
   return true;

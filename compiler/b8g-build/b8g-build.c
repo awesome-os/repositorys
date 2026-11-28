@@ -13,6 +13,7 @@
 #include "src/oci/inspect-component.h"
 #include "src/oci/oci-build.h"
 #include "src/oci/oci-volume.h"
+#include "src/oci/oci-diff.h"
 #include "src/oci/oci-run.h"
 
 static const char *holo_basename(const char *p) {
@@ -65,7 +66,7 @@ int main(int argc, char **argv) {
   char root[512], idx_path[640], llvm_bin[640];
   host_discover_root(root, sizeof(root));
 
-  /* Multicall argv[0] dispatch: b8g-build, stealify-build, b8g-run, b8g-inspect, b8g-ls, b8g-boot */
+  /* Multicall argv[0] dispatch: b8g-build, stealify-build, b8g-run, b8g-inspect, b8g-ls, b8g-boot, b8g-diff, b8g-snapshot */
   const char *prog = (argc > 0 && argv[0]) ? holo_basename(argv[0]) : "b8g-build";
   if (strncmp(prog, "b8g-run", 7) == 0) {
     if (argc < 3) { fprintf(stderr, "usage: b8g-run <oci-dir> <method> [args...]\n"); return 1; }
@@ -83,35 +84,39 @@ int main(int argc, char **argv) {
   if (strncmp(prog, "b8g-boot", 8) == 0) {
     return cmd_holo_boot(root, argc, argv, 1);
   }
-  if (strncmp(prog, "stealify-build", 14) == 0 || strncmp(prog, "b8g-build", 9) == 0) {
-    bool is_oci_build = false;
-    for (int i = 1; i < argc; ++i) {
-      if (strncmp(argv[i], "--out=", 6) == 0 || strncmp(argv[i], "--module=", 9) == 0 ||
-          strncmp(argv[i], "--target=", 9) == 0 || strcmp(argv[i], "--volume") == 0) {
-        is_oci_build = true;
-        break;
-      }
-    }
-    if (is_oci_build) return dispatch_build_args(root, argc, argv, 1);
-    if (argc < 3) { fprintf(stderr, "usage: %s <src.mts> <out.b8g> [--embed=<name>:<file>...]\n", prog); return 1; }
-    return cmd_pack_vol(argv[1], argv[2], argc - 3, argv + 3);
+  if (strncmp(prog, "b8g-diff", 8) == 0) {
+    if (argc < 3) { fprintf(stderr, "usage: b8g-diff <old.b8g> <new.b8g>\n"); return 1; }
+    return cmd_b8g_diff(argv[1], argv[2]);
+  }
+  if (strncmp(prog, "b8g-snapshot", 12) == 0) {
+    return cmd_b8g_snapshot(argc, argv, 1);
   }
   if (strncmp(prog, "stealify-build", 14) == 0 || strncmp(prog, "b8g-build", 9) == 0) {
-    bool is_oci_build = false;
-    for (int i = 1; i < argc; ++i) {
-      if (strncmp(argv[i], "--out=", 6) == 0 || strncmp(argv[i], "--module=", 9) == 0 ||
-          strncmp(argv[i], "--target=", 9) == 0 || strcmp(argv[i], "--volume") == 0) {
-        is_oci_build = true;
-        break;
+    bool is_subcmd = (argc >= 2 && (
+        strcmp(argv[1], "diff") == 0 || strcmp(argv[1], "snapshot") == 0 ||
+        strcmp(argv[1], "boot") == 0 || strcmp(argv[1], "ls") == 0 ||
+        strcmp(argv[1], "build") == 0 || strcmp(argv[1], "run") == 0 ||
+        strcmp(argv[1], "pack-vol") == 0 || strcmp(argv[1], "pack-iso") == 0 ||
+        strcmp(argv[1], "pack-oci-tar") == 0 || strcmp(argv[1], "inspect") == 0 ||
+        strcmp(argv[1], "gate") == 0 || strcmp(argv[1], "bootstrap") == 0 ||
+        strcmp(argv[1], "check") == 0 || strcmp(argv[1], "pack-oci") == 0));
+    if (!is_subcmd) {
+      bool is_oci_build = false;
+      for (int i = 1; i < argc; ++i) {
+        if (strncmp(argv[i], "--out=", 6) == 0 || strncmp(argv[i], "--module=", 9) == 0 ||
+            strncmp(argv[i], "--target=", 9) == 0 || strcmp(argv[i], "--volume") == 0) {
+          is_oci_build = true;
+          break;
+        }
       }
+      if (is_oci_build) return dispatch_build_args(root, argc, argv, 1);
+      if (argc < 3) { fprintf(stderr, "usage: %s <src.mts> <out.b8g> [--embed=<name>:<file>...]\n", prog); return 1; }
+      return cmd_pack_vol(argv[1], argv[2], argc - 3, argv + 3);
     }
-    if (is_oci_build) return dispatch_build_args(root, argc, argv, 1);
-    if (argc < 3) { fprintf(stderr, "usage: %s <src.mts> <out.b8g> [--embed=<name>:<file>...]\n", prog); return 1; }
-    return cmd_pack_vol(argv[1], argv[2], argc - 3, argv + 3);
   }
 
   if (argc < 2) {
-    printf("usage: b8g-build <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | pack-oci-tar <elf> <vol.b8g> <out.tar> | boot [--uefi|--libcontainer] <vol.b8g|src.mts> [--out=F] | ls <oci|vol.b8g|cas> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
+    printf("usage: b8g-build <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | pack-oci-tar <elf> <vol.b8g> <out.tar> | boot [--uefi|--libcontainer] <vol.b8g|src.mts> [--out=F] | ls <oci|vol.b8g|cas> | diff <old.b8g> <new.b8g> | snapshot [--restore] <seed.b8g> <next|diff.b8g> <out.b8g> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
     return 1;
   }
   if (strcmp(argv[1], "boot") == 0) {
@@ -120,6 +125,13 @@ int main(int argc, char **argv) {
   if (strcmp(argv[1], "ls") == 0) {
     if (argc < 3) { fprintf(stderr, "usage: b8g-build ls <oci-dir | file.b8g | cas-dir>\n"); return 1; }
     return cmd_oci_ls(argv[2]);
+  }
+  if (strcmp(argv[1], "diff") == 0) {
+    if (argc < 4) { fprintf(stderr, "usage: b8g-build diff <old.b8g> <new.b8g>\n"); return 1; }
+    return cmd_b8g_diff(argv[2], argv[3]);
+  }
+  if (strcmp(argv[1], "snapshot") == 0) {
+    return cmd_b8g_snapshot(argc, argv, 2);
   }
   if (strcmp(argv[1], "build") == 0) return dispatch_build_args(root, argc, argv, 2);
   if (strcmp(argv[1], "run") == 0) {

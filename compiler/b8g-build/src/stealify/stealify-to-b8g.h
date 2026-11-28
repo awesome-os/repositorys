@@ -174,6 +174,30 @@ static void cg_emit_expr(b8g_cg_t *cg, int expr_idx, uint32_t dst, uint32_t tmp)
       cg_emit(cg, b8g_insn(B8G_OP_GATE, dst, ra, rb, 0u));
       return;
     }
+    if (strcmp(e->name, "b8gPrint") == 0 && e->arg_count == 1 &&
+        cg->prog->exprs[e->args[0]].kind == SL_E_STR) {
+      const sl_expr_t *se = &cg->prog->exprs[e->args[0]];
+      uint32_t len = se->str_len;
+      uint32_t val_reg = (tmp == dst) ? (tmp + 1u) : tmp;
+      if (val_reg >= 14u) val_reg = 13u;
+      /* Store byte length at c[0] + 0 */
+      cg_emit_u64(cg, val_reg, (uint64_t)len);
+      cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+      cg_emit(cg, b8g_insn(B8G_OP_CST, val_reg, 0u, 15u, 0u));
+      /* Pack string bytes in 8-byte little-endian u64 chunks starting at c[0] + 8 */
+      for (uint32_t off = 0u; off < len; off += 8u) {
+        uint64_t chunk = 0u;
+        for (uint32_t b = 0u; b < 8u && (off + b) < len; ++b) {
+          chunk |= ((uint64_t)(uint8_t)se->str_val[off + b]) << (b * 8u);
+        }
+        cg_emit_u64(cg, val_reg, chunk);
+        cg_emit(cg, b8g_insn(B8G_OP_MOVI, 15u, 0u, 0u, 0u));
+        cg_emit(cg, b8g_insn(B8G_OP_CST, val_reg, 0u, 15u, 8u + off));
+      }
+      /* Kick 1 Mode-B ring op (B8G_SI_OP_STREAM_PUSH) */
+      cg_emit(cg, b8g_insn(B8G_OP_KICK, dst, 0u, 0u, 1u));
+      return;
+    }
     if (strcmp(e->name, "b8gKick") == 0 && e->arg_count == 1 &&
         cg->prog->exprs[e->args[0]].kind == SL_E_NUM) {
       uint32_t imm = (uint32_t)(cg->prog->exprs[e->args[0]].num & 0x3FFFu);
@@ -503,6 +527,10 @@ static void cg_emit_stmt(b8g_cg_t *cg, int stmt_idx) {
     case SL_S_RETURN:
       if (s->val_expr >= 0) cg_emit_expr(cg, s->val_expr, 0u, 10u);
       cg_emit(cg, b8g_insn(B8G_OP_RET, 0u, 0u, 0u, 0u));
+      return;
+
+    case SL_S_EXPR:
+      cg_emit_expr(cg, s->val_expr, 10u, 10u);
       return;
   }
 }
