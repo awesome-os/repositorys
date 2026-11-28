@@ -17,7 +17,20 @@
 #include <stdlib.h>
 #include <string.h>
 
-#include "inspect-component.h"
+static char *sl_read_text_file(const char *path) {
+  FILE *f = fopen(path, "rb");
+  if (!f) return NULL;
+  fseek(f, 0, SEEK_END);
+  long sz = ftell(f);
+  fseek(f, 0, SEEK_SET);
+  if (sz <= 0 || sz > 2 * 1024 * 1024) { fclose(f); return NULL; }
+  char *buf = (char *)malloc((size_t)sz + 1u);
+  if (!buf) { fclose(f); return NULL; }
+  size_t rd = fread(buf, 1u, (size_t)sz, f);
+  buf[rd] = '\0';
+  fclose(f);
+  return buf;
+}
 
 #define SL_MAX_CONSTS 64u
 #define SL_MAX_FUNCS 64u
@@ -151,7 +164,7 @@ static void sl_emit_body_c11(FILE *fp, const char *body) {
 
 static bool stealify_lower_mts_to_c11(const char *mts_path, const char *mod_name,
                                       const char *out_c_path) {
-  char *src = inspect_read_text_file(mts_path);
+  char *src = sl_read_text_file(mts_path);
   if (!src) {
     fprintf(stderr, "stealify-to-c11: failed to read %s\n", mts_path);
     return false;

@@ -25,6 +25,13 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "../holo-compiler/src/stealify-to-c11.h"
+
+static bool b8g_has_suffix(const char *s, const char *suf) {
+  size_t ls = strlen(s), lf = strlen(suf);
+  return ls >= lf && strcmp(s + ls - lf, suf) == 0;
+}
+
 #if defined(_WIN32)
 #define WIN32_LEAN_AND_MEAN
 #include <windows.h>
@@ -254,6 +261,8 @@ int main(int argc, char **argv) {
       raw_argv[n++] = "-ast-dump=json";
     }
   }
+  char lowered_c[600] = {0};
+  bool did_lower_mts = false;
   for (int i = 1; i < argc; ++i) {
     if (i == b8g_target_arg_idx ||
         strcmp(argv[i], "--legacy") == 0 ||
@@ -265,6 +274,25 @@ int main(int argc, char **argv) {
         strcmp(argv[i], "--b8g-ast-dump") == 0 ||
         strncmp(argv[i], "--b8g-emit-mts=", 15) == 0 ||
         strncmp(argv[i], "--b8g-module=", 13) == 0) {
+      continue;
+    }
+    if (!legacy && !did_lower_mts &&
+        (b8g_has_suffix(argv[i], ".mts") || b8g_has_suffix(argv[i], ".ts"))) {
+      const char *mod = emit_module ? emit_module : "stealify_mod";
+#if defined(_WIN32)
+      const char *tmp = getenv("TEMP");
+      if (!tmp) tmp = ".";
+      snprintf(lowered_c, sizeof(lowered_c), "%s\\b8g-cc-%s.c", tmp, mod);
+#else
+      snprintf(lowered_c, sizeof(lowered_c), "/tmp/b8g-cc-%s.c", mod);
+#endif
+      if (!stealify_lower_mts_to_c11(argv[i], mod, lowered_c)) {
+        free(raw_argv);
+        return 1;
+      }
+      did_lower_mts = true;
+      raw_argv[n++] = "-std=c11";
+      raw_argv[n++] = lowered_c;
       continue;
     }
     raw_argv[n++] = argv[i];
@@ -280,6 +308,7 @@ int main(int argc, char **argv) {
   for (int i = 0; i < n; ++i) free(win_argv[i]);
   free(win_argv);
   free(raw_argv);
+  if (did_lower_mts) remove(lowered_c);
   if (rc < 0) {
     fprintf(stderr, "b8g-cc: failed to launch %s\n", tool_path);
     return 127;
