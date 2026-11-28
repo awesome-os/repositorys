@@ -9,7 +9,7 @@
 #pragma once
 
 #include "../src/lattice-axes.h"
-#include "../../bootstrap-c/include/b8g-lattice-eval.h"
+#include "../../bootstrap-c/include/b8g-policy-eval.h"
 #include "../src/lattice-guard.h"
 #include "../../bootstrap-c/include/b8g-lattice-tables.h"
 
