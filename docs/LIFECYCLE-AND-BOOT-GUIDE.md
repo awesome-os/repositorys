@@ -1,8 +1,8 @@
 # AwesomeOs User Guide — Why Everything Exists & The 3 Core Cycles
 
 > **Keep it simple:** As a user, you write and audit plain **StealifyLang** (`.mts`), compile
-> with `stealify-cc`, and inspect/boot `.b8g` with `b8g-ls` & `b8g-boot`. Raw systems tooling
-> (`b8g-cc`, `holo-compiler`) and deep kernel specs live in [`ARCHITECTURE.md`](../ARCHITECTURE.md)
+> with `stealify-compile`, and inspect/boot `.b8g` with `b8g-ls` & `b8g-boot`. Raw systems tooling
+> (`b8g-cc`) and deep kernel specs live in [`ARCHITECTURE.md`](../ARCHITECTURE.md)
 > for tech geeks — or let any LLM audit the whole ~13k-line codebase directly in seconds.
 
 ---
@@ -34,7 +34,7 @@ bridges). AwesomeOs collapses all of them into **four small, orthogonal primitiv
      │                                      ├─ exe : b8g.isa.v1 + per-fn b8g.fn.v1
      │                                      └─ vol : volume.b8g (auto-stamped at scale)
      │
-     └──► holo-compiler pack-vol [--embed=child:child.b8g]
+     └──► stealify-compile <src.mts> <out.b8g> [--embed=child:child.b8g]
              │
              └──► single self-contained init.b8g
                     ├─ exe : exported functions (init, readiness, handleRequest, ...)
@@ -118,9 +118,9 @@ Run from the repository root (`E:\awesome-os-repositorys`):
 $bin  = '.\compiler\out\oci\bin'
 $boot = '.\compiler\out\boot'
 
-# 1. Pack a child .b8g Volume (policy.b8g) and embed it inside init.b8g
-& "$bin\holo-compiler.exe" pack-vol .\sysroot\policy.mts "$boot\policy.b8g"
-& "$bin\holo-compiler.exe" pack-vol .\docs\examples\js-lifecycle-service.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
+# 1. Compile a child .b8g Volume (policy.b8g) and embed it inside init.b8g
+& "$bin\stealify-compile.exe" .\sysroot\policy.mts "$boot\policy.b8g"
+& "$bin\stealify-compile.exe" .\docs\examples\js-lifecycle-service.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
 
 # 2. Inspect content-typed entries (`exe` + nested `vol`) with b8g-ls
 & "$bin\b8g-ls.exe" "$boot\init.b8g"

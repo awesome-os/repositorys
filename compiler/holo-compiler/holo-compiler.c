@@ -84,6 +84,10 @@ int main(int argc, char **argv) {
   if (strncmp(prog, "b8g-boot", 8) == 0) {
     return cmd_holo_boot(root, argc, argv, 1);
   }
+  if (strncmp(prog, "stealify-compile", 16) == 0) {
+    if (argc < 3) { fprintf(stderr, "usage: stealify-compile <src.mts> <out.b8g> [--embed=<name>:<file>...]\n"); return 1; }
+    return cmd_pack_vol(argv[1], argv[2], argc - 3, argv + 3);
+  }
 
   if (argc < 2) {
     printf("usage: holo-compiler <bootstrap [dir] | check [--verify-cas] | pack-oci <dir> | pack-vol <src.mts> <out.b8g> | pack-iso <efi> <vol.b8g> <out.iso> | pack-oci-tar <elf> <vol.b8g> <out.tar> | boot [--uefi|--libcontainer] <vol.b8g|src.mts> [--out=F] | ls <oci|vol.b8g|cas> | gate <file.c> | build <src> --module=M --out=D | inspect <oci|lib> [M] [--ts|--mts] | run <oci> <method> [args...]>\n");
