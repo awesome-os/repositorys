@@ -13,6 +13,7 @@ Welcome to the AwesomeOs guides and runnable examples.
 
 | Guide | Audience | What You'll Learn |
 | :--- | :--- | :--- |
+| [**Lifecycle & Boot Guide**](./LIFECYCLE-AND-BOOT-GUIDE.md) | Everyone (start here) | Why every piece exists (`.b8g`, `bin`/`txt`/`exe`/`vol` CAS, no `holo-ffi`/`holo-pm`), the 3 core cycles (Build/CAS, Zero-Zombie Lifecycle, Btrfs-style Auto-Snapshot), and how one `init.b8g` boots on host, bare-metal UEFI, `wslc`/Docker, Node.js, and V8. |
 | [**JS & TypeScript Quickstart**](./JS-TS-QUICKSTART.md) | JS / TS developers | Start in 5 seconds with inline native ``cc`...` `` tagged templates (`import { cc } from 'stealify-lang'`, SHA-512 CAS cached), compile a **156-byte `b8g-b8g` Mem-Container** (0 C, 0 LLVM, 0 DLL), or build a self-describing OCI 1.1 image and consume its idiomatic JS/TS class (`new StealifyDemo()`) — zero `node-gyp`, zero `node_modules`, zero `tsc`. |
 | [**How to Build Node Addons**](./HOW-TO-BUILD-NODE-ADDONS.md) | Node.js developers | One-command `b8g-cc --b8g-emit-mts` workflow to build `b8g-abi.node` and native components without `node-gyp`. |
 | [**System Architecture**](../ARCHITECTURE.md) | Systems & kernel engineers | The 4-unit DAG (`kernel/` → `sysroot/` → `interface/`, `compiler/`), `B8G-SI`, `b8g-policy`, `<arch>-b8g` targets, and OCI 1.1 CAS. |

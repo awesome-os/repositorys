@@ -5,6 +5,7 @@ Folders with a README.md are Relativ git compatible
 Folders without README.md but Folder/Directory Name based .md file in it are Modlets so self Contained
 
 Start here:
+- [`docs/LIFECYCLE-AND-BOOT-GUIDE.md`](docs/LIFECYCLE-AND-BOOT-GUIDE.md) — **User Guide**: why everything exists, the 3 core cycles (Build/CAS, Zero-Zombie Lifecycle, Auto-Snapshot), and 5 aligned bootloaders
 - [`docs/README.md`](docs/README.md) — Documentation index
 - [`docs/JS-TS-QUICKSTART.md`](docs/JS-TS-QUICKSTART.md) — JS/TS Quickstart
 - [`docs/HOW-TO-BUILD-NODE-ADDONS.md`](docs/HOW-TO-BUILD-NODE-ADDONS.md) — Building Node.js addons
