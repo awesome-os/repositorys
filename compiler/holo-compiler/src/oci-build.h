@@ -87,6 +87,64 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
     remove(tmp_b8g);
     return 1;
   }
+
+  /* Function-Granular CAS: slice each exported function into its own
+   * position-independent `application/vnd.b8g.fn.v1` SHA-512 blob! */
+  char fn_layers_json[8192];
+  size_t fl_pos = 0;
+  fn_layers_json[0] = '\0';
+  uint32_t fn_cas_count = 0;
+  {
+    FILE *bf = fopen(tmp_b8g, "rb");
+    if (bf) {
+      uint32_t hdr[2] = {0, 0};
+      b8g_bin_export_t exps[B8G_BIN_MAX_EXPORTS];
+      uint32_t total_insns = 0;
+      uint32_t code[B8G_BIN_MAX_INSNS];
+      if (fread(hdr, sizeof(uint32_t), 2u, bf) == 2u && hdr[0] == B8G_BIN_MAGIC &&
+          hdr[1] <= B8G_BIN_MAX_EXPORTS &&
+          (hdr[1] == 0u || fread(exps, sizeof(b8g_bin_export_t), hdr[1], bf) == hdr[1]) &&
+          fread(&total_insns, sizeof(uint32_t), 1u, bf) == 1u &&
+          total_insns <= B8G_BIN_MAX_INSNS &&
+          (total_insns == 0u || fread(code, sizeof(uint32_t), total_insns, bf) == total_insns)) {
+        for (uint32_t i = 0; i < hdr[1]; ++i) {
+          uint32_t fn_code[B8G_BIN_MAX_INSNS];
+          uint32_t base_pc = exps[i].pc;
+          uint32_t len = exps[i].insn_len;
+          bool has_call = false;
+          for (uint32_t k = 0; k < len; ++k) {
+            uint32_t w = code[base_pc + k];
+            uint32_t op = (w >> 26) & 0x3Fu;
+            if (op == B8G_OP_CALL) has_call = true;
+            if (op == B8G_OP_JMP || op == B8G_OP_BEQ || op == B8G_OP_BNE || op == B8G_OP_BLT) {
+              uint32_t target = w & 0x3FFFu;
+              if (target >= base_pc) target -= base_pc;
+              w = (w & ~0x3FFFu) | (target & 0x3FFFu);
+            }
+            fn_code[k] = w;
+          }
+          if (has_call || len == 0u) continue;
+          size_t fbytes = (size_t)len * sizeof(uint32_t);
+          char fhex[129] = {0};
+          oci_sha512_mem(fn_code, fbytes, fhex);
+          char fblob[768];
+          snprintf(fblob, sizeof(fblob), "%s%s%s", sha_dir, HOLO_SEP_STR, fhex);
+          oci_write_bytes(fblob, fn_code, fbytes);
+          fl_pos += (size_t)snprintf(
+              fn_layers_json + fl_pos, sizeof(fn_layers_json) - fl_pos,
+              ",\n    {\n"
+              "      \"mediaType\": \"application/vnd.b8g.fn.v1\",\n"
+              "      \"digest\": \"sha512:%s\",\n"
+              "      \"size\": %llu,\n"
+              "      \"annotations\": { \"app.b8g.fn\": \"%s\" }\n"
+              "    }",
+              fhex, (unsigned long long)fbytes, exps[i].name);
+          fn_cas_count++;
+        }
+      }
+      fclose(bf);
+    }
+  }
   remove(tmp_b8g);
 
   char cfg_json[1024];
@@ -110,7 +168,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   snprintf(path, sizeof(path), "%s%soci-layout", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, layout, strlen(layout));
 
-  char manifest[2048];
+  char manifest[12288];
   int mlen = snprintf(
       manifest, sizeof(manifest),
       "{\n"
@@ -127,7 +185,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
       "      \"mediaType\": \"application/vnd.b8g.isa.v1\",\n"
       "      \"digest\": \"sha512:%s\",\n"
       "      \"size\": %ld\n"
-      "    }\n"
+      "    }%s\n"
       "  ],\n"
       "  \"annotations\": {\n"
       "    \"app.b8g.interface.module\": \"%s\",\n"
@@ -137,13 +195,15 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
       "    \"app.b8g.policy.persona\": \"consumer\"\n"
       "  }\n"
       "}\n",
-      cfg_hex, cfg_len, bin_hex, bin_sz, mod_name);
+      cfg_hex, cfg_len, bin_hex, bin_sz, fn_layers_json, mod_name);
 
   snprintf(path, sizeof(path), "%s%smanifest.json", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, manifest, (size_t)mlen);
 
   printf("[holo-build] built universal b8g-b8g OCI Mem-Container '%s' -> %s\n", mod_name, out_dir);
-  printf("  b8g-isa: sha512:%.16s... (%ld bytes, 0 C, 0 LLVM)\n", bin_hex, bin_sz);
+  printf("  b8g-isa:  sha512:%.16s... (%ld bytes, 0 C, 0 LLVM)\n", bin_hex, bin_sz);
+  printf("  fn-cas:   %u standalone function SHA-512 blobs (application/vnd.b8g.fn.v1)\n",
+         (unsigned)fn_cas_count);
   return 0;
 }
 

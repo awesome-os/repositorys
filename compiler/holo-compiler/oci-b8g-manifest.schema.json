@@ -49,6 +49,7 @@
               "application/vnd.b8g.arena-image.v3",
               "application/vnd.b8g.arena-checkpoint.v3",
               "application/vnd.b8g.isa.v1",
+              "application/vnd.b8g.fn.v1",
               "application/wasm"
             ]
           },

@@ -31,6 +31,48 @@ static uint32_t oci_b8g_si_handler(void *ctx, b8g_ring_entry_t *entry, void *are
   return B8G_STATUS_OK;
 }
 
+static int run_b8g_fn_cas_blob(const char *blob_path, int call_argc, char **call_argv) {
+  FILE *fp = fopen(blob_path, "rb");
+  if (!fp) return 1;
+  uint32_t code[B8G_BIN_MAX_INSNS];
+  size_t count = fread(code, sizeof(uint32_t), B8G_BIN_MAX_INSNS, fp);
+  fclose(fp);
+  if (count == 0u) return 1;
+
+  b8g_cpu_t cpu;
+  b8g_cpu_init(&cpu);
+  for (int i = 0; i < call_argc && i < 15; ++i) {
+    cpu.r[i + 1] = (uint64_t)strtoull(call_argv[i], NULL, 0);
+  }
+  b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)count, 4096u);
+  if (trap != B8G_TRAP_HALTED) {
+    fprintf(stderr, "holo-run (fn-cas): CPU trap %u\n", (unsigned)trap);
+    return 1;
+  }
+  printf("%llu\n", (unsigned long long)cpu.r[0]);
+  return 0;
+}
+
+static bool find_fn_cas_digest(const char *manifest, const char *method_name,
+                               char out_hex[129]) {
+  char pat[128];
+  snprintf(pat, sizeof(pat), "\"app.b8g.fn\": \"%s\"", method_name);
+  const char *hit = strstr(manifest, pat);
+  if (!hit) return false;
+  /* Walk backwards to the enclosing layer object's `"digest": "sha512:..."` */
+  const char *p = hit;
+  while (p > manifest && *p != '{') --p;
+  while (p > manifest && strncmp(p, "\"digest\"", 8) != 0) --p;
+  char dig[160] = {0};
+  if (strncmp(p, "\"digest\"", 8) == 0 &&
+      extract_json_str(p, "digest", dig, sizeof(dig)) &&
+      strncmp(dig, "sha512:", 7) == 0) {
+    snprintf(out_hex, 129u, "%s", dig + 7);
+    return true;
+  }
+  return false;
+}
+
 static int run_b8g_isa_mem_container(const char *blob_path, const char *method_name,
                                      int call_argc, char **call_argv) {
   FILE *fp = fopen(blob_path, "rb");
@@ -310,28 +352,42 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
             extract_json_str(layers_sec, "digest", layer_dig, sizeof(layer_dig)) &&
             strncmp(layer_dig, "sha512:", 7) == 0;
   if (layers_sec) extract_json_str(layers_sec, "mediaType", layer_mt, sizeof(layer_mt));
+  char fn_cas_hex[129] = {0};
+  bool has_fn_cas = find_fn_cas_digest(manifest, method_name, fn_cas_hex);
   free(manifest);
   if (!ok) {
     fprintf(stderr, "holo-run: invalid OCI component manifest\n");
     return 1;
   }
 
-  /* 2. Verify SHA-512 integrity of the binary blob (fail closed!) */
+  /* 2. Policy admissibility gate (zero ambient authority, before touching blobs) */
+  uint32_t violations = b8g_policy_check_admissibility(&host_pol, &req_pol);
+  if (violations != B8G_POLICY_OK) {
+    fprintf(stderr,
+            "holo-run: policy gate denied execution (violations=0x%x)\n",
+            (unsigned)violations);
+    return 1;
+  }
+
+  /* Fast-path Function-Granular CAS: verify & execute ONLY the single function blob! */
+  if (has_fn_cas) {
+    char fn_blob[768], fn_actual[129] = {0};
+    snprintf(fn_blob, sizeof(fn_blob), "%s%sblobs%ssha512%s%s",
+             oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, fn_cas_hex);
+    if (!sha512_file(fn_blob, fn_actual) || strcmp(fn_actual, fn_cas_hex) != 0) {
+      fprintf(stderr, "holo-run (fn-cas): SHA-512 verification FAILED for %s\n", fn_blob);
+      return 1;
+    }
+    return run_b8g_fn_cas_blob(fn_blob, call_argc, call_argv);
+  }
+
+  /* 3. Verify SHA-512 integrity of the whole binary blob (fail closed!) */
   char blob_path[768], actual_hex[129] = {0};
   snprintf(blob_path, sizeof(blob_path), "%s%sblobs%ssha512%s%s",
            oci_dir, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR, layer_dig + 7);
   if (!sha512_file(blob_path, actual_hex) || strcmp(actual_hex, layer_dig + 7) != 0) {
     fprintf(stderr, "holo-run: SHA-512 verification FAILED for %s (refusing to execute)\n",
             blob_path);
-    return 1;
-  }
-
-  /* 3. Policy admissibility gate (zero ambient authority) */
-  uint32_t violations = b8g_policy_check_admissibility(&host_pol, &req_pol);
-  if (violations != B8G_POLICY_OK) {
-    fprintf(stderr,
-            "holo-run: policy gate denied execution (violations=0x%x)\n",
-            (unsigned)violations);
     return 1;
   }
 
