@@ -34,8 +34,10 @@ static const char *holo_basename(const char *p) {
 static int dispatch_build_args(const char *root, int argc, char **argv, int start) {
   const char *src = NULL, *mod = NULL, *out = NULL;
   bool is_volume = false;
+  bool is_b8g_isa = false;
   for (int i = start; i < argc; ++i) {
     if (strcmp(argv[i], "--volume") == 0) is_volume = true;
+    else if (strcmp(argv[i], "--target=b8g-b8g") == 0) is_b8g_isa = true;
     else if (strncmp(argv[i], "--module=", 9) == 0) mod = argv[i] + 9;
     else if (strncmp(argv[i], "--out=", 6) == 0) out = argv[i] + 6;
     else if (!src) src = argv[i];
@@ -48,8 +50,11 @@ static int dispatch_build_args(const char *root, int argc, char **argv, int star
     return cmd_oci_build_volume(src, out);
   }
   if (!src || !mod || !out) {
-    fprintf(stderr, "usage: holo-build <src.c|src.cpp|src.mts> --module=<name> --out=<oci-dir>\n");
+    fprintf(stderr, "usage: holo-build [--target=b8g-b8g] <src.c|src.cpp|src.mts> --module=<name> --out=<oci-dir>\n");
     return 1;
+  }
+  if (is_b8g_isa) {
+    return cmd_oci_build_b8g_isa(src, mod, out);
   }
   return cmd_oci_build(root, src, mod, out);
 }

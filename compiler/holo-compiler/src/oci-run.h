@@ -18,9 +18,69 @@
 #include <string.h>
 
 #include "b8g-abi.h"
+#include "b8g-isa.h"
 #include "b8g-policy.h"
 #include "inspect-component.h"
 #include "oci-build.h"
+
+static int run_b8g_isa_mem_container(const char *blob_path, const char *method_name,
+                                     int call_argc, char **call_argv) {
+  FILE *fp = fopen(blob_path, "rb");
+  if (!fp) {
+    fprintf(stderr, "holo-run (b8g-b8g): failed to open %s\n", blob_path);
+    return 1;
+  }
+  uint32_t hdr[2] = {0, 0};
+  if (fread(hdr, sizeof(uint32_t), 2u, fp) != 2u || hdr[0] != B8G_BIN_MAGIC) {
+    fclose(fp);
+    fprintf(stderr, "holo-run (b8g-b8g): invalid B8GI magic\n");
+    return 1;
+  }
+  uint32_t fn_count = hdr[1];
+  if (fn_count > B8G_BIN_MAX_EXPORTS) {
+    fclose(fp);
+    return 1;
+  }
+  b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
+  if (fn_count > 0u && fread(exports, sizeof(b8g_bin_export_t), fn_count, fp) != fn_count) {
+    fclose(fp);
+    return 1;
+  }
+  uint32_t total_insns = 0;
+  uint32_t code[B8G_BIN_MAX_INSNS];
+  if (fread(&total_insns, sizeof(uint32_t), 1u, fp) != 1u ||
+      total_insns > B8G_BIN_MAX_INSNS ||
+      (total_insns > 0u && fread(code, sizeof(uint32_t), total_insns, fp) != total_insns)) {
+    fclose(fp);
+    return 1;
+  }
+  fclose(fp);
+
+  const b8g_bin_export_t *found = NULL;
+  for (uint32_t i = 0; i < fn_count; ++i) {
+    if (strcmp(exports[i].name, method_name) == 0) {
+      found = &exports[i];
+      break;
+    }
+  }
+  if (!found) {
+    fprintf(stderr, "holo-run (b8g-b8g): method '%s' not found in Mem-Container\n", method_name);
+    return 1;
+  }
+
+  b8g_cpu_t cpu;
+  b8g_cpu_init(&cpu);
+  for (int i = 0; i < call_argc && i < 15; ++i) {
+    cpu.r[i + 1] = (uint64_t)strtoull(call_argv[i], NULL, 0);
+  }
+  b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code + found->pc, found->insn_len, 1024u);
+  if (trap != B8G_TRAP_HALTED) {
+    fprintf(stderr, "holo-run (b8g-b8g): CPU trap %u\n", (unsigned)trap);
+    return 1;
+  }
+  printf("%llu\n", (unsigned long long)cpu.r[0]);
+  return 0;
+}
 
 typedef struct {
   char name[64];
@@ -142,7 +202,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
     return 1;
   }
 
-  char mod_name[128] = {0}, layer_dig[160] = {0}, pol_persona[64] = {0};
+  char mod_name[128] = {0}, layer_dig[160] = {0}, layer_mt[128] = {0}, pol_persona[64] = {0};
   const char *layers_sec = strstr(manifest, "\"layers\"");
   bool has_policy = extract_json_str(manifest, "app.b8g.policy.persona",
                                      pol_persona, sizeof(pol_persona));
@@ -157,6 +217,7 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
             layers_sec != NULL &&
             extract_json_str(layers_sec, "digest", layer_dig, sizeof(layer_dig)) &&
             strncmp(layer_dig, "sha512:", 7) == 0;
+  if (layers_sec) extract_json_str(layers_sec, "mediaType", layer_mt, sizeof(layer_mt));
   free(manifest);
   if (!ok) {
     fprintf(stderr, "holo-run: invalid OCI component manifest\n");
@@ -182,6 +243,11 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   if (b8g_policy_check_admissibility(&host_pol, &req_pol) != B8G_POLICY_OK) {
     fprintf(stderr, "holo-run: policy gate denied execution\n");
     return 1;
+  }
+
+  /* Tier-0 Universal Stub: execute `b8g-b8g` Mem-Container directly on b8g-cpu! */
+  if (strcmp(layer_mt, "application/vnd.b8g.isa.v1") == 0) {
+    return run_b8g_isa_mem_container(blob_path, method_name, call_argc, call_argv);
   }
 
   /* 4. Stage verified blob to a runnable shared library path and invoke */

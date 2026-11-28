@@ -19,6 +19,7 @@
 
 #include "inspect-component.h"
 #include "stealify-to-c11.h"
+#include "stealify-to-b8g.h"
 
 static long oci_file_size(const char *path) {
   FILE *f = fopen(path, "rb");
@@ -58,6 +59,92 @@ static void oci_sha512_mem(const void *data, size_t len, char out_hex[129]) {
   sha512_init(&ctx);
   sha512_update(&ctx, (const uint8_t *)data, len);
   sha512_final_hex(&ctx, out_hex);
+}
+
+static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
+                                 const char *out_dir) {
+  char blobs_dir[640], sha_dir[640];
+  holo_mkdir(out_dir);
+  snprintf(blobs_dir, sizeof(blobs_dir), "%s%sblobs", out_dir, HOLO_SEP_STR);
+  holo_mkdir(blobs_dir);
+  snprintf(sha_dir, sizeof(sha_dir), "%s%ssha512", blobs_dir, HOLO_SEP_STR);
+  holo_mkdir(sha_dir);
+
+  char tmp_b8g[640];
+  snprintf(tmp_b8g, sizeof(tmp_b8g), "%s%s.build-%s.b8g", out_dir, HOLO_SEP_STR, mod_name);
+  if (!stealify_compile_to_b8g_isa(src_path, tmp_b8g)) return 1;
+
+  char bin_hex[129] = {0};
+  if (!sha512_file(tmp_b8g, bin_hex)) {
+    remove(tmp_b8g);
+    return 1;
+  }
+  long bin_sz = oci_file_size(tmp_b8g);
+
+  char bin_blob[768];
+  snprintf(bin_blob, sizeof(bin_blob), "%s%s%s", sha_dir, HOLO_SEP_STR, bin_hex);
+  if (!oci_copy_file(tmp_b8g, bin_blob)) {
+    remove(tmp_b8g);
+    return 1;
+  }
+  remove(tmp_b8g);
+
+  char cfg_json[1024];
+  int cfg_len = snprintf(
+      cfg_json, sizeof(cfg_json),
+      "{\n"
+      "  \"mediaType\": \"application/vnd.b8g.interface.v1+json\",\n"
+      "  \"module\": \"%s\",\n"
+      "  \"target\": \"b8g-b8g\",\n"
+      "  \"digest\": \"sha512:%s\"\n"
+      "}\n",
+      mod_name, bin_hex);
+  char cfg_hex[129] = {0};
+  oci_sha512_mem(cfg_json, (size_t)cfg_len, cfg_hex);
+  char cfg_blob[768];
+  snprintf(cfg_blob, sizeof(cfg_blob), "%s%s%s", sha_dir, HOLO_SEP_STR, cfg_hex);
+  oci_write_bytes(cfg_blob, cfg_json, (size_t)cfg_len);
+
+  char path[640];
+  const char *layout = "{\"imageLayoutVersion\":\"1.0.0\"}\n";
+  snprintf(path, sizeof(path), "%s%soci-layout", out_dir, HOLO_SEP_STR);
+  oci_write_bytes(path, layout, strlen(layout));
+
+  char manifest[2048];
+  int mlen = snprintf(
+      manifest, sizeof(manifest),
+      "{\n"
+      "  \"schemaVersion\": 2,\n"
+      "  \"mediaType\": \"application/vnd.oci.image.manifest.v1+json\",\n"
+      "  \"artifactType\": \"application/vnd.b8g.component.v3\",\n"
+      "  \"config\": {\n"
+      "    \"mediaType\": \"application/vnd.b8g.interface.v1+json\",\n"
+      "    \"digest\": \"sha512:%s\",\n"
+      "    \"size\": %d\n"
+      "  },\n"
+      "  \"layers\": [\n"
+      "    {\n"
+      "      \"mediaType\": \"application/vnd.b8g.isa.v1\",\n"
+      "      \"digest\": \"sha512:%s\",\n"
+      "      \"size\": %ld\n"
+      "    }\n"
+      "  ],\n"
+      "  \"annotations\": {\n"
+      "    \"app.b8g.interface.module\": \"%s\",\n"
+      "    \"app.b8g.target\": \"b8g-b8g\",\n"
+      "    \"app.b8g.policy.display\": \"headless\",\n"
+      "    \"app.b8g.policy.locality\": \"local-ram\",\n"
+      "    \"app.b8g.policy.persona\": \"consumer\"\n"
+      "  }\n"
+      "}\n",
+      cfg_hex, cfg_len, bin_hex, bin_sz, mod_name);
+
+  snprintf(path, sizeof(path), "%s%smanifest.json", out_dir, HOLO_SEP_STR);
+  oci_write_bytes(path, manifest, (size_t)mlen);
+
+  printf("[holo-build] built universal b8g-b8g OCI Mem-Container '%s' -> %s\n", mod_name, out_dir);
+  printf("  b8g-isa: sha512:%.16s... (%ld bytes, 0 C, 0 LLVM)\n", bin_hex, bin_sz);
+  return 0;
 }
 
 static int cmd_oci_build_volume(const char *file_path, const char *out_dir) {

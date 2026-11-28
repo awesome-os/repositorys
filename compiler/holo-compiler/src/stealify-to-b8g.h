@@ -1,15 +1,17 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * src/stealify-to-b8g.h - Direct StealifyLang (.mts) -> `b8g-b8g` ISA Backend.
+ * src/stealify-to-b8g.h - Direct StealifyLang (.mts) -> `b8g-b8g` Mem-Container.
  *
- * ZERO C intermediate, ZERO LLVM: lowers StealifyLang expressions directly
- * into 32-bit capability-native `b8g-b8g` machine instructions (`kernel/b8g-isa.h`),
- * including 1-cycle hardware `B8G_OP_GATE` for capability checks.
+ * ZERO C intermediate, ZERO LLVM, ZERO OS DLL format:
+ * lowers StealifyLang functions directly into 32-bit `b8g-b8g` ISA instructions
+ * (`kernel/b8g-isa.h`), including 1-cycle hardware `B8G_OP_GATE`.
  *
- * Output format (`.b8g` flat executable):
- *   u32 magic        = 0x49473842 ('B8GI')
- *   u32 insn_count   = N
- *   u32 insns[N]     = fixed-width 32-bit `b8g-b8g` instructions
+ * Binary layout (`.b8g` Mem-Container):
+ *   u32 magic = 0x49473842 ('B8GI')
+ *   u32 fn_count
+ *   b8g_bin_export_t exports[fn_count]  (name[32], pc, insn_len)
+ *   u32 total_insns
+ *   u32 insns[total_insns]
  */
 #ifndef HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
 #define HOLO_COMPILER_SRC_STEALIFY_TO_B8G_H
@@ -24,6 +26,14 @@
 #include "stealify-to-c11.h"
 
 #define B8G_BIN_MAGIC 0x49473842u /* 'B8GI' */
+#define B8G_BIN_MAX_EXPORTS 32u
+#define B8G_BIN_MAX_INSNS 256u
+
+typedef struct {
+  char name[32];
+  uint32_t pc;
+  uint32_t insn_len;
+} b8g_bin_export_t;
 
 /* Calling convention for `b8g-b8g`:
  *   r1..rN = incoming arguments
@@ -36,12 +46,13 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
     return false;
   }
 
-  uint32_t code[256];
+  b8g_bin_export_t exports[B8G_BIN_MAX_EXPORTS];
+  uint32_t fn_count = 0;
+  uint32_t code[B8G_BIN_MAX_INSNS];
   uint32_t count = 0;
 
-  /* Scan exported functions and emit direct 32-bit b8g-b8g machine instructions. */
   const char *p = src;
-  while (*p && count + 4u < 256u) {
+  while (*p && count + 4u < B8G_BIN_MAX_INSNS && fn_count < B8G_BIN_MAX_EXPORTS) {
     sl_skip_ws(&p);
     if (!*p) break;
     if (strncmp(p, "export", 6) == 0 && isspace((unsigned char)p[6])) {
@@ -68,12 +79,10 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
           body[blen] = '\0';
           if (*p == '}') p++;
 
-          /* Direct lowering to hardware b8g-b8g opcodes (no C, no LLVM) */
+          uint32_t start_pc = count;
           if (strstr(body, "^ ") != NULL && strstr(body, "=== 0") != NULL) {
-            /* 1-cycle hardware capability gate: r0 = GATE(r1, r2) */
             code[count++] = b8g_insn(B8G_OP_GATE, 0u, 1u, 2u, 0u);
           } else if (strstr(body, " & ") != NULL) {
-            /* Monotonic meet mask: r0 = r1 & r2 */
             code[count++] = b8g_insn(B8G_OP_AND, 0u, 1u, 2u, 0u);
           } else if (strstr(body, " | ") != NULL) {
             code[count++] = b8g_insn(B8G_OP_OR, 0u, 1u, 2u, 0u);
@@ -83,7 +92,16 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
             code[count++] = b8g_insn(B8G_OP_SUB, 0u, 1u, 2u, 0u);
           } else if (strstr(body, " * ") != NULL) {
             code[count++] = b8g_insn(B8G_OP_MUL, 0u, 1u, 2u, 0u);
+          } else {
+            continue;
           }
+          code[count++] = b8g_insn(B8G_OP_HALT, 0u, 0u, 0u, 0u);
+
+          memset(&exports[fn_count], 0, sizeof(exports[fn_count]));
+          snprintf(exports[fn_count].name, sizeof(exports[fn_count].name), "%s", fname);
+          exports[fn_count].pc = start_pc;
+          exports[fn_count].insn_len = count - start_pc;
+          fn_count++;
           continue;
         }
       }
@@ -92,20 +110,20 @@ static bool stealify_compile_to_b8g_isa(const char *mts_path, const char *out_b8
   }
   free(src);
 
-  code[count++] = b8g_insn(B8G_OP_HALT, 0u, 0u, 0u, 0u);
-
   FILE *fp = fopen(out_b8g_path, "wb");
   if (!fp) {
     fprintf(stderr, "stealify-cc (b8g-b8g): failed to write %s\n", out_b8g_path);
     return false;
   }
-  uint32_t hdr[2] = { B8G_BIN_MAGIC, count };
+  uint32_t hdr[2] = { B8G_BIN_MAGIC, fn_count };
   bool ok = (fwrite(hdr, sizeof(uint32_t), 2u, fp) == 2u) &&
-            (fwrite(code, sizeof(uint32_t), count, fp) == count);
+            (fn_count == 0u || fwrite(exports, sizeof(b8g_bin_export_t), fn_count, fp) == fn_count) &&
+            (fwrite(&count, sizeof(uint32_t), 1u, fp) == 1u) &&
+            (count == 0u || fwrite(code, sizeof(uint32_t), count, fp) == count);
   fclose(fp);
   if (ok) {
-    printf("[stealify-cc] emitted native b8g-b8g ISA (0 C, 0 LLVM): %s (%u insns, %u bytes)\n",
-           out_b8g_path, (unsigned)count, (unsigned)((count + 2u) * 4u));
+    printf("[stealify-cc] emitted native b8g-b8g Mem-Container (0 C, 0 LLVM): %s (%u fns, %u insns)\n",
+           out_b8g_path, (unsigned)fn_count, (unsigned)count);
   }
   return ok;
 }
