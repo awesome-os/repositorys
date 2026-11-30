@@ -1,0 +1,13 @@
+Usage: antigravity conversations clean [flags] [id...]
+
+Delete old or specific saved conversations
+
+Flags:
+  --dry-run      Preview matched conversations without modifying disk
+  -h             Show help
+  --help         Show help
+  --keep-recent  Always keep the N most recently modified conversations (default 0)
+  --min-size     Match conversations at least this size (e.g. 50MB, 1GB)
+  --older-than   Match conversations older than duration (e.g. 30d, 2w, 24h)
+  -y             Short alias for --yes
+  --yes          Skip confirmation prompt

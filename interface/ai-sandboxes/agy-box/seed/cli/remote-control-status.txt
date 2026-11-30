@@ -1,0 +1,7 @@
+Usage: antigravity remote-control status [flags]
+
+Show the daemon's status
+
+Flags:
+  -h      Show help
+  --help  Show help

@@ -1,0 +1,1 @@
+Error: unknown list option "--help": only --json is supported

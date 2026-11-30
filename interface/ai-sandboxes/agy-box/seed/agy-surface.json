@@ -1,0 +1,2357 @@
+{
+  "$schema": "agy-surface.v1",
+  "seed": {
+    "version": "1.5.20",
+    "url": "https://storage.googleapis.com/antigravity-public/antigravity-cli/1.5.20-6722198040346624/linux-x64-musl/cli_linux_x64_musl.tar.gz",
+    "sha512": "0d25dec7e1dc0cb27ad18bafcf9ed49a8989f6c5d2449e39f41ea68ec174aaeb841ca8d1164c7615a1fd390bd629f35963d27ff1f9008c31aef85052d4b69b33"
+  },
+  "version": "1.5.20",
+  "sources": {
+    "docs": [
+      "https://antigravity.google/docs/cli/headless.md",
+      "https://antigravity.google/docs/cli/reference.md",
+      "https://antigravity.google/docs/hooks.md",
+      "https://antigravity.google/docs/install.md",
+      "https://antigravity.google/docs/mcp.md",
+      "https://antigravity.google/docs/permissions.md",
+      "https://antigravity.google/docs/plugins.md",
+      "https://antigravity.google/docs/rules.md",
+      "https://antigravity.google/docs/sandbox.md",
+      "https://antigravity.google/docs/settings.md",
+      "https://antigravity.google/docs/skills.md"
+    ],
+    "runtime": [
+      "cli/*.txt (--help)",
+      "syscall-profile.json (strace -ff)",
+      "tui-protocol.json (PTY capture)"
+    ]
+  },
+  "cli": {
+    "flags": [
+      {
+        "flag": "--add-dir",
+        "description": "Add a directory to the workspace (repeatable)",
+        "default": "[]"
+      },
+      {
+        "flag": "--agent",
+        "description": "Agent for the current CLI session"
+      },
+      {
+        "flag": "-c",
+        "description": "Short alias for --continue"
+      },
+      {
+        "flag": "--continue",
+        "description": "Continue the most recent conversation"
+      },
+      {
+        "flag": "--conversation",
+        "description": "Resume a previous conversation by ID"
+      },
+      {
+        "flag": "--dangerously-skip-permissions",
+        "description": "Auto-approve all tool permission requests without prompting"
+      },
+      {
+        "flag": "--disable-slash-commands",
+        "description": "Disable slash command and skill expansion in print mode"
+      },
+      {
+        "flag": "--effort",
+        "description": "Reasoning effort for the current CLI session (low|medium|high|xhigh|max)"
+      },
+      {
+        "flag": "-i",
+        "description": "Short alias for --prompt-interactive"
+      },
+      {
+        "flag": "--input-format",
+        "description": "Input format for print mode (text, stream-json). stream-json reads one NDJSON message per line from stdin and runs a turn for each; it requires --output-format stream-json",
+        "default": "text"
+      },
+      {
+        "flag": "--json-schema",
+        "description": "Optional JSON schema string or path to a schema file to enforce structured output (for stream-json, only applicable to the final result)"
+      },
+      {
+        "flag": "--log-file",
+        "description": "Override CLI log file path"
+      },
+      {
+        "flag": "--mode",
+        "description": "Set the agent execution mode for this session (accept-edits, auto, plan)"
+      },
+      {
+        "flag": "--model",
+        "description": "Model for the current CLI session"
+      },
+      {
+        "flag": "--new-project",
+        "description": "Create a new project for this session"
+      },
+      {
+        "flag": "--output-format",
+        "description": "Output format for print mode (text, json, stream-json)",
+        "default": "text"
+      },
+      {
+        "flag": "-p",
+        "description": "Short alias for --print"
+      },
+      {
+        "flag": "--print",
+        "description": "Run a single prompt non-interactively and print the response"
+      },
+      {
+        "flag": "--print-timeout",
+        "description": "Optional time limit for print mode; 0 waits until the turn completes",
+        "default": "0s"
+      },
+      {
+        "flag": "--project",
+        "description": "Project ID or project name for the current CLI session"
+      },
+      {
+        "flag": "--prompt",
+        "description": "Alias for --print"
+      },
+      {
+        "flag": "--prompt-interactive",
+        "description": "Run an initial prompt interactively and continue the session"
+      },
+      {
+        "flag": "-r",
+        "description": "Short alias for --conversation"
+      },
+      {
+        "flag": "--remote-agent",
+        "description": "Run this session's conversations using remote agents; --project then names a remote project by ID or name, otherwise they open in this machine's default remote project"
+      },
+      {
+        "flag": "--remote-control",
+        "description": "Create a remote connection for the CLI session on start up"
+      },
+      {
+        "flag": "--resume",
+        "description": "Alias for --conversation"
+      },
+      {
+        "flag": "--sandbox",
+        "description": "Run in a sandbox with terminal restrictions enabled"
+      },
+      {
+        "flag": "--settings",
+        "description": "Settings for this session only, never saved: a JSON object of settings.json keys, inline or as a file path"
+      }
+    ],
+    "subcommands": {
+      "acp": {
+        "description": "Start the Agent Client Protocol (ACP) stdio server",
+        "usage": "Usage: antigravity acp [flags]",
+        "flags": [
+          {
+            "flag": "--add-dir",
+            "description": "Add a directory to the workspace (repeatable)",
+            "default": "[]"
+          },
+          {
+            "flag": "--agent",
+            "description": "Agent for the ACP session"
+          },
+          {
+            "flag": "--app-data-dir",
+            "description": "Path where application data is stored",
+            "default": "antigravity-cli"
+          },
+          {
+            "flag": "--app_data_dir",
+            "description": "Path where application data is stored",
+            "default": "antigravity-cli"
+          },
+          {
+            "flag": "--cli_dir_name",
+            "description": "Subdirectory under app_data_dir for CLI settings and logs"
+          },
+          {
+            "flag": "--cli_log_file",
+            "description": "Override ACP log file path"
+          },
+          {
+            "flag": "--cloud_code_endpoint",
+            "description": "CCPA API URL",
+            "default": "https://daily-cloudcode-pa.googleapis.com"
+          },
+          {
+            "flag": "--dangerously-skip-permissions",
+            "description": "Auto-approve all tool permission requests"
+          },
+          {
+            "flag": "--disable-telemetry",
+            "description": "If true, disable telemetry"
+          },
+          {
+            "flag": "--disable_telemetry",
+            "description": "If true, disable telemetry"
+          },
+          {
+            "flag": "--gemini-dir",
+            "description": "Path where Gemini files are stored",
+            "default": ".gemini"
+          },
+          {
+            "flag": "--gemini_dir",
+            "description": "Path where Gemini files are stored",
+            "default": ".gemini"
+          },
+          {
+            "flag": "-h",
+            "description": "Show help"
+          },
+          {
+            "flag": "--help",
+            "description": "Show help"
+          },
+          {
+            "flag": "--ide-mcp-port",
+            "description": "Port for host IDE tools MCP server (requires 'nc' in $PATH)",
+            "default": "0"
+          },
+          {
+            "flag": "--ide_mcp_port",
+            "description": "Port for host IDE tools MCP server (requires 'nc' in $PATH)",
+            "default": "0"
+          },
+          {
+            "flag": "--include-default-customizations",
+            "description": "Include default customizations",
+            "default": "true"
+          },
+          {
+            "flag": "--is_google3_workspace",
+            "description": "Whether running in Google environment"
+          },
+          {
+            "flag": "--is_google_internal",
+            "description": "Deprecated: use is_google3_workspace"
+          },
+          {
+            "flag": "--log-file",
+            "description": "Override ACP log file path"
+          },
+          {
+            "flag": "--login",
+            "description": "Log in with Google interactively, then exit (ACP terminal auth)"
+          },
+          {
+            "flag": "--override_user_agent_name",
+            "description": "Override user agent name for HTTP requests"
+          },
+          {
+            "flag": "--process-per-session",
+            "description": "Serve each session from an isolated worker process"
+          },
+          {
+            "flag": "--sandbox",
+            "description": "Run in a sandbox with terminal restrictions enabled"
+          },
+          {
+            "flag": "--stdio",
+            "description": "Use stdio JSON-RPC transport (default)"
+          },
+          {
+            "flag": "--use_stubby_auth",
+            "description": "Use LOAS auth"
+          },
+          {
+            "flag": "--worker",
+            "description": "Serve a single session for an ACP front process (internal)"
+          }
+        ],
+        "commands": [],
+        "verbs": []
+      },
+      "agent": {
+        "description": "List available agents",
+        "usage": "Usage: antigravity agent [flags]",
+        "flags": [
+          {
+            "flag": "-h",
+            "description": "Show help"
+          },
+          {
+            "flag": "--help",
+            "description": "Show help"
+          }
+        ],
+        "commands": [],
+        "verbs": []
+      },
+      "agents": {
+        "description": "List available agents",
+        "usage": "Usage: antigravity agent [flags]",
+        "flags": [
+          {
+            "flag": "-h",
+            "description": "Show help"
+          },
+          {
+            "flag": "--help",
+            "description": "Show help"
+          }
+        ],
+        "commands": [],
+        "verbs": []
+      },
+      "changelog": {
+        "description": "Show changelog and release notes",
+        "usage": "Usage: antigravity changelog [flags]",
+        "flags": [
+          {
+            "flag": "-h",
+            "description": "Show help"
+          },
+          {
+            "flag": "--help",
+            "description": "Show help"
+          }
+        ],
+        "commands": [],
+        "verbs": []
+      },
+      "conversations": {
+        "description": "Manage saved conversations (list, clean, compact)",
+        "usage": "Usage: antigravity conversations <subcommand> [flags] [args]",
+        "flags": [],
+        "commands": [
+          {
+            "name": "list",
+            "description": "List saved conversations and disk usage"
+          },
+          {
+            "name": "clean",
+            "description": "Delete old or specific saved conversations"
+          },
+          {
+            "name": "compact",
+            "description": "Shrink idle conversations, keeping the originals as backups"
+          }
+        ],
+        "verbs": [
+          {
+            "verb": "clean",
+            "flags": [
+              {
+                "flag": "--dry-run",
+                "description": "Preview matched conversations without modifying disk"
+              },
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              },
+              {
+                "flag": "--keep-recent",
+                "description": "Always keep the N most recently modified conversations",
+                "default": "0"
+              },
+              {
+                "flag": "--min-size",
+                "description": "Match conversations at least this size (e.g. 50MB, 1GB)"
+              },
+              {
+                "flag": "--older-than",
+                "description": "Match conversations older than duration (e.g. 30d, 2w, 24h)"
+              },
+              {
+                "flag": "-y",
+                "description": "Short alias for --yes"
+              },
+              {
+                "flag": "--yes",
+                "description": "Skip confirmation prompt"
+              }
+            ],
+            "usage": "Usage: antigravity conversations clean [flags] [id...]"
+          },
+          {
+            "verb": "compact",
+            "flags": [
+              {
+                "flag": "--delete-backups",
+                "description": "Delete pre-compact backups (all, or only the given IDs)"
+              },
+              {
+                "flag": "--dry-run",
+                "description": "Preview matched conversations without modifying disk"
+              },
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              },
+              {
+                "flag": "--undo",
+                "description": "Restore the given conversations from their pre-compact backups"
+              },
+              {
+                "flag": "-y",
+                "description": "Short alias for --yes"
+              },
+              {
+                "flag": "--yes",
+                "description": "Skip confirmation prompt"
+              }
+            ],
+            "usage": "Usage: antigravity conversations compact [flags] [id...]"
+          },
+          {
+            "verb": "list",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              },
+              {
+                "flag": "--limit",
+                "description": "Maximum conversations to show (0 for all)",
+                "default": "20"
+              },
+              {
+                "flag": "--sort",
+                "description": "Sort order: size or age",
+                "default": "size"
+              }
+            ],
+            "usage": "Usage: antigravity conversations list [flags]"
+          }
+        ]
+      },
+      "help": {
+        "description": "Show help for subcommands",
+        "usage": "",
+        "flags": [],
+        "commands": [],
+        "verbs": []
+      },
+      "install": {
+        "description": "Configure environment paths and shell settings",
+        "usage": "Usage: antigravity install [flags]",
+        "flags": [
+          {
+            "flag": "--dir",
+            "description": "Custom directory target to configure PATH for"
+          },
+          {
+            "flag": "-h",
+            "description": "Show help"
+          },
+          {
+            "flag": "--help",
+            "description": "Show help"
+          },
+          {
+            "flag": "--skip-aliases",
+            "description": "Bypasses shell profile alias purging"
+          },
+          {
+            "flag": "--skip-path",
+            "description": "Bypasses shell profile PATH appending"
+          }
+        ],
+        "commands": [],
+        "verbs": []
+      },
+      "mcp": {
+        "description": "Manage MCP servers (add, remove, list, enable, disable)",
+        "usage": "Usage: antigravity mcp <subcommand> [flags] [args]",
+        "flags": [],
+        "commands": [
+          {
+            "name": "add",
+            "description": "Add or update an MCP server configuration"
+          },
+          {
+            "name": "remove",
+            "description": "Remove an MCP server configuration"
+          },
+          {
+            "name": "list",
+            "description": "List all configured MCP servers"
+          },
+          {
+            "name": "enable",
+            "description": "Enable an MCP server"
+          },
+          {
+            "name": "disable",
+            "description": "Disable an MCP server"
+          }
+        ],
+        "verbs": [
+          {
+            "verb": "add",
+            "flags": [
+              {
+                "flag": "-H",
+                "description": "Short alias for --header",
+                "default": "[]"
+              },
+              {
+                "flag": "-e",
+                "description": "Short alias for --env",
+                "default": "[]"
+              },
+              {
+                "flag": "--env",
+                "description": "Environment variable KEY=value (repeatable)",
+                "default": "[]"
+              },
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--header",
+                "description": "HTTP header Key: Value (repeatable)",
+                "default": "[]"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              },
+              {
+                "flag": "-t",
+                "description": "Short alias for --type",
+                "default": "stdio"
+              },
+              {
+                "flag": "--type",
+                "description": "Server type: 'stdio' or 'http'",
+                "default": "stdio"
+              }
+            ],
+            "usage": "Usage: antigravity mcp add [flags] <name> <commandOrUrl> [args...]"
+          },
+          {
+            "verb": "disable",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              }
+            ],
+            "usage": "Usage: antigravity mcp disable <name> [flags]"
+          },
+          {
+            "verb": "enable",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              }
+            ],
+            "usage": "Usage: antigravity mcp enable <name> [flags]"
+          },
+          {
+            "verb": "list",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              }
+            ],
+            "usage": "Usage: antigravity mcp list [flags]"
+          },
+          {
+            "verb": "remove",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              }
+            ],
+            "usage": "Usage: antigravity mcp remove <name> [flags]"
+          }
+        ]
+      },
+      "mic-serve": {
+        "description": "Serve this machine's microphone to a CLI on another host",
+        "usage": "Usage: antigravity mic-serve [flags]",
+        "flags": [
+          {
+            "flag": "--addr",
+            "description": "Address to listen on; keep it on loopback",
+            "default": "127.0.0.1:4713"
+          },
+          {
+            "flag": "-h",
+            "description": "Show help"
+          },
+          {
+            "flag": "--help",
+            "description": "Show help"
+          }
+        ],
+        "commands": [],
+        "verbs": []
+      },
+      "models": {
+        "description": "List available models",
+        "usage": "Usage: antigravity models [flags]",
+        "flags": [
+          {
+            "flag": "-h",
+            "description": "Show help"
+          },
+          {
+            "flag": "--help",
+            "description": "Show help"
+          }
+        ],
+        "commands": [],
+        "verbs": []
+      },
+      "plugin": {
+        "description": "Manage plugins (install, uninstall, list, enable, disable)",
+        "usage": "Usage: antigravity plugin <command> [arguments]",
+        "flags": [],
+        "commands": [
+          {
+            "name": "list [--json]",
+            "description": "List installed plugins"
+          },
+          {
+            "name": "import [source]",
+            "description": "Import plugins from gemini or claude"
+          },
+          {
+            "name": "install <target>",
+            "description": "Install a plugin (supports plugin[@marketplace])"
+          },
+          {
+            "name": "uninstall <name>",
+            "description": "Uninstall a plugin"
+          },
+          {
+            "name": "enable <name>",
+            "description": "Enable a plugin"
+          },
+          {
+            "name": "disable <name>",
+            "description": "Disable a plugin"
+          },
+          {
+            "name": "link <mp> <target>",
+            "description": "Generate link to a marketplace"
+          },
+          {
+            "name": "help",
+            "description": "Show this help"
+          }
+        ],
+        "verbs": [
+          {
+            "verb": "disable",
+            "flags": [],
+            "usage": ""
+          },
+          {
+            "verb": "enable",
+            "flags": [],
+            "usage": ""
+          },
+          {
+            "verb": "install",
+            "flags": [],
+            "usage": ""
+          },
+          {
+            "verb": "list",
+            "flags": [],
+            "usage": ""
+          },
+          {
+            "verb": "uninstall",
+            "flags": [],
+            "usage": ""
+          }
+        ]
+      },
+      "plugins": {
+        "description": "Alias for plugin",
+        "usage": "Usage: antigravity plugin <command> [arguments]",
+        "flags": [],
+        "commands": [
+          {
+            "name": "list [--json]",
+            "description": "List installed plugins"
+          },
+          {
+            "name": "import [source]",
+            "description": "Import plugins from gemini or claude"
+          },
+          {
+            "name": "install <target>",
+            "description": "Install a plugin (supports plugin[@marketplace])"
+          },
+          {
+            "name": "uninstall <name>",
+            "description": "Uninstall a plugin"
+          },
+          {
+            "name": "enable <name>",
+            "description": "Enable a plugin"
+          },
+          {
+            "name": "disable <name>",
+            "description": "Disable a plugin"
+          },
+          {
+            "name": "link <mp> <target>",
+            "description": "Generate link to a marketplace"
+          },
+          {
+            "name": "help",
+            "description": "Show this help"
+          }
+        ],
+        "verbs": []
+      },
+      "remote-control": {
+        "description": "Manage the remote-control background daemon (start, status, stop)",
+        "usage": "Usage: antigravity remote-control <subcommand>",
+        "flags": [],
+        "commands": [
+          {
+            "name": "start",
+            "description": "Register and start the remote-control daemon"
+          },
+          {
+            "name": "status",
+            "description": "Show the daemon's status"
+          },
+          {
+            "name": "stop",
+            "description": "Stop the daemon and unregister it"
+          }
+        ],
+        "verbs": [
+          {
+            "verb": "start",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              },
+              {
+                "flag": "--name",
+                "description": "Set this machine's instance name shown in Remote Control"
+              },
+              {
+                "flag": "--session",
+                "description": "Register the daemon login-scoped (stops at logout) instead of starting at boot"
+              }
+            ],
+            "usage": "Usage: antigravity remote-control start [flags]"
+          },
+          {
+            "verb": "status",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              }
+            ],
+            "usage": "Usage: antigravity remote-control status [flags]"
+          },
+          {
+            "verb": "stop",
+            "flags": [
+              {
+                "flag": "-h",
+                "description": "Show help"
+              },
+              {
+                "flag": "--help",
+                "description": "Show help"
+              }
+            ],
+            "usage": "Usage: antigravity remote-control stop [flags]"
+          }
+        ]
+      },
+      "update": {
+        "description": "Update CLI",
+        "usage": "",
+        "flags": [],
+        "commands": [],
+        "verbs": []
+      }
+    }
+  },
+  "tui": {
+    "slashCommands": [
+      {
+        "command": "/add-dir <path>",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Add a directory path to the active workspace."
+      },
+      {
+        "command": "/agents",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Open the Agent Manager panel to switch custom agents and monitor background subagents."
+      },
+      {
+        "command": "/agy-customizations [request]",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Load the customization reference so the agent can create, fix, or explain rules, skills, plugins, hooks, and MCP servers."
+      },
+      {
+        "command": "/antigravity-guide [question]",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Ask how to use or configure Antigravity and get an answer from the official documentation."
+      },
+      {
+        "command": "/artifact",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Open the Artifact Review panel."
+      },
+      {
+        "command": "/boost <task>",
+        "category": "Reasoning",
+        "alias": [],
+        "purpose": "Run on-demand multi-agent deep reasoning loops."
+      },
+      {
+        "command": "/browser <task>",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Delegate web browsing, UI verification, and in-browser debugging to the browser subagent."
+      },
+      {
+        "command": "/btw <query>",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Ask a side question in the background without interrupting the main conversation."
+      },
+      {
+        "command": "/changelog",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Open the interactive release notes viewer or print CLI changes in headless mode."
+      },
+      {
+        "command": "/clear",
+        "category": "Utilities",
+        "alias": [
+          "/new"
+        ],
+        "purpose": "Clear the terminal and reset active conversation contexts."
+      },
+      {
+        "command": "/codesearch <query>",
+        "category": "Utilities",
+        "alias": [
+          "/cs",
+          "/search"
+        ],
+        "purpose": "Open the interactive Code Search panel to search code across the workspace."
+      },
+      {
+        "command": "/compact [message]",
+        "category": "Conversations",
+        "alias": [],
+        "purpose": "Summarize the conversation so far into a compaction checkpoint to free up context, and optionally continue with <message>."
+      },
+      {
+        "command": "/config",
+        "category": "Configurations",
+        "alias": [
+          "/settings"
+        ],
+        "purpose": "Open the interactive Settings Editor overlay."
+      },
+      {
+        "command": "/context",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Open the context usage visualization panel."
+      },
+      {
+        "command": "/copy [n|btw]",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Copy the last agent response, the n-th most recent response, or the latest /btw answer."
+      },
+      {
+        "command": "/credits",
+        "category": "Account",
+        "alias": [],
+        "purpose": "View remaining AI credits and purchase links."
+      },
+      {
+        "command": "/diff",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Open the interactive diff viewer to view changes, turns, and commits."
+      },
+      {
+        "command": "/effort [level]",
+        "category": "Configurations",
+        "alias": [],
+        "purpose": "Set or inspect the active model’s reasoning effort level (low through max, depending on the model)."
+      },
+      {
+        "command": "/exit",
+        "category": "Core",
+        "alias": [
+          "/quit"
+        ],
+        "purpose": "Close the TUI session and restore your host shell."
+      },
+      {
+        "command": "/feedback",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Open the feedback submission panel."
+      },
+      {
+        "command": "/fork",
+        "category": "Conversations",
+        "alias": [
+          "/branch"
+        ],
+        "purpose": "Clone the current conversation thread into a new parallel session."
+      },
+      {
+        "command": "/goal <objective>",
+        "category": "Reasoning",
+        "alias": [],
+        "purpose": "Run autonomously until the goal is verified complete, without intermediate pauses."
+      },
+      {
+        "command": "/grill-me [task]",
+        "category": "Planning",
+        "alias": [],
+        "purpose": "Have the agent interview you one question at a time, with a recommended answer for each, before it starts work."
+      },
+      {
+        "command": "/help",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Open the help panel showing commands and shortcuts."
+      },
+      {
+        "command": "/hooks",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Browse active pre-flight/post-format script hooks."
+      },
+      {
+        "command": "/keybindings",
+        "category": "Configurations",
+        "alias": [],
+        "purpose": "Open the interactive Keyboard Shortcut Editor."
+      },
+      {
+        "command": "/learn [instruction]",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Capture session corrections as persistent rules or skills through a reviewable proposal."
+      },
+      {
+        "command": "/logout",
+        "category": "Account",
+        "alias": [],
+        "purpose": "Disconnect your profile and purge authentication tokens from the secure keyring."
+      },
+      {
+        "command": "/mcp",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Open the Model Context Protocol (MCP) server manager."
+      },
+      {
+        "command": "/model",
+        "category": "Configurations",
+        "alias": [],
+        "purpose": "Choose your preferred reasoning model (persists across sessions). To run a single prompt on another model without changing your default, use /model <model> <prompt>."
+      },
+      {
+        "command": "/open <path>",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Force the path to open inside your default system editor."
+      },
+      {
+        "command": "/permissions",
+        "category": "Configurations",
+        "alias": [],
+        "purpose": "Open the interactive tool permissions manager panel."
+      },
+      {
+        "command": "/plan [task]",
+        "category": "Planning",
+        "alias": [],
+        "purpose": "Explore the codebase, clarify requirements, and draft a reviewable Implementation Plan."
+      },
+      {
+        "command": "/plugin",
+        "category": "Tools & Tasks",
+        "alias": [
+          "/plugins"
+        ],
+        "purpose": "Open the interactive Plugins Manager or run inline install, uninstall, enable, disable, and list commands."
+      },
+      {
+        "command": "/rename <name>",
+        "category": "Conversations",
+        "alias": [],
+        "purpose": "Rename the current session thread."
+      },
+      {
+        "command": "/remote-control [on/off]",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Toggle Remote Control for the active terminal session."
+      },
+      {
+        "command": "/resume",
+        "category": "Conversations",
+        "alias": [
+          "/switch",
+          "/conversation"
+        ],
+        "purpose": "Open the conversation picker overlay to select and load previous threads."
+      },
+      {
+        "command": "/rewind",
+        "category": "Conversations",
+        "alias": [
+          "/undo"
+        ],
+        "purpose": "Roll back your conversation history to a previous message."
+      },
+      {
+        "command": "/schedule <when> <task>",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Set a one-shot timer or recurring cron schedule that wakes the agent with an instruction."
+      },
+      {
+        "command": "/skills",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Browse loaded local and global Agent Skills. Run /skills reload to reload skills from disk."
+      },
+      {
+        "command": "/statusline",
+        "category": "Configurations",
+        "alias": [],
+        "purpose": "Open the Status Bar customization overlay."
+      },
+      {
+        "command": "/tasks",
+        "category": "Tools & Tasks",
+        "alias": [],
+        "purpose": "Open the Task Manager panel to monitor background shell execution logs."
+      },
+      {
+        "command": "/swarm <task>",
+        "category": "Reasoning",
+        "alias": [],
+        "purpose": "Run a swarm of named workers and a verifier that coordinate on a shared message board."
+      },
+      {
+        "command": "/swarm board",
+        "category": "Reasoning",
+        "alias": [],
+        "purpose": "Open the live swarm board full screen (Alt+S)."
+      },
+      {
+        "command": "/teamwork <task>",
+        "category": "Reasoning",
+        "alias": [],
+        "purpose": "Launch collaborative multi-agent teams for long-horizon projects (paid plans)."
+      },
+      {
+        "command": "/title [on/off]",
+        "category": "Configurations",
+        "alias": [],
+        "purpose": "Toggle or set terminal window title updates."
+      },
+      {
+        "command": "/usage",
+        "category": "Utilities",
+        "alias": [
+          "/quota"
+        ],
+        "purpose": "Display model quota usage."
+      },
+      {
+        "command": "/voice",
+        "category": "Utilities",
+        "alias": [],
+        "purpose": "Talk with the agent by voice (/voice live) or dictate a prompt (/voice dictate). /record always dictates."
+      }
+    ],
+    "keybindings": [
+      {
+        "group": "Global controls",
+        "keys": "Esc",
+        "action": "cli.escape | Closes active panels, halts active streams, or clears empty prompts."
+      },
+      {
+        "group": "Global controls",
+        "keys": "Ctrl + C",
+        "action": "cli.escape | Interrupts the agent’s current turn. When nothing is running, press it twice to exit the CLI."
+      },
+      {
+        "group": "Global controls",
+        "keys": "Ctrl + D",
+        "action": "cli.exit | Exits the CLI session (only when the prompt box is empty)."
+      },
+      {
+        "group": "Global controls",
+        "keys": "Ctrl + L",
+        "action": "cli.clear_screen | Refreshes and clears the visual terminal buffer."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Enter",
+        "action": "cli.enter | Submits your prompt or active menu selection to the agent."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Shift + Enter / Ctrl + J",
+        "action": "prompt.insert_newline | Inserts a clean newline without submitting."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Shift + Tab",
+        "action": "cli.cycle_mode | Cycles between execution modes (default > accept-edits > auto > plan; auto only where available)."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + V",
+        "action": "edit.paste | Pastes graphic media files or clipboard blocks into the prompt."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + O",
+        "action": "view.toggle_trajectory | Expands or collapses detailed tool reasoning outputs."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + R",
+        "action": "view.review_artifact | Opens the Artifact Review panel."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + G",
+        "action": "edit.open_editor | Opens your prompt in your external editor (the editor setting; defaults to $EDITOR)."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Alt + J",
+        "action": "subagent.jump_to_waiting | Instantly switches focus to the next subagent awaiting confirmation."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + K",
+        "action": "subagent.approve_fast | Instantly approves the pending subagent action listed in the status alert."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Alt + S",
+        "action": "swarm.board | Opens the live swarm board full screen."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Alt + X",
+        "action": "swarm.dismiss | Dismisses a finished swarm’s status row."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + A",
+        "action": "— | Moves the prompt insertion cursor to the beginning of the line."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + E",
+        "action": "— | Moves the prompt insertion cursor to the end of the line."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + _ / Ctrl + Shift + -",
+        "action": "edit.undo | Reverts the last edit."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + Shift + Z",
+        "action": "edit.redo | Redoes the last undone text operation."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "Ctrl + D",
+        "action": "— | Forward delete (only when the prompt box is non-empty)."
+      },
+      {
+        "group": "Prompt focus keys",
+        "keys": "F5",
+        "action": "voice.start_dictation | Starts or stops voice dictation."
+      },
+      {
+        "group": "Navigation and scrolling",
+        "keys": "↑ / ↓",
+        "action": "navigation.up / navigation.down | Scrolls highlighted selections up or down by one item."
+      },
+      {
+        "group": "Navigation and scrolling",
+        "keys": "PgUp / Shift + ↑",
+        "action": "navigation.page_up / navigation.half_page_up | PgUp scrolls the active text viewport up one page; Shift + ↑ scrolls up half a page."
+      },
+      {
+        "group": "Navigation and scrolling",
+        "keys": "PgDn / Shift + ↓",
+        "action": "navigation.page_down / navigation.half_page_down | PgDn scrolls the active text viewport down one page; Shift + ↓ scrolls down half a page."
+      },
+      {
+        "group": "Navigation and scrolling",
+        "keys": "← / →",
+        "action": "navigation.left / navigation.right | Swaps pages inside multipage structures (like the Session Picker)."
+      },
+      {
+        "group": "Navigation and scrolling",
+        "keys": "Tab",
+        "action": "navigation.tab | Confirms the highlighted slash-command autofill option."
+      },
+      {
+        "group": "Tool confirmations",
+        "keys": "y",
+        "action": "confirm.yes | Authorizes the proposed tool, command, or active artifact."
+      },
+      {
+        "group": "Tool confirmations",
+        "keys": "n",
+        "action": "confirm.no | Rejects the proposed tool, command, or active artifact."
+      },
+      {
+        "group": "Tool confirmations",
+        "keys": "Shift + A",
+        "action": "— | (Inside Review panel) Approves all generated artifacts in one action (built-in shortcut)."
+      }
+    ],
+    "terminal": {
+      "term_env": "TERM=xterm-kitty COLORTERM=truecolor 120x40",
+      "bytes": 1372,
+      "replied_queries": [
+        "bg",
+        "kkp"
+      ],
+      "csi_classes": {
+        "SGR (colors/attrs)": 46,
+        "CSI 4`": 3,
+        "CSI ?2026$p": 1,
+        "CSI ?2027$p": 1,
+        "DEC private mode 1049 set": 1,
+        "DEC private mode 25 reset": 1,
+        "CSI ?5W": 1,
+        "DEC private mode 2004 set": 1,
+        "kitty keyboard protocol CSI >5u": 1,
+        "kitty keyboard protocol CSI ?u": 1,
+        "cursor positioning": 1,
+        "erase": 1,
+        "CSI 6`": 1,
+        "CSI 5`": 1,
+        "CSI 5b": 1
+      },
+      "osc_codes": {
+        "11": 1,
+        "7501": 1
+      },
+      "dcs": [],
+      "apc_kitty_graphics": 0,
+      "visible_text_sample": " ▄▀▀▄ ▀▀▀▀▀▀ ▀▀▀▀▀▀▀▀ ▄▀▀ ▀▀▄ ▄▀▀ ▀▀▄ Welcome to the Antigravity CLI. You are currently not signed in. ⣷ Signing in... Select login method: > 1. Google OAuth 2. Use a Google Cloud project ↑/↓ Navigate · enter Select"
+    }
+  },
+  "settings": [
+    {
+      "key": "agentMode",
+      "type": "string",
+      "default": "\"auto\" where available (v1.5.7+), otherwise \"\" (default mode)",
+      "description": "Default startup execution mode: \"\" (standard default mode), \"accept-edits\" (auto-approve workspace file edits), \"auto\" (v1.3.5+ on macOS and Linux, v1.4.4+ on Windows; requires the terminal sandbox; auto-approves edits, runs commands in the terminal sandbox by default, and automatically checks any command that needs to run outside the sandbox so safe, reversible commands run without prompting while irreversible actions still prompt; not available for business or enterprise accounts; if it isn’t available, the CLI runs in default mode and auto is hidden from Shift+Tab and /config), or \"plan\" (research and outline steps before writing code). Can be overridden per session with --mode."
+    },
+    {
+      "key": "colorScheme",
+      "type": "string",
+      "default": "\"terminal\"",
+      "description": "Color theme: \"light\", \"solarized light\", \"colorblind-friendly light\", \"dark\", \"solarized dark\", \"colorblind-friendly dark\", \"tokyo night\", or \"terminal\" (inherits native shell colors)."
+    },
+    {
+      "key": "altScreenMode",
+      "type": "string",
+      "default": "\"default\"",
+      "description": "Screen buffer usage: \"default\" (renders the conversation inline and opens full-screen views in the alternate screen), \"always\" (runs the whole TUI in the alternate screen), or \"never\" (never uses the alternate screen; available only in settings.json)."
+    },
+    {
+      "key": "toolPermission",
+      "type": "string",
+      "default": "\"request-review\"",
+      "description": "Global safety presets: \"request-review\" (prompts for write, bash, web, and MCP tools unless an allow rule covers them), \"proceed-in-sandbox\" (runs terminal commands without prompting when the sandbox is on and the command runs inside it; in v1.4.4+, behaves like \"request-review\" if the sandbox isn’t available), \"always-proceed\" (runs commands, web requests, and MCP tools without prompting unless an ask or deny rule matches), or \"strict\" (prompts before every tool action, including file reads, even if an allow rule matches). Deny rules apply in every mode."
+    },
+    {
+      "key": "artifactReviewPolicy",
+      "type": "string",
+      "default": "\"asks-for-review\"",
+      "description": "Whether the agent waits for your review when it asks for feedback on an artifact, such as an implementation plan: \"asks-for-review\" (always waits), \"agent-decides\" (currently the same as \"asks-for-review\"), or \"always-proceed\" (never waits). Doesn’t affect file edits."
+    },
+    {
+      "key": "notifications",
+      "type": "boolean",
+      "default": "false",
+      "description": "Rings the terminal bell and shows a desktop notification when the agent needs your approval or an answer, or finishes its turn."
+    },
+    {
+      "key": "showTips",
+      "type": "boolean",
+      "default": "true",
+      "description": "Displays helpful usage tips while the agent is generating responses."
+    },
+    {
+      "key": "showFeedbackSurvey",
+      "type": "boolean",
+      "default": "true",
+      "description": "Displays periodic quality feedback surveys upon active task completions."
+    },
+    {
+      "key": "editor",
+      "type": "string",
+      "default": "\"auto\"",
+      "description": "External editor for opening artifacts and files and for composing prompts (Ctrl + G): \"auto\" (uses $EDITOR, then falls back to vim, or to edit and notepad on Windows), \"vim\", \"emacs\", or any other editor command."
+    },
+    {
+      "key": "editorMode",
+      "type": "string",
+      "default": "\"default\"",
+      "description": "Prompt editing model: \"default\" (flat text editing) or \"vim\" (modal editing). Distinct from editor, which selects an external program. Refer to Vim editor mode."
+    },
+    {
+      "key": "vimInsertFirst",
+      "type": "boolean",
+      "default": "false",
+      "description": "Starts Vim editing in Insert mode and makes a bare Enter submit. Requires editorMode set to \"vim\"."
+    },
+    {
+      "key": "allowNonWorkspaceAccess",
+      "type": "boolean",
+      "default": "false",
+      "description": "Lets the agent read and edit files outside your workspace folders, subject to toolPermission, agentMode, and your permission rules."
+    },
+    {
+      "key": "enableTerminalSandbox",
+      "type": "boolean",
+      "default": "false",
+      "description": "Restricts all local execution commands launched by agents to OS containment rings (in v1.4.4+, no effect if the sandbox isn’t available on your machine)."
+    },
+    {
+      "key": "useG1Credits",
+      "type": "boolean",
+      "default": "false",
+      "description": "Uses your AI credits for model requests after your plan’s quota runs out. Not available for business accounts."
+    },
+    {
+      "key": "verbosity",
+      "type": "string",
+      "default": "\"medium\"",
+      "description": "Visual verbosity level: \"high\" (renders every tool call, command, and thought in full), \"medium\" (groups related tool calls and thoughts into summaries while keeping commands and responses visible), or \"low\" (renders only responses and collapses tool activity into a token usage summary)."
+    },
+    {
+      "key": "runningLightSpeed",
+      "type": "string",
+      "default": "\"medium\"",
+      "description": "Visual running light progress animation speed: \"fast\", \"medium\", \"slow\", or \"off\"."
+    },
+    {
+      "key": "copyOnSelect",
+      "type": "boolean",
+      "default": "true",
+      "description": "In alt-screen mode, copies text to the clipboard when you release a mouse selection. When false, the artifact viewer uses your terminal’s own text selection."
+    },
+    {
+      "key": "hideActiveItems",
+      "type": "boolean",
+      "default": "false",
+      "description": "Hides the list of active subagents and background tasks below the prompt box (Show Active Tasks in /config)."
+    },
+    {
+      "key": "pickerGrouping",
+      "type": "string",
+      "default": "\"none\"",
+      "description": "How the /resume picker lists conversations: \"none\" (one list, most recent first) or \"grouped\" (grouped by workspace)."
+    },
+    {
+      "key": "queuedMessages",
+      "type": "string",
+      "default": "\"queue\"",
+      "description": "What happens to a message you send while the agent is working: \"queue\" (held until the current turn ends) or \"send-immediately\" (interrupts the agent and sends it right away)."
+    },
+    {
+      "key": "clearScrollbackOnResize",
+      "type": "boolean",
+      "default": "true",
+      "description": "In inline rendering, clears your terminal’s scrollback when the CLI redraws the conversation, such as after you resize the window."
+    },
+    {
+      "key": "disableSlashCommands",
+      "type": "boolean",
+      "default": "false",
+      "description": "In headless mode (-p), sends prompts that start with / as typed instead of running slash commands or skills. Same as --disable-slash-commands."
+    },
+    {
+      "key": "historySize",
+      "type": "integer",
+      "default": "2000",
+      "description": "Prompt history entries kept on disk, trimmed when the CLI exits: -1 keeps every entry, and 0 clears the history."
+    },
+    {
+      "key": "model",
+      "type": "string",
+      "default": "\"\"",
+      "description": "The model you chose with /model, saved by its label."
+    },
+    {
+      "key": "modelProvider",
+      "type": "string",
+      "default": "\"\"",
+      "description": "\"gemini\" sends model requests directly to the Gemini API with the key in GEMINI_API_KEY (Using a Gemini API key)."
+    },
+    {
+      "key": "trustedWorkspaces",
+      "type": "string[]",
+      "default": "[]",
+      "description": "Folders you chose to trust when the CLI asked. The CLI adds entries for you."
+    },
+    {
+      "key": "useTerminalCursor",
+      "type": "boolean",
+      "default": "false",
+      "description": "Uses your terminal’s own cursor shape instead of a block cursor."
+    },
+    {
+      "key": "permissions",
+      "type": "object",
+      "default": "—",
+      "description": "Allow, ask, and deny rules for the agent’s tools. Refer to permissions."
+    },
+    {
+      "key": "statusLine",
+      "type": "object",
+      "default": "—",
+      "description": "Custom status line script. Refer to statusLine and title."
+    },
+    {
+      "key": "title",
+      "type": "object",
+      "default": "—",
+      "description": "Custom terminal title script. Refer to statusLine and title."
+    },
+    {
+      "key": "sandboxProxy",
+      "type": "object",
+      "default": "—",
+      "description": "HTTP proxy for sandboxed terminal commands. Refer to sandboxProxy."
+    },
+    {
+      "key": "customModelsConfig",
+      "type": "object",
+      "default": "—",
+      "description": "Extra models for the Gemini API key setup. Refer to customModelsConfig and gcp."
+    },
+    {
+      "key": "gcp",
+      "type": "object",
+      "default": "—",
+      "description": "Saved by the Use a Google Cloud project sign-in. Refer to customModelsConfig and gcp."
+    }
+  ],
+  "programmatic": {
+    "acp": "agy acp --stdio  → Agent Client Protocol JSON-RPC over stdio (process-per-session optional)",
+    "streamJson": "agy -p --input-format stream-json --output-format stream-json  → NDJSON turns over stdin/stdout",
+    "mcp": "agy mcp add <name> <cmd|url>  → stdio or http MCP servers (tools injected into agent)"
+  },
+  "os": {
+    "seed": "agy-linux-amd64-musl",
+    "version": "1.5.20",
+    "method": "strace -ff black-box, per-pid image attribution; browser launch suppressed",
+    "runs": [
+      "--version",
+      "--help",
+      "-p hi (unauthenticated)"
+    ],
+    "syscall_kinds": 75,
+    "total_calls": 15869,
+    "syscalls": {
+      "futex": 3981,
+      "nanosleep": 3507,
+      "newfstatat": 1137,
+      "epoll_pwait": 1076,
+      "fcntl": 1014,
+      "read": 700,
+      "rt_sigaction": 471,
+      "openat": 360,
+      "close": 340,
+      "epoll_ctl": 321,
+      "mmap": 290,
+      "write": 255,
+      "readlinkat": 249,
+      "fstat": 219,
+      "prctl": 206,
+      "getpid": 184,
+      "sched_yield": 167,
+      "rt_sigreturn": 165,
+      "tgkill": 157,
+      "rt_sigprocmask": 144,
+      "gettid": 115,
+      "sigaltstack": 80,
+      "mprotect": 74,
+      "getdents64": 51,
+      "pread64": 46,
+      "clone": 45,
+      "setsockopt": 44,
+      "uname": 40,
+      "set_robust_list": 40,
+      "munmap": 33,
+      "stat": 27,
+      "socket": 26,
+      "lstat": 24,
+      "getsockname": 22,
+      "sched_getaffinity": 20,
+      "getpeername": 20,
+      "connect": 20,
+      "pipe2": 19,
+      "brk": 17,
+      "getrandom": 15,
+      "faccessat2": 13,
+      "pwrite64": 13,
+      "prlimit64": 12,
+      "madvise": 12,
+      "waitid": 8,
+      "ioctl": 7,
+      "unlinkat": 5,
+      "geteuid": 5,
+      "inotify_init1": 5,
+      "bind": 4,
+      "exit_group": 4,
+      "execve": 3,
+      "arch_prctl": 3,
+      "set_tid_address": 3,
+      "readlink": 3,
+      "open": 3,
+      "epoll_create1": 3,
+      "eventfd2": 3,
+      "getuid": 3,
+      "lseek": 3,
+      "statfs": 3,
+      "inotify_add_watch": 3,
+      "restart_syscall": 3,
+      "getsockopt": 3,
+      "time": 3,
+      "fdatasync": 3,
+      "dup3": 2,
+      "listen": 2,
+      "ftruncate": 2,
+      "accept4": 2,
+      "pidfd_open": 2,
+      "unlink": 2,
+      "symlinkat": 1,
+      "renameat": 1,
+      "pidfd_send_signal": 1
+    },
+    "connect_targets": [
+      "AF_INET6:443",
+      "AF_INET6:53",
+      "AF_INET:53"
+    ],
+    "execs": [
+      "/home/ubuntu/agy-seed/linux_amd64_musl/antigravity"
+    ],
+    "files": [
+      ".",
+      "/.citc",
+      "/.codeium.yaml",
+      "/.codeium.yml",
+      "/.dockerenv",
+      "/.hg",
+      "/.jj",
+      "/.repo",
+      "//etc/antigravity/admin_settings.json",
+      "/bin/clip.exe",
+      "/bin/powershell.exe",
+      "/bin/termux-clipboard-set",
+      "/bin/xclip",
+      "/bin/xsel",
+      "/codeium.yaml",
+      "/codeium.yml",
+      "/dev/null",
+      "/dev/urandom",
+      "/etc/hosts",
+      "/etc/localtime",
+      "/etc/mercurial/hgrc.d/fig.hgignore",
+      "/etc/nsswitch.conf",
+      "/etc/passwd",
+      "/etc/pki/tls/certs",
+      "/etc/resolv.conf",
+      "/etc/ssl/certs",
+      "/etc/ssl/certs/002c0b4f.0",
+      "/etc/ssl/certs/0179095f.0",
+      "/etc/ssl/certs/062cdee6.0",
+      "/etc/ssl/certs/064e0aa9.0",
+      "/etc/ssl/certs/06dc52d5.0",
+      "/etc/ssl/certs/09789157.0",
+      "/etc/ssl/certs/0a775a30.0",
+      "/etc/ssl/certs/0b1b94ef.0",
+      "/etc/ssl/certs/0b9bc432.0",
+      "/etc/ssl/certs/0bf05006.0",
+      "/etc/ssl/certs/0f5dc4f3.0",
+      "/etc/ssl/certs/0f6fa695.0",
+      "/etc/ssl/certs/1001acf7.0",
+      "/etc/ssl/certs/1cef98f5.0",
+      "/etc/ssl/certs/1d3472b9.0",
+      "/etc/ssl/certs/1e08bfd1.0",
+      "/etc/ssl/certs/1e09d511.0",
+      "/etc/ssl/certs/2923b3f9.0",
+      "/etc/ssl/certs/2ae6433e.0",
+      "/etc/ssl/certs/2ccbdda3.0",
+      "/etc/ssl/certs/30e1580d.0",
+      "/etc/ssl/certs/32888f65.0",
+      "/etc/ssl/certs/36761256.0",
+      "/etc/ssl/certs/36c6b318.0",
+      "/etc/ssl/certs/3bde41ac.0",
+      "/etc/ssl/certs/3e359ba6.0",
+      "/etc/ssl/certs/3fb36b73.0",
+      "/etc/ssl/certs/40193066.0",
+      "/etc/ssl/certs/4042bcee.0",
+      "/etc/ssl/certs/406c9bb1.0",
+      "/etc/ssl/certs/422cf4bf.0",
+      "/etc/ssl/certs/48bec511.0",
+      "/etc/ssl/certs/4b718d9b.0",
+      "/etc/ssl/certs/4bfab552.0",
+      "/etc/ssl/certs/5443e9e3.0",
+      "/etc/ssl/certs/54657681.0",
+      "/etc/ssl/certs/5860aaa6.0",
+      "/etc/ssl/certs/5931b5bc.0",
+      "/etc/ssl/certs/5f15c80c.0",
+      "/etc/ssl/certs/5f618aec.0",
+      "/etc/ssl/certs/607986c7.0",
+      "/etc/ssl/certs/6805c744.0",
+      "/etc/ssl/certs/68dd7389.0",
+      "/etc/ssl/certs/6a9bdba3.0",
+      "/etc/ssl/certs/6d41d539.0",
+      "/etc/ssl/certs/6fa5da56.0",
+      "/etc/ssl/certs/749e9e03.0",
+      "/etc/ssl/certs/75d1b2ed.0",
+      "/etc/ssl/certs/7719f463.0",
+      "/etc/ssl/certs/773e07ad.0",
+      "/etc/ssl/certs/7a3adc42.0",
+      "/etc/ssl/certs/7a780d93.0",
+      "/etc/ssl/certs/7f3d5d1d.0",
+      "/etc/ssl/certs/7fa05551.0",
+      "/etc/ssl/certs/8160b96c.0",
+      "/etc/ssl/certs/8508e720.0",
+      "/etc/ssl/certs/865fbdf9.0",
+      "/etc/ssl/certs/878d9bca.0",
+      "/etc/ssl/certs/8cb5ee0f.0",
+      "/etc/ssl/certs/8d89cda1.0",
+      "/etc/ssl/certs/8f103249.0",
+      "/etc/ssl/certs/9046744a.0",
+      "/etc/ssl/certs/90c5a3c8.0",
+      "/etc/ssl/certs/930ac5d2.0",
+      "/etc/ssl/certs/9482e63a.0",
+      "/etc/ssl/certs/9846683b.0",
+      "/etc/ssl/certs/988a38cb.0",
+      "/etc/ssl/certs/9b46e03d.0",
+      "/etc/ssl/certs/9bf03295.0",
+      "/etc/ssl/certs/9cd9d94b.0",
+      "/etc/ssl/certs/9d04f354.0",
+      "/etc/ssl/certs/9e654b62.0",
+      "/etc/ssl/certs/9ef4a08a.0",
+      "/etc/ssl/certs/9f727ac7.0",
+      "/etc/ssl/certs/ACCVRAIZ1.pem",
+      "/etc/ssl/certs/AC_RAIZ_FNMT-RCM.pem",
+      "/etc/ssl/certs/AC_RAIZ_FNMT-RCM_SERVIDORES_SEGUROS.pem",
+      "/etc/ssl/certs/ANF_Secure_Server_Root_CA.pem",
+      "/etc/ssl/certs/Actalis_Authentication_Root_CA.pem",
+      "/etc/ssl/certs/Amazon_Root_CA_1.pem",
+      "/etc/ssl/certs/Amazon_Root_CA_2.pem",
+      "/etc/ssl/certs/Amazon_Root_CA_3.pem",
+      "/etc/ssl/certs/Amazon_Root_CA_4.pem",
+      "/etc/ssl/certs/Atos_TrustedRoot_Root_CA_ECC_TLS_2021.pem",
+      "/etc/ssl/certs/Atos_TrustedRoot_Root_CA_RSA_TLS_2021.pem",
+      "/etc/ssl/certs/Autoridad_de_Certificacion_Firmaprofesional_CIF_A62634068.pem",
+      "/etc/ssl/certs/BJCA_Global_Root_CA1.pem",
+      "/etc/ssl/certs/BJCA_Global_Root_CA2.pem",
+      "/etc/ssl/certs/Buypass_Class_2_Root_CA.pem",
+      "/etc/ssl/certs/Buypass_Class_3_Root_CA.pem",
+      "/etc/ssl/certs/CA_Disig_Root_R2.pem",
+      "/etc/ssl/certs/CFCA_EV_ROOT.pem",
+      "/etc/ssl/certs/COMODO_ECC_Certification_Authority.pem",
+      "/etc/ssl/certs/COMODO_RSA_Certification_Authority.pem",
+      "/etc/ssl/certs/Certainly_Root_E1.pem",
+      "/etc/ssl/certs/Certainly_Root_R1.pem",
+      "/etc/ssl/certs/Certigna_Root_CA.pem",
+      "/etc/ssl/certs/Certum_EC-384_CA.pem",
+      "/etc/ssl/certs/Certum_Trusted_Network_CA.pem",
+      "/etc/ssl/certs/Certum_Trusted_Network_CA_2.pem",
+      "/etc/ssl/certs/Certum_Trusted_Root_CA.pem",
+      "/etc/ssl/certs/D-TRUST_BR_Root_CA_1_2020.pem",
+      "/etc/ssl/certs/D-TRUST_BR_Root_CA_2_2023.pem",
+      "/etc/ssl/certs/D-TRUST_EV_Root_CA_1_2020.pem",
+      "/etc/ssl/certs/D-TRUST_EV_Root_CA_2_2023.pem",
+      "/etc/ssl/certs/D-TRUST_Root_Class_3_CA_2_2009.pem",
+      "/etc/ssl/certs/D-TRUST_Root_Class_3_CA_2_EV_2009.pem",
+      "/etc/ssl/certs/DigiCert_Assured_ID_Root_G2.pem",
+      "/etc/ssl/certs/DigiCert_Assured_ID_Root_G3.pem",
+      "/etc/ssl/certs/DigiCert_Global_Root_G2.pem",
+      "/etc/ssl/certs/DigiCert_Global_Root_G3.pem",
+      "/etc/ssl/certs/DigiCert_TLS_ECC_P384_Root_G5.pem",
+      "/etc/ssl/certs/DigiCert_TLS_RSA4096_Root_G5.pem",
+      "/etc/ssl/certs/DigiCert_Trusted_Root_G4.pem",
+      "/etc/ssl/certs/GDCA_TrustAUTH_R5_ROOT.pem",
+      "/etc/ssl/certs/GTS_Root_R1.pem",
+      "/etc/ssl/certs/GTS_Root_R3.pem",
+      "/etc/ssl/certs/GTS_Root_R4.pem",
+      "/etc/ssl/certs/GlobalSign_ECC_Root_CA_-_R4.pem",
+      "/etc/ssl/certs/GlobalSign_ECC_Root_CA_-_R5.pem",
+      "/etc/ssl/certs/GlobalSign_Root_CA_-_R3.pem",
+      "/etc/ssl/certs/GlobalSign_Root_CA_-_R6.pem",
+      "/etc/ssl/certs/GlobalSign_Root_E46.pem",
+      "/etc/ssl/certs/GlobalSign_Root_R46.pem",
+      "/etc/ssl/certs/Go_Daddy_Root_Certificate_Authority_-_G2.pem",
+      "/etc/ssl/certs/HARICA_TLS_ECC_Root_CA_2021.pem",
+      "/etc/ssl/certs/HARICA_TLS_RSA_Root_CA_2021.pem",
+      "/etc/ssl/certs/Hellenic_Academic_and_Research_Institutions_ECC_RootCA_2015.pem",
+      "/etc/ssl/certs/Hellenic_Academic_and_Research_Institutions_RootCA_2015.pem",
+      "/etc/ssl/certs/HiPKI_Root_CA_-_G1.pem",
+      "/etc/ssl/certs/Hongkong_Post_Root_CA_3.pem",
+      "/etc/ssl/certs/ISRG_Root_X1.pem",
+      "/etc/ssl/certs/ISRG_Root_X2.pem",
+      "/etc/ssl/certs/IdenTrust_Commercial_Root_CA_1.pem",
+      "/etc/ssl/certs/IdenTrust_Public_Sector_Root_CA_1.pem",
+      "/etc/ssl/certs/Izenpe.com.pem",
+      "/etc/ssl/certs/Microsec_e-Szigno_Root_CA_2009.pem",
+      "/etc/ssl/certs/Microsoft_ECC_Root_Certificate_Authority_2017.pem",
+      "/etc/ssl/certs/Microsoft_RSA_Root_Certificate_Authority_2017.pem",
+      "/etc/ssl/certs/NAVER_Global_Root_Certification_Authority.pem",
+      "/etc/ssl/certs/NetLock_Arany_=Class_Gold=_F\\305\\221tan\\303\\272s\\303\\255tv\\303\\241ny.pem",
+      "/etc/ssl/certs/OISTE_Server_Root_ECC_G1.pem",
+      "/etc/ssl/certs/OISTE_Server_Root_RSA_G1.pem",
+      "/etc/ssl/certs/OISTE_WISeKey_Global_Root_GB_CA.pem",
+      "/etc/ssl/certs/OISTE_WISeKey_Global_Root_GC_CA.pem",
+      "/etc/ssl/certs/QuoVadis_Root_CA_1_G3.pem",
+      "/etc/ssl/certs/QuoVadis_Root_CA_2_G3.pem",
+      "/etc/ssl/certs/QuoVadis_Root_CA_3_G3.pem",
+      "/etc/ssl/certs/SECOM_TLS_ECC_Root_CA_2024.pem",
+      "/etc/ssl/certs/SECOM_TLS_RSA_Root_CA_2024.pem",
+      "/etc/ssl/certs/SSL.com_EV_Root_Certification_Authority_ECC.pem",
+      "/etc/ssl/certs/SSL.com_EV_Root_Certification_Authority_RSA_R2.pem",
+      "/etc/ssl/certs/SSL.com_Root_Certification_Authority_ECC.pem",
+      "/etc/ssl/certs/SSL.com_Root_Certification_Authority_RSA.pem",
+      "/etc/ssl/certs/SSL.com_TLS_ECC_Root_CA_2022.pem",
+      "/etc/ssl/certs/SSL.com_TLS_RSA_Root_CA_2022.pem",
+      "/etc/ssl/certs/SZAFIR_ROOT_CA2.pem",
+      "/etc/ssl/certs/Sectigo_Public_Server_Authentication_Root_E46.pem",
+      "/etc/ssl/certs/Sectigo_Public_Server_Authentication_Root_R46.pem",
+      "/etc/ssl/certs/SecureSign_Root_CA14.pem",
+      "/etc/ssl/certs/SecureSign_Root_CA15.pem",
+      "/etc/ssl/certs/Security_Communication_ECC_RootCA1.pem",
+      "/etc/ssl/certs/Security_Communication_RootCA2.pem",
+      "/etc/ssl/certs/Starfield_Root_Certificate_Authority_-_G2.pem",
+      "/etc/ssl/certs/Starfield_Services_Root_Certificate_Authority_-_G2.pem",
+      "/etc/ssl/certs/SwissSign_RSA_TLS_Root_CA_2022_-_1.pem",
+      "/etc/ssl/certs/T-TeleSec_GlobalRoot_Class_2.pem",
+      "/etc/ssl/certs/T-TeleSec_GlobalRoot_Class_3.pem",
+      "/etc/ssl/certs/TUBITAK_Kamu_SM_SSL_Kok_Sertifikasi_-_Surum_1.pem",
+      "/etc/ssl/certs/TWCA_CYBER_Root_CA.pem",
+      "/etc/ssl/certs/TWCA_Global_Root_CA.pem",
+      "/etc/ssl/certs/TWCA_Root_Certification_Authority.pem",
+      "/etc/ssl/certs/Telekom_Security_TLS_ECC_Root_2020.pem",
+      "/etc/ssl/certs/Telekom_Security_TLS_RSA_Root_2023.pem",
+      "/etc/ssl/certs/Telia_EC_TLS_Root_CA_v3.pem",
+      "/etc/ssl/certs/Telia_RSA_TLS_Root_CA_v3.pem",
+      "/etc/ssl/certs/Telia_Root_CA_v2.pem",
+      "/etc/ssl/certs/TrustAsia_Global_Root_CA_G3.pem",
+      "/etc/ssl/certs/TrustAsia_Global_Root_CA_G4.pem",
+      "/etc/ssl/certs/TrustAsia_TLS_ECC_Root_CA.pem",
+      "/etc/ssl/certs/TrustAsia_TLS_RSA_Root_CA.pem",
+      "/etc/ssl/certs/TunTrust_Root_CA.pem",
+      "/etc/ssl/certs/UCA_Extended_Validation_Root.pem",
+      "/etc/ssl/certs/UCA_Global_G2_Root.pem",
+      "/etc/ssl/certs/USERTrust_ECC_Certification_Authority.pem",
+      "/etc/ssl/certs/USERTrust_RSA_Certification_Authority.pem",
+      "/etc/ssl/certs/a09a51ae.0",
+      "/etc/ssl/certs/a3418fda.0",
+      "/etc/ssl/certs/a89d74c2.0",
+      "/etc/ssl/certs/a94d09e5.0",
+      "/etc/ssl/certs/b0d5255e.0",
+      "/etc/ssl/certs/b0e59380.0",
+      "/etc/ssl/certs/b433981b.0",
+      "/etc/ssl/certs/b7a5b843.0",
+      "/etc/ssl/certs/b81b93f0.0",
+      "/etc/ssl/certs/b8d25de6.0",
+      "/etc/ssl/certs/bf53fb88.0",
+      "/etc/ssl/certs/c01eb047.0",
+      "/etc/ssl/certs/c28a8a30.0",
+      "/etc/ssl/certs/ca-certificates.crt",
+      "/etc/ssl/certs/cbf06781.0",
+      "/etc/ssl/certs/cc450945.0",
+      "/etc/ssl/certs/cd58d51e.0",
+      "/etc/ssl/certs/cd8c0d63.0",
+      "/etc/ssl/certs/ce5e74ef.0",
+      "/etc/ssl/certs/certSIGN_Root_CA_G2.pem",
+      "/etc/ssl/certs/d4dae3dd.0",
+      "/etc/ssl/certs/d52c538d.0",
+      "/etc/ssl/certs/d6325660.0",
+      "/etc/ssl/certs/da0cfd1d.0",
+      "/etc/ssl/certs/dc4d6a89.0",
+      "/etc/ssl/certs/dd8e9d41.0",
+      "/etc/ssl/certs/ddcda989.0",
+      "/etc/ssl/certs/de6d66f3.0",
+      "/etc/ssl/certs/e-Szigno_Root_CA_2017.pem",
+      "/etc/ssl/certs/e-Szigno_TLS_Root_CA_2023.pem",
+      "/etc/ssl/certs/e18bfb83.0",
+      "/etc/ssl/certs/e35234b1.0",
+      "/etc/ssl/certs/e73d606e.0",
+      "/etc/ssl/certs/e868b802.0",
+      "/etc/ssl/certs/e8de2f56.0",
+      "/etc/ssl/certs/ecccd8db.0",
+      "/etc/ssl/certs/ed858448.0",
+      "/etc/ssl/certs/eed8c118.0",
+      "/etc/ssl/certs/ef954a4e.0",
+      "/etc/ssl/certs/emSign_ECC_Root_CA_-_C3.pem",
+      "/etc/ssl/certs/emSign_Root_CA_-_C1.pem",
+      "/etc/ssl/certs/emSign_Root_CA_-_G1.pem",
+      "/etc/ssl/certs/f0c70a8d.0",
+      "/etc/ssl/certs/f30dd6ad.0",
+      "/etc/ssl/certs/f44703f1.0",
+      "/etc/ssl/certs/f51bb24c.0",
+      "/etc/ssl/certs/faf4fe6b.0",
+      "/etc/ssl/certs/fb717492.0",
+      "/etc/ssl/certs/fc5a8f99.0",
+      "/etc/ssl/certs/fd64f3fc.0",
+      "/etc/ssl/certs/fe8a2cd8.0",
+      "/etc/ssl/certs/feffd413.0",
+      "/etc/ssl/certs/ff34af3f.0",
+      "/etc/ssl/certs/ffdd40f9.0",
+      "/etc/ssl/certs/java",
+      "/etc/ssl/certs/ssl-cert-snakeoil.pem",
+      "/etc/ssl/certs/vTrus_ECC_Root_CA.pem",
+      "/etc/ssl/certs/vTrus_Root_CA.pem",
+      "/home",
+      "/home/ubuntu",
+      "/home/ubuntu/.deno/bin/clip.exe",
+      "/home/ubuntu/.deno/bin/git",
+      "/home/ubuntu/.deno/bin/powershell.exe",
+      "/home/ubuntu/.deno/bin/termux-clipboard-set",
+      "/home/ubuntu/.deno/bin/xclip",
+      "/home/ubuntu/.deno/bin/xdg-open",
+      "/home/ubuntu/.deno/bin/xsel",
+      "/home/ubuntu/.local/bin/clip.exe",
+      "/home/ubuntu/.local/bin/git",
+      "/home/ubuntu/.local/bin/powershell.exe",
+      "/home/ubuntu/.local/bin/termux-clipboard-set",
+      "/home/ubuntu/.local/bin/xclip",
+      "/home/ubuntu/.local/bin/xdg-open",
+      "/home/ubuntu/.local/bin/xsel",
+      "/home/ubuntu/agy-seed/linux_amd64_musl",
+      "/home/ubuntu/agy-seed/linux_amd64_musl/.update_test651638236",
+      "/home/ubuntu/agy-seed/linux_amd64_musl/antigravity",
+      "/home/ubuntu/agybox-home",
+      "/home/ubuntu/agybox-home/.agents/skills",
+      "/home/ubuntu/agybox-home/.config/antigravity/credential-user-scope",
+      "/home/ubuntu/agybox-home/.gemini",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/antigravity-oauth-token",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/brain",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/.checksum",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/.manifest",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/plugins",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/plugins/gdrive/plugin.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/plugins/swarm/policy.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/agy-customizations",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/agy-customizations/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/antigravity_guide",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/antigravity_guide/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/automation",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/automation/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/generative_ui",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/generative_ui/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/mcp-app-development",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/mcp-app-development/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/migrate-agent-settings",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/migrate-agent-settings/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/migrate-workflows",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/migrate-workflows/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/permissioned-github",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/permissioned-github/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/plugin",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/plugin/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/run-workflow",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/run-workflow/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/ui-plugin-navigation",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/builtin/skills/ui-plugin-navigation/SKILL.md",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/cache/conversation_metadata.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/cache/default_project_id.txt",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/cache/onboarding.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/cascade",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/cli.log",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/cli.log.tmp",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/conversation_summaries.db",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/conversation_summaries.db-journal",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/conversation_summaries.db-shm",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/conversation_summaries.db-wal",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/conversations",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/crashes",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/crashes/crash_1171_6272671c-23ac-4d73-aeb9-eb9f29dc97d8.log",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/crashes/crash_1182_767dd53f-0560-4c87-b3a1-0d2cdc88b93b.log",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/hooks.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/implicit",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/installation_id",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/jetbox_summaries.pb",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/jetbox_summaries_proto.pb",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/jetski_state.pbtxt",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/keybindings.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/last_check.timestamp",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/log",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/log/cli-20261130_071114.log",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/plugin_data",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/plugins",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/secplugins/config.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/settings.json",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-cli/skills",
+      "/home/ubuntu/agybox-home/.gemini/antigravity-ide/installation_id",
+      "/home/ubuntu/agybox-home/.gemini/antigravity/conversations",
+      "/home/ubuntu/agybox-home/.gemini/config",
+      "/home/ubuntu/agybox-home/.gemini/config/.migrated",
+      "/home/ubuntu/agybox-home/.gemini/config/config.json",
+      "/home/ubuntu/agybox-home/.gemini/config/hooks.json",
+      "/home/ubuntu/agybox-home/.gemini/config/mcp_config.json",
+      "/home/ubuntu/agybox-home/.gemini/config/plugins",
+      "/home/ubuntu/agybox-home/.gemini/config/plugins.json",
+      "/home/ubuntu/agybox-home/.gemini/config/plugins.txt",
+      "/home/ubuntu/agybox-home/.gemini/config/projects",
+      "/home/ubuntu/agybox-home/.gemini/config/projects/default-cli-project.json",
+      "/home/ubuntu/agybox-home/.gemini/config/skills",
+      "/home/ubuntu/agybox-home/.gemini/config/skills.json",
+      "/home/ubuntu/agybox-home/.gemini/config/skills.txt",
+      "/home/ubuntu/agybox-home/.gemini/hooks.json",
+      "/home/ubuntu/agybox-home/.gemini/plugins",
+      "/home/ubuntu/agybox-home/.gemini/skills",
+      "/home/ubuntu/agybox-home/go/src",
+      "/mnt",
+      "/mnt/.citc",
+      "/mnt/.codeium.yaml",
+      "/mnt/.codeium.yml",
+      "/mnt/.hg",
+      "/mnt/.jj",
+      "/mnt/.repo",
+      "/mnt/c/Applications/Microsoft VS Code/bin/termux-clipboard-set",
+      "/mnt/c/Applications/Microsoft VS Code/bin/xclip",
+      "/mnt/c/Applications/Microsoft VS Code/bin/xsel",
+      "/mnt/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common/termux-clipboard-set",
+      "/mnt/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common/xclip",
+      "/mnt/c/Program Files (x86)/NVIDIA Corporation/PhysX/Common/xsel",
+      "/mnt/c/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/termux-clipboard-set",
+      "/mnt/c/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/xclip",
+      "/mnt/c/Program Files (x86)/Windows Kits/10/Windows Performance Toolkit/xsel",
+      "/mnt/c/Program Files/CMake/bin/termux-clipboard-set",
+      "/mnt/c/Program Files/CMake/bin/xclip",
+      "/mnt/c/Program Files/CMake/bin/xsel",
+      "/mnt/c/Program Files/Git/cmd/termux-clipboard-set",
+      "/mnt/c/Program Files/Git/cmd/xclip",
+      "/mnt/c/Program Files/Git/cmd/xsel",
+      "/mnt/c/Program Files/GitHub CLI/termux-clipboard-set",
+      "/mnt/c/Program Files/GitHub CLI/xclip",
+      "/mnt/c/Program Files/GitHub CLI/xsel",
+      "/mnt/c/Program Files/NVIDIA Corporation/Nsight Compute 2024.2.0/termux-clipboard-set",
+      "/mnt/c/Program Files/NVIDIA Corporation/Nsight Compute 2024.2.0/xclip",
+      "/mnt/c/Program Files/NVIDIA Corporation/Nsight Compute 2024.2.0/xsel",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/bin/clip.exe",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/bin/powershell.exe",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/bin/termux-clipboard-set",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/bin/xclip",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/bin/xsel",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/libnvvp/clip.exe",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/libnvvp/powershell.exe",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/libnvvp/termux-clipboard-set",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/libnvvp/xclip",
+      "/mnt/c/Program Files/NVIDIA GPU Computing Toolkit/CUDA/v12.5/libnvvp/xsel",
+      "/mnt/c/Program Files/PowerShell/7/clip.exe",
+      "/mnt/c/Program Files/PowerShell/7/powershell.exe",
+      "/mnt/c/Program Files/PowerShell/7/termux-clipboard-set",
+      "/mnt/c/Program Files/PowerShell/7/xclip",
+      "/mnt/c/Program Files/PowerShell/7/xsel",
+      "/mnt/c/Program Files/Vagrant/bin/termux-clipboard-set",
+      "/mnt/c/Program Files/Vagrant/bin/xclip",
+      "/mnt/c/Program Files/Vagrant/bin/xsel",
+      "/mnt/c/Program Files/WSL/termux-clipboard-set",
+      "/mnt/c/Program Files/WSL/xclip",
+      "/mnt/c/Program Files/WSL/xsel",
+      "/mnt/c/Program Files/WireGuard/termux-clipboard-set",
+      "/mnt/c/Program Files/WireGuard/xclip",
+      "/mnt/c/Program Files/WireGuard/xsel",
+      "/mnt/c/Program Files/dotnet/termux-clipboard-set",
+      "/mnt/c/Program Files/dotnet/xclip",
+      "/mnt/c/Program Files/dotnet/xsel",
+      "/mnt/c/Program Files/eSpeak NG/termux-clipboard-set",
+      "/mnt/c/Program Files/eSpeak NG/xclip",
+      "/mnt/c/Program Files/eSpeak NG/xsel",
+      "/mnt/c/ProgramData/chocolatey/bin/termux-clipboard-set",
+      "/mnt/c/ProgramData/chocolatey/bin/xclip",
+      "/mnt/c/ProgramData/chocolatey/bin/xsel",
+      "/mnt/c/Python312/Scripts/clip.exe",
+      "/mnt/c/Python312/Scripts/powershell.exe",
+      "/mnt/c/Python312/Scripts/termux-clipboard-set",
+      "/mnt/c/Python312/Scripts/xclip",
+      "/mnt/c/Python312/Scripts/xsel",
+      "/mnt/c/Python312/clip.exe",
+      "/mnt/c/Python312/powershell.exe",
+      "/mnt/c/Python312/termux-clipboard-set",
+      "/mnt/c/Python312/xclip",
+      "/mnt/c/Python312/xsel",
+      "/mnt/c/Python314/Scripts/clip.exe",
+      "/mnt/c/Python314/Scripts/powershell.exe",
+      "/mnt/c/Python314/Scripts/termux-clipboard-set",
+      "/mnt/c/Python314/Scripts/xclip",
+      "/mnt/c/Python314/Scripts/xsel",
+      "/mnt/c/Python314/clip.exe",
+      "/mnt/c/Python314/powershell.exe",
+      "/mnt/c/Python314/termux-clipboard-set",
+      "/mnt/c/Python314/xclip",
+      "/mnt/c/Python314/xsel",
+      "/mnt/c/Ruby33-x64/bin/clip.exe",
+      "/mnt/c/Ruby33-x64/bin/powershell.exe",
+      "/mnt/c/Ruby33-x64/bin/termux-clipboard-set",
+      "/mnt/c/Ruby33-x64/bin/xclip",
+      "/mnt/c/Ruby33-x64/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/.bun/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/.bun/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/.bun/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/.cache/lm-studio/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/.cache/lm-studio/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/.cache/lm-studio/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/.cargo/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/.cargo/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/.cargo/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/.deno/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/.deno/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/.deno/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/.gemini/antigravity/bin/clip.exe",
+      "/mnt/c/Users/frank_lemanschik/.gemini/antigravity/bin/powershell.exe",
+      "/mnt/c/Users/frank_lemanschik/.gemini/antigravity/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/.gemini/antigravity/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/.gemini/antigravity/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/.lmstudio/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/.lmstudio/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/.lmstudio/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/.local/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/.local/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/.local/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/GitHubDesktop/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/GitHubDesktop/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/GitHubDesktop/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Microsoft/WinGet/Links/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Microsoft/WinGet/Links/xclip",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Microsoft/WinGet/Links/xsel",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Microsoft/WindowsApps/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Microsoft/WindowsApps/xclip",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Microsoft/WindowsApps/xsel",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/Antigravity IDE/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/Antigravity IDE/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/Antigravity IDE/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/Ollama/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/Ollama/xclip",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/Ollama/xsel",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/cursor/resources/app/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/cursor/resources/app/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/Programs/cursor/resources/app/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/agy/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/agy/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/AppData/Local/agy/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/go/bin/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/go/bin/xclip",
+      "/mnt/c/Users/frank_lemanschik/go/bin/xsel",
+      "/mnt/c/Users/frank_lemanschik/platform-tools/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/platform-tools/xclip",
+      "/mnt/c/Users/frank_lemanschik/platform-tools/xsel",
+      "/mnt/c/Users/frank_lemanschik/scoop/shims/termux-clipboard-set",
+      "/mnt/c/Users/frank_lemanschik/scoop/shims/xclip",
+      "/mnt/c/Users/frank_lemanschik/scoop/shims/xsel",
+      "/mnt/c/Windows/System32/OpenSSH/termux-clipboard-set",
+      "/mnt/c/Windows/System32/OpenSSH/xclip",
+      "/mnt/c/Windows/System32/OpenSSH/xsel",
+      "/mnt/c/Windows/System32/Wbem/powershell.exe",
+      "/mnt/c/Windows/System32/Wbem/termux-clipboard-set",
+      "/mnt/c/Windows/System32/Wbem/xclip",
+      "/mnt/c/Windows/System32/Wbem/xsel",
+      "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe",
+      "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/termux-clipboard-set",
+      "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/xclip",
+      "/mnt/c/Windows/System32/WindowsPowerShell/v1.0/xsel",
+      "/mnt/c/Windows/powershell.exe",
+      "/mnt/c/Windows/system32/clip.exe",
+      "/mnt/c/Windows/system32/powershell.exe",
+      "/mnt/c/Windows/system32/termux-clipboard-set",
+      "/mnt/c/Windows/system32/xclip",
+      "/mnt/c/Windows/system32/xsel",
+      "/mnt/c/Windows/termux-clipboard-set",
+      "/mnt/c/Windows/xclip",
+      "/mnt/c/Windows/xsel",
+      "/mnt/c/adb/termux-clipboard-set",
+      "/mnt/c/adb/xclip",
+      "/mnt/c/adb/xsel",
+      "/mnt/codeium.yaml",
+      "/mnt/codeium.yml",
+      "/mnt/d/Antigravity/IDE/bin/termux-clipboard-set",
+      "/mnt/d/Antigravity/IDE/bin/xclip",
+      "/mnt/d/Antigravity/IDE/bin/xsel",
+      "/mnt/d/Antigravity/bin/termux-clipboard-set",
+      "/mnt/d/Antigravity/bin/xclip",
+      "/mnt/d/Antigravity/bin/xsel",
+      "/mnt/d/Go/bin/termux-clipboard-set",
+      "/mnt/d/Go/bin/xclip",
+      "/mnt/d/Go/bin/xsel",
+      "/mnt/d/Google/Cloud SDK/google-cloud-sdk/bin/termux-clipboard-set",
+      "/mnt/d/Google/Cloud SDK/google-cloud-sdk/bin/xclip",
+      "/mnt/d/Google/Cloud SDK/google-cloud-sdk/bin/xsel",
+      "/mnt/d/JAVA_HOME/bin/clip.exe",
+      "/mnt/d/JAVA_HOME/bin/powershell.exe",
+      "/mnt/d/JAVA_HOME/bin/termux-clipboard-set",
+      "/mnt/d/JAVA_HOME/bin/xclip",
+      "/mnt/d/JAVA_HOME/bin/xsel",
+      "/mnt/d/Ollama/termux-clipboard-set",
+      "/mnt/d/Ollama/xclip",
+      "/mnt/d/Ollama/xsel",
+      "/mnt/d/Program Files (x86)/WinSCP/termux-clipboard-set",
+      "/mnt/d/Program Files (x86)/WinSCP/xclip",
+      "/mnt/d/Program Files (x86)/WinSCP/xsel",
+      "/mnt/d/Sectium/termux-clipboard-set",
+      "/mnt/d/Sectium/xclip",
+      "/mnt/d/Sectium/xsel",
+      "/mnt/d/anaconda3/condabin/termux-clipboard-set",
+      "/mnt/d/anaconda3/condabin/xclip",
+      "/mnt/d/anaconda3/condabin/xsel",
+      "/mnt/d/cursor/resources/app/bin/termux-clipboard-set",
+      "/mnt/d/cursor/resources/app/bin/xclip",
+      "/mnt/d/cursor/resources/app/bin/xsel",
+      "/mnt/d/pnpm/bin/termux-clipboard-set",
+      "/mnt/d/pnpm/bin/xclip",
+      "/mnt/d/pnpm/bin/xsel",
+      "/mnt/d/pnpm/global/bin/termux-clipboard-set",
+      "/mnt/d/pnpm/global/bin/xclip",
+      "/mnt/d/pnpm/global/bin/xsel",
+      "/mnt/d/pnpm/termux-clipboard-set",
+      "/mnt/d/pnpm/xclip",
+      "/mnt/d/pnpm/xsel",
+      "/mnt/e",
+      "/mnt/e/.citc",
+      "/mnt/e/.codeium.yaml",
+      "/mnt/e/.codeium.yml",
+      "/mnt/e/.hg",
+      "/mnt/e/.jj",
+      "/mnt/e/.repo",
+      "/mnt/e/awesome-os.git",
+      "/mnt/e/awesome-os.git/.citc",
+      "/mnt/e/awesome-os.git/.codeium.yaml",
+      "/mnt/e/awesome-os.git/.codeium.yml",
+      "/mnt/e/awesome-os.git/.hg",
+      "/mnt/e/awesome-os.git/.jj",
+      "/mnt/e/awesome-os.git/.repo",
+      "/mnt/e/awesome-os.git/codeium.yaml",
+      "/mnt/e/awesome-os.git/codeium.yml",
+      "/mnt/e/awesome-os.git/worktrees",
+      "/mnt/e/awesome-os.git/worktrees/.citc",
+      "/mnt/e/awesome-os.git/worktrees/.codeium.yaml",
+      "/mnt/e/awesome-os.git/worktrees/.codeium.yml",
+      "/mnt/e/awesome-os.git/worktrees/.hg",
+      "/mnt/e/awesome-os.git/worktrees/.jj",
+      "/mnt/e/awesome-os.git/worktrees/.repo",
+      "/mnt/e/awesome-os.git/worktrees/codeium.yaml",
+      "/mnt/e/awesome-os.git/worktrees/codeium.yml",
+      "/mnt/e/awesome-os.git/worktrees/main",
+      "/mnt/e/awesome-os.git/worktrees/main/.agent",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/hooks.json",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/plugins",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/plugins.json",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/plugins.txt",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills.json",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills.txt",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills/b8g-cxx-build-accelerator",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills/b8g-cxx-build-accelerator/SKILL.md",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills/b8g-microkernel-stealify",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills/b8g-microkernel-stealify/SKILL.md",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills/holo-distributed-swarm-streams",
+      "/mnt/e/awesome-os.git/worktrees/main/.agents/skills/holo-distributed-swarm-streams/SKILL.md",
+      "/mnt/e/awesome-os.git/worktrees/main/.citc",
+      "/mnt/e/awesome-os.git/worktrees/main/.codeium.yaml",
+      "/mnt/e/awesome-os.git/worktrees/main/.codeium.yml",
+      "/mnt/e/awesome-os.git/worktrees/main/.gemini/config.json",
+      "/mnt/e/awesome-os.git/worktrees/main/.git",
+      "/mnt/e/awesome-os.git/worktrees/main/.hg",
+      "/mnt/e/awesome-os.git/worktrees/main/.jj",
+      "/mnt/e/awesome-os.git/worktrees/main/.repo",
+      "/mnt/e/awesome-os.git/worktrees/main/E:",
+      "/mnt/e/awesome-os.git/worktrees/main/E:/awesome-os.git/worktrees/main",
+      "/mnt/e/awesome-os.git/worktrees/main/_agent",
+      "/mnt/e/awesome-os.git/worktrees/main/_agents",
+      "/mnt/e/awesome-os.git/worktrees/main/codeium.yaml",
+      "/mnt/e/awesome-os.git/worktrees/main/codeium.yml",
+      "/mnt/e/awesome-os/.awesome-os/bin/clip.exe",
+      "/mnt/e/awesome-os/.awesome-os/bin/powershell.exe",
+      "/mnt/e/awesome-os/.awesome-os/bin/termux-clipboard-set",
+      "/mnt/e/awesome-os/.awesome-os/bin/xclip",
+      "/mnt/e/awesome-os/.awesome-os/bin/xsel",
+      "/mnt/e/awesome-os/.bin/clip.exe",
+      "/mnt/e/awesome-os/.bin/powershell.exe",
+      "/mnt/e/awesome-os/.bin/termux-clipboard-set",
+      "/mnt/e/awesome-os/.bin/xclip",
+      "/mnt/e/awesome-os/.bin/xsel",
+      "/mnt/e/awesome-os/bin/termux-clipboard-set",
+      "/mnt/e/awesome-os/bin/xclip",
+      "/mnt/e/awesome-os/bin/xsel",
+      "/mnt/e/codeium.yaml",
+      "/mnt/e/codeium.yml",
+      "/proc",
+      "/proc/1/cgroup",
+      "/proc/self",
+      "/proc/self/auxv",
+      "/proc/self/cgroup",
+      "/proc/self/cmdline",
+      "/proc/self/exe",
+      "/proc/self/maps",
+      "/proc/self/mountinfo",
+      "/proc/sys/kernel/osrelease",
+      "/proc/sys/net/core/somaxconn",
+      "/sbin/clip.exe",
+      "/sbin/powershell.exe",
+      "/sbin/termux-clipboard-set",
+      "/sbin/xclip",
+      "/sbin/xsel",
+      "/snap/bin/termux-clipboard-set",
+      "/snap/bin/xclip",
+      "/snap/bin/xsel",
+      "/sys/devices/system/cpu/online",
+      "/sys/fs/cgroup/non-systemd/cpu.max",
+      "/sys/kernel/mm/transparent_hugepage/hpage_pmd_size",
+      "/tmp/agy-glibc/clip.exe",
+      "/tmp/agy-glibc/git",
+      "/tmp/agy-glibc/powershell.exe",
+      "/tmp/agy-glibc/termux-clipboard-set",
+      "/tmp/agy-glibc/xclip",
+      "/tmp/agy-glibc/xdg-open",
+      "/tmp/agy-glibc/xsel",
+      "/usr/bin/clip.exe",
+      "/usr/bin/cs",
+      "/usr/bin/git",
+      "/usr/bin/powershell.exe",
+      "/usr/bin/termux-clipboard-set",
+      "/usr/bin/xclip",
+      "/usr/bin/xdg-open",
+      "/usr/bin/xsel",
+      "/usr/games/clip.exe",
+      "/usr/games/powershell.exe",
+      "/usr/games/termux-clipboard-set",
+      "/usr/games/xclip",
+      "/usr/games/xsel",
+      "/usr/lib/wsl/lib/clip.exe",
+      "/usr/lib/wsl/lib/powershell.exe",
+      "/usr/lib/wsl/lib/termux-clipboard-set",
+      "/usr/lib/wsl/lib/xclip",
+      "/usr/lib/wsl/lib/xsel",
+      "/usr/local/bin/clip.exe",
+      "/usr/local/bin/git",
+      "/usr/local/bin/powershell.exe",
+      "/usr/local/bin/termux-clipboard-set",
+      "/usr/local/bin/xclip",
+      "/usr/local/bin/xdg-open",
+      "/usr/local/bin/xsel",
+      "/usr/local/games/clip.exe",
+      "/usr/local/games/powershell.exe",
+      "/usr/local/games/termux-clipboard-set",
+      "/usr/local/games/xclip",
+      "/usr/local/games/xsel",
+      "/usr/local/sbin/clip.exe",
+      "/usr/local/sbin/git",
+      "/usr/local/sbin/powershell.exe",
+      "/usr/local/sbin/termux-clipboard-set",
+      "/usr/local/sbin/xclip",
+      "/usr/local/sbin/xdg-open",
+      "/usr/local/sbin/xsel",
+      "/usr/local/share/mime/globs2",
+      "/usr/sbin/clip.exe",
+      "/usr/sbin/git",
+      "/usr/sbin/powershell.exe",
+      "/usr/sbin/termux-clipboard-set",
+      "/usr/sbin/xclip",
+      "/usr/sbin/xdg-open",
+      "/usr/sbin/xsel",
+      "/usr/share/mime/globs2",
+      "log/cli-20261130_071114.log",
+      "smaps",
+      "third_party/go/gc/src"
+    ],
+    "excluded_child_images": {
+      "git": 1008,
+      "grep": 782,
+      "xdg-open": 260,
+      "xprop": 246,
+      "dbus-send": 174,
+      "true": 114,
+      "egrep": 214,
+      "uname": 134
+    }
+  }
+}

@@ -1,0 +1,7 @@
+Usage: antigravity mcp disable <name> [flags]
+
+Disable an MCP server
+
+Flags:
+  -h      Show help
+  --help  Show help

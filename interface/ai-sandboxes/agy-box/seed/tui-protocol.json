@@ -1,0 +1,32 @@
+{
+  "term_env": "TERM=xterm-kitty COLORTERM=truecolor 120x40",
+  "bytes": 1372,
+  "replied_queries": [
+    "bg",
+    "kkp"
+  ],
+  "csi_classes": {
+    "SGR (colors/attrs)": 46,
+    "CSI 4`": 3,
+    "CSI ?2026$p": 1,
+    "CSI ?2027$p": 1,
+    "DEC private mode 1049 set": 1,
+    "DEC private mode 25 reset": 1,
+    "CSI ?5W": 1,
+    "DEC private mode 2004 set": 1,
+    "kitty keyboard protocol CSI >5u": 1,
+    "kitty keyboard protocol CSI ?u": 1,
+    "cursor positioning": 1,
+    "erase": 1,
+    "CSI 6`": 1,
+    "CSI 5`": 1,
+    "CSI 5b": 1
+  },
+  "osc_codes": {
+    "11": 1,
+    "7501": 1
+  },
+  "dcs": [],
+  "apc_kitty_graphics": 0,
+  "visible_text_sample": " \u2584\u2580\u2580\u2584 \u2580\u2580\u2580\u2580\u2580\u2580 \u2580\u2580\u2580\u2580\u2580\u2580\u2580\u2580 \u2584\u2580\u2580 \u2580\u2580\u2584 \u2584\u2580\u2580 \u2580\u2580\u2584 Welcome to the Antigravity CLI. You are currently not signed in. \u28f7 Signing in... Select login method: > 1. Google OAuth 2. Use a Google Cloud project \u2191/\u2193 Navigate \u00b7 enter Select"
+}

@@ -1,0 +1,9 @@
+Usage: antigravity remote-control start [flags]
+
+Register and start the remote-control daemon
+
+Flags:
+  -h         Show help
+  --help     Show help
+  --name     Set this machine's instance name shown in Remote Control
+  --session  Register the daemon login-scoped (stops at logout) instead of starting at boot

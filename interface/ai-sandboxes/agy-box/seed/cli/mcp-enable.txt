@@ -1,0 +1,7 @@
+Usage: antigravity mcp enable <name> [flags]
+
+Enable an MCP server
+
+Flags:
+  -h      Show help
+  --help  Show help

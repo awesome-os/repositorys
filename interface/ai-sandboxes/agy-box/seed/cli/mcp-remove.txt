@@ -1,0 +1,7 @@
+Usage: antigravity mcp remove <name> [flags]
+
+Remove an MCP server configuration
+
+Flags:
+  -h      Show help
+  --help  Show help

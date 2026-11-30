@@ -1,0 +1,12 @@
+Usage: antigravity conversations compact [flags] [id...]
+
+Shrink idle conversations, keeping the originals as backups
+
+Flags:
+  --delete-backups  Delete pre-compact backups (all, or only the given IDs)
+  --dry-run         Preview matched conversations without modifying disk
+  -h                Show help
+  --help            Show help
+  --undo            Restore the given conversations from their pre-compact backups
+  -y                Short alias for --yes
+  --yes             Skip confirmation prompt
