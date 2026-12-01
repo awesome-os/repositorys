@@ -21,6 +21,7 @@ export interface HtmlB8gResolved {
   readonly digest: string;
   readonly artifactType: string;
   readonly summary: string;
+  readonly rows?: readonly Record<string, string>[];
 }
 
 export type HtmlB8gCasResolver = (refOrDigest: string) => Promise<HtmlB8gResolved | null>;
@@ -81,6 +82,58 @@ export async function hydrateHtmlB8g(
         : node;
 
     const resolved = await resolveCas(ref);
+    const colsAttr = node.attrs['b8g-cols'];
+    const limit = Number(node.attrs['b8g-limit'] ?? 10);
+
+    if (node.tag === 'b8g-table' && resolved?.rows && resolved.rows.length > 0) {
+      const cols = colsAttr
+        ? colsAttr.split(',').map((c) => c.trim()).filter(Boolean)
+        : Object.keys(resolved.rows[0]);
+      const slice = resolved.rows.slice(0, Math.max(1, limit));
+      const isBrowser = hostMaxMode === 'skia2d' || hostMaxMode === 'vmm-virtio';
+      target.children.length = 0;
+      (target as { text: string }).text = '';
+
+      if (isBrowser) {
+        const thead: B8gNode = {
+          tag: 'thead',
+          attrs: {},
+          text: '',
+          children: [{
+            tag: 'tr',
+            attrs: {},
+            text: '',
+            children: cols.map((c) => ({ tag: 'th', attrs: {}, text: c, children: [] })),
+          }],
+        };
+        const tbody: B8gNode = {
+          tag: 'tbody',
+          attrs: {},
+          text: '',
+          children: slice.map((r) => ({
+            tag: 'tr',
+            attrs: {},
+            text: '',
+            children: cols.map((c) => ({ tag: 'td', attrs: {}, text: r[c] ?? '', children: [] })),
+          })),
+        };
+        target.children.push({ tag: 'table', attrs: { 'data-b8g-cas': ref }, text: '', children: [thead, tbody] });
+      } else {
+        const widths = cols.map((c) =>
+          Math.max(c.length, ...slice.map((r) => (r[c] ?? '').length)),
+        );
+        const fmt = (vals: string[]): string =>
+          vals.map((v, i) => v.padEnd(widths[i])).join('  ');
+        target.children.push({ tag: 'b8g-text', attrs: { bold: 'true' }, text: fmt(cols.map((c) => c.toUpperCase())), children: [] });
+        target.children.push({ tag: 'b8g-text', attrs: {}, text: widths.map((w) => '-'.repeat(w)).join('  '), children: [] });
+        for (const r of slice) {
+          target.children.push({ tag: 'b8g-text', attrs: {}, text: fmt(cols.map((c) => r[c] ?? '')), children: [] });
+        }
+      }
+      hydratedCount++;
+      continue;
+    }
+
     const label = resolved
       ? `${resolved.ref} [${resolved.artifactType}] ${resolved.digest.slice(0, 19)}... (${resolved.summary})`
       : `[CAS-MISS] ${ref}`;
