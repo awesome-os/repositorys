@@ -3,7 +3,12 @@
 Clean, incremental home for AwesomeOs's portable Linux desktop VMM (`b8g-vmm`), evolving in two deliberate phases:
 
 1. **Path A (Reproducible Oracle):** Hash-pinned `WINQ-EMU` (`WHPX` + `virtio-vga-gl` + `venus=on`) launcher driving an unmodified Omarchy rootfs to establish live FPS, boot-time, and input-latency baselines. See [`distributions/try-omarchy-windows/docs/FINDINGS.md`](../../distributions/try-omarchy-windows/docs/FINDINGS.md) and [`guest-build/runtime.lock.json`](../../distributions/try-omarchy-windows/guest-build/runtime.lock.json).
-2. **Path B (Sovereign Pure-C11 `b8g-vmm`):** Minimal `WinHvPlatform.dll` + `/dev/kvm` VMM compiled with `b8g-cc.exe` (LLVM 22, zero QEMU, zero Go, zero MSYS2) implementing the 7 OASIS VirtIO devices (`virtio-blk`, `virtio-rng`, `virtio-input`, `virtio-gpu` 2D/Venus, `virtio-snd`, `virtio-fs`, `virtio-net`).
+2. **Path B (Sovereign Pure-C11 `b8g-vmm`):** Minimal `WinHvPlatform.dll` + `/dev/kvm` VMM compiled with `b8g-cc.exe` (LLVM 22, zero QEMU, zero Go, zero MSYS2) implementing the 7 OASIS VirtIO devices aligned directly onto the 5 native `B8G-SI` verbs (`virtioToB8gSiOp` in [`virtio-vmm.mts`](./virtio-vmm.mts)):
+   - `virtio-blk`, `virtio-fs` → `B8G_SI_OP_CAS_READ` (+ CoW arena delta)
+   - `virtio-gpu`, `virtio-input`, `virtio-snd`, `virtio-net`, `ttyS0` → `B8G_SI_OP_STREAM_PUSH` / `STREAM_PULL`
+   - `virtio-rng` → `B8G_SI_OP_ENTROPY`
+   - VBlank / guest clock → `B8G_SI_OP_TIME_NOW`
+   - Poweroff / zero-zombie teardown → `B8G_SI_OP_RELEASE`
 
 ## Milestone A0 / B1 Foundation: Zero-SDK WHP Probe
 

@@ -14,6 +14,9 @@ import {
   B8G_PERSONA_CONSUMER,
   B8G_SI_CAP_CAS_READ,
   B8G_SI_CAP_STREAM_PUSH,
+  B8G_SI_OP_CAS_READ,
+  B8G_SI_OP_ENTROPY,
+  B8G_SI_OP_STREAM_PUSH,
 } from '../stealify-lang/constants.mts';
 
 /* Stamped into .b8g / OCI 1.1 lattice annotations by stealify-build */
@@ -88,6 +91,18 @@ export function virtqHasNext(flags: u32): u32 {
   if ((flags & 1) !== 0) {
     return 1;
   }
+  return 0;
+}
+
+/* Direct 1:1 alignment of the 7 OASIS VirtIO backends onto the 5 native B8G-SI verbs */
+export function virtioToB8gSiOp(devId: u32): u32 {
+  if (devId === 2) { return B8G_SI_OP_CAS_READ; }     /* virtio-blk -> CAS_READ (+ CoW delta) */
+  if (devId === 26) { return B8G_SI_OP_CAS_READ; }    /* virtio-fs  -> CAS_READ (+ CoW delta) */
+  if (devId === 4) { return B8G_SI_OP_ENTROPY; }      /* virtio-rng -> ENTROPY */
+  if (devId === 1) { return B8G_SI_OP_STREAM_PUSH; }  /* virtio-net -> STREAM_PUSH/PULL */
+  if (devId === 16) { return B8G_SI_OP_STREAM_PUSH; } /* virtio-gpu -> STREAM_PUSH/PULL */
+  if (devId === 18) { return B8G_SI_OP_STREAM_PUSH; } /* virtio-input -> STREAM_PUSH/PULL */
+  if (devId === 25) { return B8G_SI_OP_STREAM_PUSH; } /* virtio-snd -> STREAM_PUSH/PULL */
   return 0;
 }
 
