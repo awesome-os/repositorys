@@ -6,10 +6,12 @@ Everything you need in **3 short chapters** (plus [`ARCHITECTURE.md`](../ARCHITE
 | :--- | :--- | :--- |
 | [**01 — Getting Started**](./01-getting-started.md) | Everyone (start here) | Why AwesomeOs exists, the 3 core cycles (Build/CAS, Zero-Zombie Lifecycle, Auto-Snapshot), and a 30-second `stealify-build` → `b8g-ls` → `b8g-boot` walkthrough. |
 | [**02 — StealifyLang, JS/TS & Node/V8 Boot**](./02-stealify-and-js.md) | JS / TS & StealifyLang devs | Zero-LLVM ``b8g`...` `` (`b8g-jit.dll`), C++20 ``cc`...` ``, zero-`node-gyp` `b8g-boot-node` (`b8g-abi.node`), and `b8g-boot-v8` (`--target=v8`). |
-| [**03 — Boot Editions & Raw Internals**](./03-boot-and-internals.md) | Systems engineers & LLM audits | All 5 `b8g-boot-*` editions (host, UEFI, `libcontainer`/`wslc`, Node, V8), `kernel/boot/`, `sysroot/B8G-SI`, raw `b8g-cc` cross-compilation, and self-hosting bootstrap. |
+| [**03 — Boot Editions & Raw Internals**](./03-boot-and-internals.md) | Systems engineers & LLM audits | All 6 `b8g-boot-*` editions (host, UEFI, `libcontainer`/`wslc`, Web, Node, V8), `kernel/boot/`, `sysroot/B8G-SI`, raw `b8g-cc` cross-compilation, and self-hosting bootstrap. |
+| [**04 — Display Stack & Native Terminal**](./04-display-and-terminal.md) | Display, TUI & VMM devs | Universal 6-tier `b8g/display/sectium` meta-display (`vt100`..`vmm-virtio`), zero-JSX ``display`<b8g-*>` `` templates, zero-`terminfo` capability reflection, and `vt-bridge.mts` native `xterm` replacement. |
 
 ## Runnable Examples (`docs/examples/`)
 
+- [`examples/js-meta-display.mts`](./examples/js-meta-display.mts) — ONE declarative `<b8g-surface>` template rendered across `vt100`, `ansi256` (procedural RGBA plasma), `kitty`, and `vmm-virtio` browser context.
 - [`examples/js-b8g-print.mts`](./examples/js-b8g-print.mts) — Native `.b8g` container printing strings over `B8G_SI_OP_STREAM_PUSH` (`b8gPrint("...")`, zero libc) across UEFI, `wslc`, and WebAssembly.
 - [`examples/js-stealify-calls.mts`](./examples/js-stealify-calls.mts) — StealifyLang intra-module cross-function calls (`B8G_OP_CALL` + hardware-checked `c[0]` spill stack + 2-pass forward fixup).
 - [`examples/js-b8g-template.mts`](./examples/js-b8g-template.mts) — Zero-LLVM, zero-`node:*` in-process StealifyLang ``b8g`...` `` templates on `b8g-jit.dll` (Tier-1 x86_64 W^X JIT).
