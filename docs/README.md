@@ -8,6 +8,7 @@ Everything you need in **3 short chapters** (plus [`ARCHITECTURE.md`](../ARCHITE
 | [**02 — StealifyLang, JS/TS & Node/V8 Boot**](./02-stealify-and-js.md) | JS / TS & StealifyLang devs | Zero-LLVM ``b8g`...` `` (`b8g-jit.dll`), C++20 ``cc`...` ``, zero-`node-gyp` `b8g-boot-node` (`b8g-abi.node`), and `b8g-boot-v8` (`--target=v8`). |
 | [**03 — Boot Editions & Raw Internals**](./03-boot-and-internals.md) | Systems engineers & LLM audits | All 6 `b8g-boot-*` editions (host, UEFI, `libcontainer`/`wslc`, Web, Node, V8), `kernel/boot/`, `sysroot/B8G-SI`, raw `b8g-cc` cross-compilation, and self-hosting bootstrap. |
 | [**04 — Display Stack & Native Terminal**](./04-display-and-terminal.md) | Display, TUI & VMM devs | Universal 6-tier `b8g/display/sectium` meta-display (`vt100`..`vmm-virtio`), zero-JSX ``display`<b8g-*>` `` templates, zero-`terminfo` capability reflection, and `vt-bridge.mts` native `xterm` replacement. |
+| [**Epic HyperScaler Roadmap**](./ROADMAP-HYPERSCALER.md) | Architecture & Milestones | Windows + Android HyperScaler (Omarchy, ARM Steam Borealis, AOS Android), multi-capset `virtio-gpu` (`gfxstream` + `Venus` + `B8G-GPU`), `b8g-vm-runner` `.wasm`, and `aos-vm` bridges. |
 
 ## Runnable Examples (`docs/examples/`)
 
