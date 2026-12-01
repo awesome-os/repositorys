@@ -9,6 +9,7 @@ Clean, incremental home for AwesomeOs's portable Linux desktop VMM (`b8g-vmm`), 
    - `virtio-rng` → `B8G_SI_OP_ENTROPY`
    - VBlank / guest clock → `B8G_SI_OP_TIME_NOW`
    - Poweroff / zero-zombie teardown → `B8G_SI_OP_RELEASE`
+3. **Web / WASM Companion ([`unkernel-adapter.mts`](./unkernel-adapter.mts)):** Maps `pithings/unkernel`'s `kwblk`, `kwnet`, `wland`, and `tty` imports directly onto `capability-matrix.mts` + `b8g/display/sectium` + `vt-bridge.mts` for zero-hypervisor browser execution.
 
 ## Milestone A0 / B1 Foundation: Zero-SDK WHP Probe
 

@@ -16,6 +16,19 @@ Because our target matrix spans **Linux desktops (Omarchy/Borealis)**, **Android
 
 ---
 
+## 1.1 Web (`unkernel.wasm`) ↔ Native (`WHP`/`KVM`) Execution Duality
+
+The same guest rootfs and `b8g/display/sectium` UI run across both Web and Native hosts without changing the guest contract:
+
+| Subsystem | Web / Browser (`unkernel.wasm` + `b8g-boot.wasm`) | Native Windows / Linux / Android (`b8g-vmm`) |
+| :--- | :--- | :--- |
+| **CPU Execution** | `unkernel.wasm` (`arch/wasm` + `kwemu` Wasm JIT + JSPI) | Hardware virtualization: **`WHP`** (`WinHvPlatform.dll`) / **`KVM`** (0 JSPI, 0 V8) |
+| **Storage (`kwblk` / `virtio-blk`)** | `capability-matrix.mts`: `OPFS` / `File Picker` / `IndexedDB` / `WASM-SQLite` | Central `.awesome-oci/` SHA-512 CAS + sparse NTFS/ext4 CoW |
+| **Display (`wland` / `virtio-gpu`)** | [`unkernel-adapter.mts`](../interface/vmm/unkernel-adapter.mts) → `b8g/display/sectium` (`<canvas>` WebGPU / Canvas2D) | `b8g/display/sectium` + `vulkan-1.dll` (`VK_KHR_win32_surface`, `gfxstream`/`Venus`/`B8G-GPU`) |
+| **Console (`tty`)** | [`vt-bridge.mts`](../interface/display/sectium-display/vt-bridge.mts) (zero `xterm`, zero `terminfo`) | Same [`vt-bridge.mts`](../interface/display/sectium-display/vt-bridge.mts) + `kitty-sink.mts` + `uefi-tui.mts` |
+
+---
+
 ## 2. Roadmap Checklist
 
 ### Phase 1 — Windows Support (`WHP` + `vulkan-1.dll` + 7 VirtIO)
