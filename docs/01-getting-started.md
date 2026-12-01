@@ -132,5 +132,8 @@ AwesomeOs separates **`.b8g` Volume/ISA tools** (`compiler/b8g-build/`) from **O
 | **`find`** | `node compiler\b8g-build\b8g-find.mts <file.b8g> [pat] [--kind=exe]` | `node compiler\oci\oci-find.mts <pat>` |
 | **`grep`** | `node compiler\b8g-build\b8g-grep.mts <file.b8g> <pat>` | `node compiler\oci\oci-grep.mts <pat>` |
 | **`add`** | `stealify-build <src.mts> <out.b8g> [--embed=...]` | `node compiler\oci\oci-cas-add.mts --scan` / `--add <unit>` / `--verify` |
+| **`ingest`** | *(materialized from central CAS or `.mts`)* | `node compiler\oci\oci-cas-add.mts --ingest-dir <dir> --ref <name> [--index-only]` |
+
+> **Two-Stage External Ingest (`--index-only` → full materialize):** Run `--ingest-dir D:\Sectium --ref sectium/display-win64 --index-only` first to SHA-512-index & byte-classify (`exe`/`bin`/`txt`/`vol`) all files into `.awesome-oci/index.json` with zero GB duplication so StealifyLang, `b8g-build`, and `oci-{ls,find,grep}` can immediately query and repack them; drop `--index-only` later to materialize the blobs into `.awesome-oci/blobs/sha512/`.
 
 Next: **[Chapter 02 — StealifyLang, JS/TS & Node/V8 Boot →](./02-stealify-and-js.md)**

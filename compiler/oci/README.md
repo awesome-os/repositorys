@@ -20,6 +20,12 @@ node compiler\oci\oci-cas-add.mts --scan --skip-corrupt
 # Link a single OCI unit into central CAS
 node compiler\oci\oci-cas-add.mts --add kernel\.awesome-oci\ring-dispatch
 
+# Index an external directory (e.g. D:\Sectium) by SHA-512 without duplicating GBs of blobs yet
+node compiler\oci\oci-cas-add.mts --ingest-dir D:\Sectium --ref sectium/display-win64 --index-only
+
+# Materialize all blobs of that external directory into central .awesome-oci/blobs/sha512/ later
+node compiler\oci\oci-cas-add.mts --ingest-dir D:\Sectium --ref sectium/display-win64
+
 # Verify every manifest & blob SHA-512/SHA-256 digest in central .awesome-oci/
 node compiler\oci\oci-cas-add.mts --verify
 ```

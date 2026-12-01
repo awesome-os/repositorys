@@ -75,3 +75,26 @@ $boot = '.\compiler\out\boot'
 & "$bin\b8g-boot.exe" --uefi "$boot\init.b8g" --out="$boot\awesome-os.iso"
 & "$bin\b8g-boot.exe" --web --out="$boot\b8g-boot.wasm"
 ```
+
+---
+
+## 5. Central `.awesome-oci/` CAS & Two-Stage External Directory Ingest (`compiler/oci/`)
+
+Use [`compiler/oci/oci-cas-add.mts`](../../../compiler/oci/oci-cas-add.mts) + `oci-{ls,find,grep}.mts` to consolidate nested `.awesome-oci` stores or index large external binary directories (such as `D:\Sectium`) without duplicating gigabytes until needed:
+
+```powershell
+# Rolling migration of nested .awesome-oci units into root .awesome-oci/index.json
+node compiler\oci\oci-cas-add.mts --scan --skip-corrupt
+
+# Stage 1: SHA-512 index + byte-classify external dir (zero blob duplication)
+node compiler\oci\oci-cas-add.mts --ingest-dir D:\Sectium --ref sectium/display-win64 --index-only
+
+# Stage 2 (later, when ready to materialize blobs into central CAS):
+node compiler\oci\oci-cas-add.mts --ingest-dir D:\Sectium --ref sectium/display-win64
+
+# Query & verify central CAS
+node compiler\oci\oci-ls.mts
+node compiler\oci\oci-find.mts sectium
+node compiler\oci\oci-grep.mts chrome.dll
+node compiler\oci\oci-cas-add.mts --verify
+```

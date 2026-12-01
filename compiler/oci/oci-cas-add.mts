@@ -14,9 +14,10 @@
  *   - Non-destructive by default (safe rolling migration)
  *
  * Usage:
- *   node compiler/b8g-build/oci-cas-add.mts --scan [--dry-run]
- *   node compiler/b8g-build/oci-cas-add.mts --add <unit-dir> [--cas <central-dir>]
- *   node compiler/b8g-build/oci-cas-add.mts --verify
+ *   node compiler/oci/oci-cas-add.mts --scan [--dry-run] [--skip-corrupt]
+ *   node compiler/oci/oci-cas-add.mts --add <unit-dir> [--cas <central-dir>]
+ *   node compiler/oci/oci-cas-add.mts --ingest-dir <dir> --ref <name> [--index-only] [--artifact-type <t>]
+ *   node compiler/oci/oci-cas-add.mts --verify
  */
 import {
   createHash,
@@ -58,7 +59,11 @@ const DRY_RUN = process.argv.includes('--dry-run');
 const DO_SCAN = process.argv.includes('--scan');
 const DO_VERIFY = process.argv.includes('--verify');
 const SKIP_CORRUPT = process.argv.includes('--skip-corrupt');
+const INDEX_ONLY = process.argv.includes('--index-only');
 const ADD_DIR = argVal('--add');
+const INGEST_DIR = argVal('--ingest-dir');
+const REF_NAME = argVal('--ref');
+const ARTIFACT_TYPE = argVal('--artifact-type') ?? 'application/vnd.b8g.volume.v1';
 
 function hashHex(alg: 'sha512' | 'sha256', data: Uint8Array): string {
   return createHash(alg).update(data).digest('hex');
@@ -209,8 +214,161 @@ function verifyCentralCas(): void {
   );
 }
 
+function classifyBytes(data: Uint8Array): 'exe' | 'vol' | 'txt' | 'bin' {
+  if (data.length >= 4) {
+    if (data[0] === 0x33 && data[1] === 0x47 && data[2] === 0x38 && data[3] === 0x42) return 'vol';
+    if (data[0] === 0x4d && data[1] === 0x5a) return 'exe'; /* PE MZ */
+    if (data[0] === 0x7f && data[1] === 0x45 && data[2] === 0x4c && data[3] === 0x46) return 'exe'; /* ELF */
+    if (data[0] === 0x00 && data[1] === 0x61 && data[2] === 0x73 && data[3] === 0x6d) return 'exe'; /* WASM */
+  }
+  const sample = Math.min(data.length, 512);
+  let nonText = 0;
+  for (let i = 0; i < sample; i++) {
+    const b = data[i];
+    if (b === 0) return 'bin';
+    if (b < 9 || (b > 13 && b < 32)) nonText++;
+  }
+  return sample > 0 && nonText === 0 ? 'txt' : 'bin';
+}
+
+function walkFiles(dir: string, out: string[]): void {
+  const entries = readdirSync(dir, { withFileTypes: true }) as unknown as {
+    name: string;
+    isDirectory(): boolean;
+    isFile(): boolean;
+  }[];
+  for (const e of entries) {
+    const full = join(dir, e.name);
+    if (e.isDirectory()) walkFiles(full, out);
+    else if (e.isFile()) out.push(full);
+  }
+}
+
+function ingestDirectory(
+  srcDir: string,
+  refName: string,
+  index: OciIndex,
+  stats: { units: number; blobsAdded: number; blobsDeduped: number; bytesSaved: number },
+): void {
+  const root = resolve(srcDir);
+  if (!existsSync(root)) throw new Error(`Directory not found: ${root}`);
+  const files: string[] = [];
+  walkFiles(root, files);
+  files.sort();
+
+  const dstSha512 = join(CENTRAL_CAS, 'blobs', 'sha512');
+  if (!DRY_RUN) mkdirSync(dstSha512, { recursive: true });
+
+  const layers: OciDescriptor[] = [];
+  let totalBytes = 0;
+
+  for (const f of files) {
+    const data = readFileSync(f) as Uint8Array;
+    const digest = hashHex('sha512', data);
+    const rel = f.slice(root.length + 1).replace(/\\/g, '/');
+    const kind = classifyBytes(data);
+    totalBytes += data.length;
+
+    if (!INDEX_ONLY) {
+      const dst = join(dstSha512, digest);
+      if (existsSync(dst)) {
+        stats.blobsDeduped++;
+        stats.bytesSaved += data.length;
+      } else {
+        if (!DRY_RUN) writeFileSync(dst, data);
+        stats.blobsAdded++;
+      }
+    }
+
+    layers.push({
+      mediaType: 'application/vnd.b8g.cas-blob.v1',
+      digest: `sha512:${digest}`,
+      size: data.length,
+      annotations: {
+        'org.opencontainers.image.title': rel,
+        'app.b8g.kind': kind,
+        'app.b8g.external.path': f.replace(/\\/g, '/'),
+      },
+    });
+  }
+
+  const emptyConfig = Buffer.from('{}', 'utf8');
+  const emptyDigest = sha512Hex(emptyConfig);
+  if (!DRY_RUN && !existsSync(join(dstSha512, emptyDigest))) {
+    writeFileSync(join(dstSha512, emptyDigest), emptyConfig);
+  }
+
+  const manifestObj = {
+    schemaVersion: 2,
+    mediaType: 'application/vnd.oci.image.manifest.v1+json',
+    artifactType: ARTIFACT_TYPE,
+    config: {
+      mediaType: 'application/vnd.oci.empty.v1+json',
+      digest: `sha512:${emptyDigest}`,
+      size: emptyConfig.length,
+    },
+    layers,
+    annotations: {
+      'org.opencontainers.image.ref.name': refName,
+      'app.b8g.source.path': root.replace(/\\/g, '/'),
+      'app.b8g.cas.materialized': INDEX_ONLY ? 'index-only' : 'blobs',
+      'app.b8g.file.count': String(layers.length),
+      'app.b8g.total.bytes': String(totalBytes),
+    },
+  };
+
+  const manifestRaw = Buffer.from(JSON.stringify(manifestObj, null, 2) + '\n', 'utf8');
+  const manifestDigest = sha512Hex(manifestRaw);
+  if (!DRY_RUN) writeFileSync(join(dstSha512, manifestDigest), manifestRaw);
+
+  const desc: OciDescriptor = {
+    mediaType: 'application/vnd.oci.image.manifest.v1+json',
+    digest: `sha512:${manifestDigest}`,
+    size: manifestRaw.length,
+    annotations: {
+      'org.opencontainers.image.ref.name': refName,
+      'app.b8g.source.path': root.replace(/\\/g, '/'),
+      'app.b8g.artifactType': ARTIFACT_TYPE,
+      'app.b8g.cas.materialized': INDEX_ONLY ? 'index-only' : 'blobs',
+      'app.b8g.file.count': String(layers.length),
+      'app.b8g.total.bytes': String(totalBytes),
+    },
+  };
+
+  const existingIdx = index.manifests.findIndex(
+    (m) => m.annotations?.['org.opencontainers.image.ref.name'] === refName,
+  );
+  if (existingIdx >= 0) index.manifests[existingIdx] = desc;
+  else index.manifests.push(desc);
+  stats.units++;
+}
+
 if (DO_VERIFY) {
   verifyCentralCas();
+} else if (INGEST_DIR) {
+  if (!REF_NAME) throw new Error('--ingest-dir requires --ref <name>');
+  const index = loadOrInitIndex();
+  const stats = { units: 0, blobsAdded: 0, blobsDeduped: 0, bytesSaved: 0 };
+  ingestDirectory(INGEST_DIR, REF_NAME, index, stats);
+  index.manifests.sort((a, b) =>
+    (a.annotations?.['org.opencontainers.image.ref.name'] ?? '').localeCompare(
+      b.annotations?.['org.opencontainers.image.ref.name'] ?? '',
+    ),
+  );
+  if (!DRY_RUN) {
+    mkdirSync(CENTRAL_CAS, { recursive: true });
+    writeFileSync(join(CENTRAL_CAS, 'oci-layout'), JSON.stringify({ imageLayoutVersion: '1.0.0' }, null, 2) + '\n');
+    writeFileSync(join(CENTRAL_CAS, 'index.json'), JSON.stringify(index, null, 2) + '\n');
+  }
+  const entry = index.manifests.find((m) => m.annotations?.['org.opencontainers.image.ref.name'] === REF_NAME);
+  const fc = entry?.annotations?.['app.b8g.file.count'] ?? '0';
+  const mb = (Number(entry?.annotations?.['app.b8g.total.bytes'] ?? '0') / (1024 * 1024)).toFixed(1);
+  console.log(
+    `[oci-cas-add] ${INDEX_ONLY ? 'INDEXED (--index-only)' : 'INGESTED'} ${REF_NAME} (${fc} files, ${mb} MB) -> ${CENTRAL_CAS}`,
+  );
+  if (!INDEX_ONLY) {
+    console.log(`  blobs added=${stats.blobsAdded}, deduped=${stats.blobsDeduped} (${(stats.bytesSaved / 1024).toFixed(1)} KB saved)`);
+  }
 } else {
   const targets: string[] = [];
   if (ADD_DIR) targets.push(resolve(ADD_DIR));
