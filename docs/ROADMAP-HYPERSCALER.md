@@ -24,7 +24,7 @@ The same guest rootfs and `b8g/display/sectium` (`oci-b8g-html`) UI run across b
 | :--- | :--- | :--- |
 | **CPU Execution** | `oci-kernel.wasm` (`pithings/unkernel`-compatible `arch/wasm` + `kwemu` Wasm JIT + JSPI) | Hardware virtualization: **`WHP`** (`WinHvPlatform.dll`) / **`KVM`** (0 JSPI, 0 V8) |
 | **Storage (`kwblk` / `virtio-blk`)** | `capability-matrix.mts`: `OPFS` / `File Picker` / `IndexedDB` / `WASM-SQLite` | Central `.awesome-oci/` SHA-512 CAS + sparse NTFS/ext4 CoW |
-| **Display (`wland` / `virtio-gpu`)** | [`oci-kernel-adapter.mts`](../interface/vmm/oci-kernel-adapter.mts) → `b8g/display/sectium` (`<canvas>` WebGPU / Canvas2D) | `b8g/display/sectium` + `vulkan-1.dll` (`VK_KHR_win32_surface`, `gfxstream`/`Venus`/`B8G-GPU`) |
+| **Display (`wland` / `virtio-gpu`)** | [`oci-kernel-adapter.mts`](../interface/kernel/oci-kernel-adapter.mts) → `b8g/display/sectium` (`<canvas>` WebGPU / Canvas2D) | `b8g/display/sectium` + `vulkan-1.dll` (`VK_KHR_win32_surface`, `gfxstream`/`Venus`/`B8G-GPU`) |
 | **Console (`tty`)** | [`vt-bridge.mts`](../interface/display/sectium-display/vt-bridge.mts) (zero `xterm`, zero `terminfo`) | Same [`vt-bridge.mts`](../interface/display/sectium-display/vt-bridge.mts) + `kitty-sink.mts` + `uefi-tui.mts` |
 
 ---
@@ -32,7 +32,7 @@ The same guest rootfs and `b8g/display/sectium` (`oci-b8g-html`) UI run across b
 ## 2. Roadmap Checklist
 
 ### Phase 1 — Windows Support (`WHP` + `vulkan-1.dll` + 7 VirtIO)
-- [x] **M0:** Zero-SDK pure-C11 `WinHvPlatform.dll` 1-vCPU partition probe ([`interface/vmm/whp-probe.c`](../interface/vmm/whp-probe.c)) + 7-VirtIO → `B8G-SI` StealifyLang contract ([`virtio-vmm.mts`](../interface/vmm/virtio-vmm.mts))
+- [x] **M0:** Zero-SDK pure-C11 `WinHvPlatform.dll` 1-vCPU partition probe ([`interface/kernel/whp-probe.c`](../interface/kernel/whp-probe.c)) + `vulkan-1.dll` probe ([`vk-probe.c`](../interface/kernel/vk-probe.c)) + 7-VirtIO → `B8G-SI` StealifyLang contract ([`virtio-vmm.mts`](../interface/kernel/virtio-vmm.mts))
 - [ ] Run native graphical POSIX stacks in a VM on Windows
   - [ ] Demo: **Omarchy** running at native speed on Windows AwesomeOs HyperScaler (Path A `WINQ-EMU` oracle → Path B pure-C11 `b8g-vmm`)
   - [ ] Demo: **ARM Linux Steam Client (ChromeOS Borealis)** running at native speed

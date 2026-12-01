@@ -70,15 +70,16 @@ node interface\display\sectium-display\sectium-oci-link.mts
 
 ---
 
-## 5. HTMLB8G — HTMX-Style Declarative CAS / OCI Loaders (`htmlb8g.mts`)
+## 5. Declarative HTML with `oci-ref` CAS / `RunMain` Loaders (`htmlb8g.mts`)
 
-[`interface/display/sectium-display/htmlb8g.mts`](../interface/display/sectium-display/htmlb8g.mts) extends `<b8g-*>` tags with HTMX-style hypermedia attributes backed by central `.awesome-oci/` CAS & `B8G-SI` (zero HTTP / `B8G016` compliant):
+[`interface/display/sectium-display/htmlb8g.mts`](../interface/display/sectium-display/htmlb8g.mts) uses standard HTML5 Custom Elements (`<html-display>`, `<html-box>`, `<html-text>`, `<html-canvas>`, `<html-viewport>`, `<html-table>`, `<html-run>`, `<html-launch>`) paired with human-readable **`oci-ref`** attributes backed by central `.awesome-oci/` CAS & `B8G-SI` (zero HTTP / `B8G016` compliant):
 
-| HTMX (`hx-*`) | HTMLB8G (`b8g-*`) | Role |
+| HTMX (`hx-*`) | AwesomeOs HTML (`oci-*`) | Role |
 | :--- | :--- | :--- |
-| `hx-get="/api"` | **`b8g-cas="b8g/display/sectium"`** | Resolve & SHA-verify unit/manifest from central `.awesome-oci/` |
-| `hx-trigger="load"` | **`b8g-trigger="load"`** | Trigger hydration on mount or stream event |
-| `hx-target="#slot"` | **`b8g-target="#slot"`** | Swap resolved content into target `<b8g-box id="slot">` |
-| `hx-swap="innerHTML"` | **`b8g-swap="inner \| append"`** | Declarative swap across both terminal and browser context |
+| `hx-get="/api"` | **`oci-ref="b8g/display/sectium"`** | Resolve & SHA-512-verify unit/manifest from central `.awesome-oci/` |
+| `hx-post="/run"` | **`<html-run oci-ref="sysroot/lattice-b8g#main" />`** | Execute `component.v3` via `RunMain` (fails closed on passive `volume.v1`) |
+| `hx-trigger="load"` | **`oci-trigger="load"`** | Trigger hydration on mount or stream event |
+| `hx-target="#slot"` | **`oci-target="#slot"`** | Swap resolved content into target `<html-box id="slot">` |
+| `hx-swap="innerHTML"` | **`oci-swap="inner \| append"`** | Declarative swap across both terminal and browser context |
 
 Back to: **[Table of Contents](./README.md)** · **[Chapter 03 — Boot Editions & Raw Internals](./03-boot-and-internals.md)**

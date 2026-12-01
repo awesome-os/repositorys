@@ -62,7 +62,7 @@ function serializeTree(nodes: B8gNode[]): string {
 const attrOf = (n: B8gNode, key: string): string | undefined =>
   n.attrs[`oci-${key}`] ?? n.attrs[`b8g-${key}`];
 
-const normTag = (tag: string): string => tag.replace(/^oci-/, 'b8g-');
+const normTag = (tag: string): string => tag.replace(/^(html|oci)-/, 'b8g-');
 
 export async function hydrateHtmlB8g(
   markup: string,

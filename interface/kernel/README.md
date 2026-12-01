@@ -1,6 +1,6 @@
-# `interface/vmm/` — Portable `WHP`/`KVM` + 7 VirtIO + Vulkan Layer
+# `interface/kernel/` — Legacy OS & VMM Kernel Adapters (`WHP`/`KVM` + 7 VirtIO + `oci-kernel.wasm`)
 
-Clean, incremental home for AwesomeOs's portable Linux desktop VMM (`b8g-vmm`), evolving in two deliberate phases:
+AwesomeOs's core **`b8g-compute-engine`** (`kernel/` + `sysroot/B8G-SI`) is 100% freestanding (`Arch: b8g` runs with zero POSIX kernel). Legacy OS kernels (Linux/Omarchy, ARM Steam Borealis, AOS Android, `oci-kernel.wasm`) plug in strictly here as optional `interface/kernel/` adapters over `B8G-SI`:
 
 1. **Path A (Reproducible Oracle):** Hash-pinned `WINQ-EMU` (`WHPX` + `virtio-vga-gl` + `venus=on`) launcher driving an unmodified Omarchy rootfs to establish live FPS, boot-time, and input-latency baselines. See [`distributions/try-omarchy-windows/docs/FINDINGS.md`](../../distributions/try-omarchy-windows/docs/FINDINGS.md) and [`guest-build/runtime.lock.json`](../../distributions/try-omarchy-windows/guest-build/runtime.lock.json).
 2. **Path B (Sovereign Pure-C11 `b8g-vmm`):** Minimal `WinHvPlatform.dll` + `/dev/kvm` VMM compiled with `b8g-cc.exe` (LLVM 22, zero QEMU, zero Go, zero MSYS2) implementing the 7 OASIS VirtIO devices aligned directly onto the 5 native `B8G-SI` verbs (`virtioToB8gSiOp` in [`virtio-vmm.mts`](./virtio-vmm.mts)):

@@ -45,8 +45,8 @@ adds a GOP framebuffer status bar and an interactive `[r] re-boot · [l] b8g-ls 
   - [`oci/`](../compiler/oci/README.md): Centralized OCI 1.1 CAS & outer `index.json` tooling (`oci-cas-add.mts`, `oci-ls.mts`, `oci-find.mts`, `oci-grep.mts`, `oci-b8g-manifest.schema.json`, `oci-index.json`, `include/oci-*.h`) targeting the single root `.awesome-oci/` store.
   - [`b8g-cc/b8g-cc.c`](../compiler/b8g-cc/b8g-cc.c): Raw C11/C++20 cross-compiler driver (`--target=<arch>-b8g`).
   - [`adapters/`](../compiler/adapters/rv64-adapter.mts): Pure StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`).
-- **`interface/`** — Legacy & ecosystem adapters layered strictly on top of `sysroot/` + `kernel/`:
-  - `stealify-lang/` (author in `.mts` + template literals → reversible C materialization into `bootstrap-c/`), `display/` (3-tier Display Stack), `vmm/` (`WHP`/`KVM` + 7 OASIS VirtIO + Vulkan portable desktop denominator), `ai-sandboxes/` (`native-ai-sandbox`, `agy-box`), `core/{b8g-kernel,wasi,chromium}/`.
+- **`interface/`** — Legacy & ecosystem adapters layered strictly on top of `sysroot/` + `kernel/` (`b8g-compute-engine`):
+  - `stealify-lang/` (author in `.mts` + template literals → reversible C materialization into `bootstrap-c/`), `display/` (universal HTML `<html-*>` + `b8g/display/sectium`), `shells/` (Hyprland Win/Linux/macOS, GNOME/Mutter, KDE/KWin, Qt QPA), `kernel/` (`WHP`/`KVM` + 7 OASIS VirtIO + `vulkan-1.dll` + `oci-kernel.wasm`), `ai-sandboxes/` (`native-ai-sandbox`, `agy-box`), `core/{b8g-kernel,wasi,chromium}/`.
 
 ---
 

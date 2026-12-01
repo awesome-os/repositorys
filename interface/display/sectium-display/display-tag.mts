@@ -110,7 +110,7 @@ function parseB8gMarkup(markup: string, pixelSlots: Map<string, Uint8Array>): B8
 function renderNodeTerminal(node: B8gNode, mode: DisplayModeName, indent = ''): string[] {
   const ascii = mode === 'vt100';
   const lines: string[] = [];
-  const t = node.tag.replace(/^oci-/, 'b8g-');
+  const t = node.tag.replace(/^(html|oci)-/, 'b8g-');
 
   if (t === 'b8g-surface' || t === 'b8g-display') {
     for (const c of node.children) lines.push(...renderNodeTerminal(c, mode, indent));
@@ -206,7 +206,9 @@ export function createMetaDisplay(hostMaxMode: DisplayModeName = 'vmm-virtio'): 
     const tree = parseB8gMarkup(markup, pixelSlots);
     const rootTag = tree[0]?.tag;
     const surfaceMode =
-      rootTag === 'oci-display' || rootTag === 'b8g-surface' ? tree[0].attrs.mode : undefined;
+      rootTag === 'html-display' || rootTag === 'oci-display' || rootTag === 'b8g-surface'
+        ? tree[0].attrs.mode
+        : undefined;
     const requested: DisplayModeName =
       surfaceMode && surfaceMode in MODE_BY_NAME ? (surfaceMode as DisplayModeName) : active;
     const resolvedMode = switchMode(requested);
