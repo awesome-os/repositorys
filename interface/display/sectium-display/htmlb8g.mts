@@ -59,6 +59,11 @@ function serializeTree(nodes: B8gNode[]): string {
  * Hydrate all `b8g-cas="..."` elements (with `b8g-trigger="load"` or default)
  * using the provided CAS/OCI resolver and re-render across any display mode.
  */
+const attrOf = (n: B8gNode, key: string): string | undefined =>
+  n.attrs[`oci-${key}`] ?? n.attrs[`b8g-${key}`];
+
+const normTag = (tag: string): string => tag.replace(/^oci-/, 'b8g-');
+
 export async function hydrateHtmlB8g(
   markup: string,
   resolveCas: HtmlB8gCasResolver,
@@ -69,38 +74,43 @@ export async function hydrateHtmlB8g(
   const initial = session.render`${markup}`;
   const loaders: B8gNode[] = [];
   walkNodes(initial.tree, (n) => {
-    const trigger = n.attrs['b8g-trigger'] ?? 'load';
+    const trigger = attrOf(n, 'trigger') ?? 'load';
+    const nt = normTag(n.tag);
     const isLoader =
-      Boolean(n.attrs['b8g-cas']) ||
-      (n.tag === 'b8g-launch' && Boolean(n.attrs['b8g-boot'])) ||
-      (n.tag === 'b8g-run' && Boolean(n.attrs['b8g-ref']));
+      Boolean(attrOf(n, 'cas')) ||
+      (nt === 'b8g-table' && Boolean(attrOf(n, 'ref'))) ||
+      (nt === 'b8g-box' && Boolean(attrOf(n, 'ref'))) ||
+      (nt === 'b8g-launch' && Boolean(attrOf(n, 'boot') || attrOf(n, 'ref'))) ||
+      (nt === 'b8g-run' && Boolean(attrOf(n, 'ref')));
     if (isLoader && trigger === 'load') loaders.push(n);
   });
 
   let hydratedCount = 0;
   for (const node of loaders) {
-    const targetSel = node.attrs['b8g-target'];
-    const swap = node.attrs['b8g-swap'] ?? 'inner';
+    const nt = normTag(node.tag);
+    const targetSel = attrOf(node, 'target');
+    const swap = attrOf(node, 'swap') ?? 'inner';
     const target =
       targetSel && targetSel.startsWith('#')
         ? (findById(initial.tree, targetSel.slice(1)) ?? node)
         : node;
 
-    if (node.tag === 'b8g-run' && node.attrs['b8g-ref']) {
-      const [refOnly, fnPart] = node.attrs['b8g-ref'].split('#');
+    if (nt === 'b8g-run' && attrOf(node, 'ref')) {
+      const [refOnly, fnPart] = (attrOf(node, 'ref') ?? '').split('#');
       const fnName = fnPart || 'main';
-      const args = node.attrs['b8g-args'] ? node.attrs['b8g-args'].split(/\s+/).filter(Boolean) : [];
+      const argsStr = attrOf(node, 'args');
+      const args = argsStr ? argsStr.split(/\s+/).filter(Boolean) : [];
       target.children.length = 0;
       (target as { text: string }).text = '';
       const resolved = await resolveCas(refOnly);
       if (!resolved) {
-        target.children.push({ tag: 'b8g-text', attrs: {}, text: `[OCI-MISS] ${refOnly}`, children: [] });
+        target.children.push({ tag: 'oci-text', attrs: {}, text: `[OCI-MISS] ${refOnly}`, children: [] });
         continue;
       }
       if (resolved.artifactType === 'application/vnd.b8g.volume.v1') {
         target.children.push({
-          tag: 'b8g-text',
-          attrs: { 'data-b8g-denied': 'passive-volume' },
+          tag: 'oci-text',
+          attrs: { 'data-oci-denied': 'passive-volume' },
           text: `[DENY] ${refOnly} is passive volume.v1 — refusing RunMain`,
           children: [],
         });
@@ -110,16 +120,16 @@ export async function hydrateHtmlB8g(
         const res = await proc.spawn(refOnly, [fnName, ...args]);
         const outText = new TextDecoder('utf-8').decode(res.stdout).trim();
         target.children.push({
-          tag: 'b8g-text',
-          attrs: { 'data-b8g-run': `${refOnly}#${fnName}`, 'data-b8g-exit': String(res.exitCode) },
+          tag: 'oci-text',
+          attrs: { 'data-oci-run': `${refOnly}#${fnName}`, 'data-oci-exit': String(res.exitCode) },
           text: `${refOnly}#${fnName}(${args.join(', ')}) => ${outText}`,
           children: [],
         });
         hydratedCount++;
       } catch (err) {
         target.children.push({
-          tag: 'b8g-text',
-          attrs: { 'data-b8g-denied': 'true' },
+          tag: 'oci-text',
+          attrs: { 'data-oci-denied': 'true' },
           text: `[RUN-DENIED] ${(err as Error).message}`,
           children: [],
         });
@@ -127,9 +137,10 @@ export async function hydrateHtmlB8g(
       continue;
     }
 
-    if (node.tag === 'b8g-launch' && node.attrs['b8g-boot']) {
-      const unit = node.attrs['b8g-boot'];
-      const args = node.attrs['b8g-args'] ? node.attrs['b8g-args'].split(/\s+/).filter(Boolean) : [];
+    if (nt === 'b8g-launch' && (attrOf(node, 'boot') || attrOf(node, 'ref'))) {
+      const unit = attrOf(node, 'boot') ?? attrOf(node, 'ref') ?? '';
+      const argsStr = attrOf(node, 'args');
+      const args = argsStr ? argsStr.split(/\s+/).filter(Boolean) : [];
       target.children.length = 0;
       (target as { text: string }).text = '';
       try {
@@ -138,8 +149,8 @@ export async function hydrateHtmlB8g(
         for (const line of outText.split(/\r?\n/)) {
           if (!line.trim()) continue;
           target.children.push({
-            tag: 'b8g-text',
-            attrs: { 'data-b8g-exit': String(res.exitCode) },
+            tag: 'oci-text',
+            attrs: { 'data-oci-exit': String(res.exitCode) },
             text: line.trim(),
             children: [],
           });
@@ -147,8 +158,8 @@ export async function hydrateHtmlB8g(
         hydratedCount++;
       } catch (err) {
         target.children.push({
-          tag: 'b8g-text',
-          attrs: { 'data-b8g-denied': 'true' },
+          tag: 'oci-text',
+          attrs: { 'data-oci-denied': 'true' },
           text: `[LAUNCH-DENIED] ${(err as Error).message}`,
           children: [],
         });
@@ -156,13 +167,13 @@ export async function hydrateHtmlB8g(
       continue;
     }
 
-    const ref = node.attrs['b8g-cas'];
+    const ref = attrOf(node, 'ref') ?? attrOf(node, 'cas') ?? '';
 
     const resolved = await resolveCas(ref);
-    const colsAttr = node.attrs['b8g-cols'];
-    const limit = Number(node.attrs['b8g-limit'] ?? 10);
+    const colsAttr = attrOf(node, 'cols');
+    const limit = Number(attrOf(node, 'limit') ?? 10);
 
-    if (node.tag === 'b8g-table' && resolved?.rows && resolved.rows.length > 0) {
+    if (nt === 'b8g-table' && resolved?.rows && resolved.rows.length > 0) {
       const cols = colsAttr
         ? colsAttr.split(',').map((c) => c.trim()).filter(Boolean)
         : Object.keys(resolved.rows[0]);

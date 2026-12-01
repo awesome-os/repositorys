@@ -110,12 +110,13 @@ function parseB8gMarkup(markup: string, pixelSlots: Map<string, Uint8Array>): B8
 function renderNodeTerminal(node: B8gNode, mode: DisplayModeName, indent = ''): string[] {
   const ascii = mode === 'vt100';
   const lines: string[] = [];
+  const t = node.tag.replace(/^oci-/, 'b8g-');
 
-  if (node.tag === 'b8g-surface') {
+  if (t === 'b8g-surface' || t === 'b8g-display') {
     for (const c of node.children) lines.push(...renderNodeTerminal(c, mode, indent));
     return lines;
   }
-  if (node.tag === 'b8g-box') {
+  if (t === 'b8g-box') {
     const title = node.attrs.title ? ` ${node.attrs.title} ` : '';
     const w = Math.max(36, Number(node.attrs.width ?? 52));
     const h = ascii ? '-' : '─';
@@ -132,14 +133,14 @@ function renderNodeTerminal(node: B8gNode, mode: DisplayModeName, indent = ''): 
     lines.push(`${indent}${bl}${h.repeat(w - 2)}${br}`);
     return lines;
   }
-  if (node.tag === 'b8g-text') {
+  if (t === 'b8g-text') {
     const bold = node.attrs.bold && mode !== 'vt100';
     const prefix = bold ? '\x1b[1m' : '';
     const suffix = bold ? '\x1b[0m' : '';
     lines.push(`${indent}${prefix}${node.text}${suffix}`);
     return lines;
   }
-  if (node.tag === 'b8g-canvas') {
+  if (t === 'b8g-canvas') {
     const w = Number(node.attrs.width ?? 16);
     const h = Number(node.attrs.height ?? 8);
     if (node.pixels && mode === 'kitty') {
@@ -151,8 +152,8 @@ function renderNodeTerminal(node: B8gNode, mode: DisplayModeName, indent = ''): 
     }
     return lines;
   }
-  if (node.tag === 'b8g-viewport') {
-    const ref = node.attrs.ref ?? 'b8g/display/sectium';
+  if (t === 'b8g-viewport') {
+    const ref = node.attrs['oci-ref'] ?? node.attrs.ref ?? 'b8g/display/sectium';
     const backend = node.attrs.backend ?? mode;
     lines.push(`${indent}[viewport backend=${backend} ref=${ref} active=${mode}]`);
     return lines;
@@ -203,7 +204,9 @@ export function createMetaDisplay(hostMaxMode: DisplayModeName = 'vmm-virtio'): 
     }
 
     const tree = parseB8gMarkup(markup, pixelSlots);
-    const surfaceMode = tree[0]?.tag === 'b8g-surface' ? tree[0].attrs.mode : undefined;
+    const rootTag = tree[0]?.tag;
+    const surfaceMode =
+      rootTag === 'oci-display' || rootTag === 'b8g-surface' ? tree[0].attrs.mode : undefined;
     const requested: DisplayModeName =
       surfaceMode && surfaceMode in MODE_BY_NAME ? (surfaceMode as DisplayModeName) : active;
     const resolvedMode = switchMode(requested);
