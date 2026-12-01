@@ -74,6 +74,17 @@ export function displayInputKind(mode: u32): u32 {
   return 0; /* TTY bytes */
 }
 
+/* Reflect full progressive capability bitmask for a negotiated mode (replaces terminfo DB):
+ * bit0=VT100, bit1=VT220, bit2=256COLOR/TRUECOLOR, bit3=KITTY_GFX+KKP, bit4=SKIA_2D, bit5=VIRTIO_GPU */
+export function displayCapMask(mode: u32): u32 {
+  if (mode >= 5) { return 63; } /* 0b111111 */
+  if (mode === 4) { return 31; } /* 0b011111 */
+  if (mode === 3) { return 15; } /* 0b001111 */
+  if (mode === 2) { return 7; }  /* 0b000111 */
+  if (mode === 1) { return 3; }  /* 0b000011 */
+  return 1;                      /* 0b000001 */
+}
+
 /* Constant-time lease gate: returns 1 iff `granted` covers `required` */
 export function leaseAllows(granted: u32, required: u32): u32 {
   if (((granted & required) ^ required) === 0) {

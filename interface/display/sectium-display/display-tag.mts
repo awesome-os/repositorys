@@ -13,6 +13,7 @@
  */
 import { renderAnsiHalfBlock, renderKittyRgba } from '../kitty-sink.mts';
 import {
+  displayCapMask,
   displayInputKind,
   MODE_ANSI256,
   MODE_KITTY,
@@ -228,6 +229,22 @@ export function createMetaDisplay(hostMaxMode: DisplayModeName = 'vmm-virtio'): 
     switchMode,
     render,
   };
+}
+
+/** Zero-terminfo capability reflection: maps any legacy TERM string (or B8G peer tag) to a mode. */
+export function modeFromTerm(term: string | undefined): DisplayModeName {
+  const t = (term ?? '').toLowerCase();
+  if (t.includes('virtio') || t.includes('b8g-vmm')) return 'vmm-virtio';
+  if (t.includes('sectium') || t.includes('skia')) return 'skia2d';
+  if (t.includes('kitty')) return 'kitty';
+  if (t.includes('256color') || t.includes('truecolor') || t.includes('xterm')) return 'ansi256';
+  if (t.includes('vt220')) return 'vt220';
+  return 'vt100';
+}
+
+/** Reflect numeric capability bitmask for a mode name (bit0=VT100 .. bit5=VIRTIO_GPU). */
+export function capabilitiesOf(mode: DisplayModeName): number {
+  return displayCapMask(MODE_BY_NAME[mode]);
 }
 
 /** Standalone declarative `display\`<b8g-surface>...\`` tagged template. */
