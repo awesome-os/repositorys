@@ -40,6 +40,12 @@ export const VIRTIO_DEV_FS: u32 = 26;
 export const VIRTQ_DESC_F_NEXT: u32 = 1;
 export const VIRTQ_DESC_F_WRITE: u32 = 2;
 
+/* Multi-capset virtio-gpu capability sets (Venus + gfxstream + B8G-GPU) */
+export const VIRTIO_GPU_CAPSET_VENUS: u32 = 4;
+export const VIRTIO_GPU_CAPSET_GFXSTREAM_VULKAN: u32 = 8;
+export const VIRTIO_GPU_CAPSET_GFXSTREAM_GLES: u32 = 9;
+export const VIRTIO_GPU_CAPSET_B8G_GPU: u32 = 64;
+
 /* Verify OASIS VirtIO MMIO magic + version */
 export function virtioMmioValid(magic: u32, version: u32): u32 {
   if (magic === 0x74726976) {
