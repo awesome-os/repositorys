@@ -1,0 +1,110 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/**
+ * interface/display/sectium-display/htmlb8g.mts
+ *
+ * HTMLB8G — HTMX-inspired hypermedia attributes (`b8g-cas`, `b8g-trigger`,
+ * `b8g-target`, `b8g-swap`) over AwesomeOs's central `.awesome-oci/` CAS &
+ * `B8G-SI` (zero HTTP / B8G016 compliant).
+ *
+ * Works identically on Terminal (`vt100`/`ansi256`/`kitty`) and Browser Context
+ * (`skia2d`/`vmm-virtio`).
+ */
+import {
+  createMetaDisplay,
+  type B8gNode,
+  type DisplayModeName,
+  type RenderedDisplay,
+} from './display-tag.mts';
+
+export interface HtmlB8gResolved {
+  readonly ref: string;
+  readonly digest: string;
+  readonly artifactType: string;
+  readonly summary: string;
+}
+
+export type HtmlB8gCasResolver = (refOrDigest: string) => Promise<HtmlB8gResolved | null>;
+
+function walkNodes(nodes: B8gNode[], visit: (n: B8gNode) => void): void {
+  for (const n of nodes) {
+    visit(n);
+    walkNodes(n.children, visit);
+  }
+}
+
+function findById(nodes: B8gNode[], id: string): B8gNode | null {
+  for (const n of nodes) {
+    if (n.attrs.id === id) return n;
+    const hit = findById(n.children, id);
+    if (hit) return hit;
+  }
+  return null;
+}
+
+function serializeTree(nodes: B8gNode[]): string {
+  const ser = (n: B8gNode): string => {
+    const attrs = Object.entries(n.attrs)
+      .map(([k, v]) => (v === 'true' ? k : `${k}="${v}"`))
+      .join(' ');
+    const open = attrs ? `<${n.tag} ${attrs}>` : `<${n.tag}>`;
+    const inner = n.children.length ? n.children.map(ser).join('\n') : n.text;
+    return `${open}${inner}</${n.tag}>`;
+  };
+  return nodes.map(ser).join('\n');
+}
+
+/**
+ * Hydrate all `b8g-cas="..."` elements (with `b8g-trigger="load"` or default)
+ * using the provided CAS/OCI resolver and re-render across any display mode.
+ */
+export async function hydrateHtmlB8g(
+  markup: string,
+  resolveCas: HtmlB8gCasResolver,
+  hostMaxMode: DisplayModeName = 'ansi256',
+): Promise<{ rendered: RenderedDisplay; hydratedCount: number }> {
+  const session = createMetaDisplay(hostMaxMode);
+  const initial = session.render`${markup}`;
+  const loaders: B8gNode[] = [];
+  walkNodes(initial.tree, (n) => {
+    const trigger = n.attrs['b8g-trigger'] ?? 'load';
+    if (n.attrs['b8g-cas'] && trigger === 'load') loaders.push(n);
+  });
+
+  let hydratedCount = 0;
+  for (const node of loaders) {
+    const ref = node.attrs['b8g-cas'];
+    const targetSel = node.attrs['b8g-target'];
+    const swap = node.attrs['b8g-swap'] ?? 'inner';
+    const target =
+      targetSel && targetSel.startsWith('#')
+        ? (findById(initial.tree, targetSel.slice(1)) ?? node)
+        : node;
+
+    const resolved = await resolveCas(ref);
+    const label = resolved
+      ? `${resolved.ref} [${resolved.artifactType}] ${resolved.digest.slice(0, 19)}... (${resolved.summary})`
+      : `[CAS-MISS] ${ref}`;
+
+    const injected: B8gNode = {
+      tag: 'b8g-text',
+      attrs: { 'data-b8g-hydrated': ref },
+      text: label,
+      children: [],
+    };
+
+    if (swap === 'append') {
+      target.children.push(injected);
+    } else {
+      target.children.length = 0;
+      (target as { text: string }).text = '';
+      target.children.push(injected);
+    }
+    if (resolved) hydratedCount++;
+  }
+
+  const hydratedMarkup = serializeTree(initial.tree);
+  return {
+    rendered: session.render`${hydratedMarkup}`,
+    hydratedCount,
+  };
+}

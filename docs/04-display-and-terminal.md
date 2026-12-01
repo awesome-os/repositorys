@@ -68,4 +68,17 @@ The native display runtime libraries (`chrome.dll`, `blink_core.dll`, `v8.dll`, 
 node interface\display\sectium-display\sectium-oci-link.mts
 ```
 
+---
+
+## 5. HTMLB8G — HTMX-Style Declarative CAS / OCI Loaders (`htmlb8g.mts`)
+
+[`interface/display/sectium-display/htmlb8g.mts`](../interface/display/sectium-display/htmlb8g.mts) extends `<b8g-*>` tags with HTMX-style hypermedia attributes backed by central `.awesome-oci/` CAS & `B8G-SI` (zero HTTP / `B8G016` compliant):
+
+| HTMX (`hx-*`) | HTMLB8G (`b8g-*`) | Role |
+| :--- | :--- | :--- |
+| `hx-get="/api"` | **`b8g-cas="b8g/display/sectium"`** | Resolve & SHA-verify unit/manifest from central `.awesome-oci/` |
+| `hx-trigger="load"` | **`b8g-trigger="load"`** | Trigger hydration on mount or stream event |
+| `hx-target="#slot"` | **`b8g-target="#slot"`** | Swap resolved content into target `<b8g-box id="slot">` |
+| `hx-swap="innerHTML"` | **`b8g-swap="inner \| append"`** | Declarative swap across both terminal and browser context |
+
 Back to: **[Table of Contents](./README.md)** · **[Chapter 03 — Boot Editions & Raw Internals](./03-boot-and-internals.md)**
