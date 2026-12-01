@@ -11,10 +11,10 @@
 #pragma once
 
 #include "inspect-component.h"
-#include "../stealify/stealify-to-c11.h"
-#include "../stealify/stealify-to-b8g.h"
-#include "../stealify/stealify-to-v8.h"
-#include "../stealify/stealify-to-b8g-si.h"
+#include "../../b8g-build/src/stealify/stealify-to-c11.h"
+#include "../../b8g-build/src/stealify/stealify-to-b8g.h"
+#include "../../b8g-build/src/stealify/stealify-to-v8.h"
+#include "../../b8g-build/src/stealify/stealify-to-b8g-si.h"
 
 static long oci_file_size(const char *path) {
   FILE *f = fopen(path, "rb");
@@ -372,7 +372,7 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
   snprintf(path, sizeof(path), "%s%soci-layout", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, layout, strlen(layout));
 
-  /* Read zero-@ exported container policy constants & lifecycle hooks from AST */
+  /* Read zero-@ exported container lattice constants & lifecycle hooks from AST */
   const char *pol_display = "headless";
   const char *pol_locality = "local-ram";
   const char *pol_persona = "consumer";
@@ -435,10 +435,10 @@ static int cmd_oci_build_b8g_isa(const char *src_path, const char *mod_name,
       "  \"annotations\": {\n"
       "    \"app.b8g.interface.module\": \"%s\",\n"
       "    \"app.b8g.target\": \"b8g-b8g\",\n"
-      "    \"app.b8g.policy.lifetime\": \"%s\",\n"
-      "    \"app.b8g.policy.display\": \"%s\",\n"
-      "    \"app.b8g.policy.locality\": \"%s\",\n"
-      "    \"app.b8g.policy.persona\": \"%s\"%s\n"
+      "    \"app.b8g.lattice.lifetime\": \"%s\",\n"
+      "    \"app.b8g.lattice.display\": \"%s\",\n"
+      "    \"app.b8g.lattice.locality\": \"%s\",\n"
+      "    \"app.b8g.lattice.persona\": \"%s\"%s\n"
       "  }\n"
       "}\n",
       cfg_hex, cfg_len, bin_hex, bin_sz, fn_layers_json, mod_name,
@@ -515,7 +515,7 @@ static int cmd_oci_build_volume(const char *file_path, const char *out_dir) {
   snprintf(path, sizeof(path), "%s%soci-layout", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, layout, strlen(layout));
 
-  /* Passive Volume: intentionally has NO app.b8g.policy.* annotations. */
+  /* Passive Volume: intentionally has NO app.b8g.lattice.* annotations. */
   char manifest[2048];
   int mlen = snprintf(
       manifest, sizeof(manifest),
@@ -543,7 +543,7 @@ static int cmd_oci_build_volume(const char *file_path, const char *out_dir) {
   snprintf(path, sizeof(path), "%s%smanifest.json", out_dir, HOLO_SEP_STR);
   oci_write_bytes(path, manifest, (size_t)mlen);
 
-  printf("[b8g-build] packed passive OCI 1.1 Volume (no b8g-policy) -> %s\n", out_dir);
+  printf("[b8g-build] packed passive OCI 1.1 Volume (no b8g-lattice) -> %s\n", out_dir);
   printf("  blob: sha512:%.16s... (%ld bytes, %s)\n", hex, sz, oci_kind_str(blob_kind));
   return 0;
 }
@@ -672,9 +672,9 @@ static int cmd_oci_build(const char *root, const char *src_path,
       "  \"annotations\": {\n"
       "    \"app.b8g.interface.module\": \"%s\",\n"
       "    \"app.b8g.interface.abi_version\": \"%u\",\n"
-      "    \"app.b8g.policy.display\": \"headless\",\n"
-      "    \"app.b8g.policy.locality\": \"local-ram\",\n"
-      "    \"app.b8g.policy.persona\": \"consumer\"\n"
+      "    \"app.b8g.lattice.display\": \"headless\",\n"
+      "    \"app.b8g.lattice.locality\": \"local-ram\",\n"
+      "    \"app.b8g.lattice.persona\": \"consumer\"\n"
       "  }\n"
       "}\n",
       cfg_hex, (unsigned long long)cfg_len, bin_hex, bin_sz, mod_name, (unsigned)abi_ver);

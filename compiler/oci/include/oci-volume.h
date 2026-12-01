@@ -51,8 +51,8 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
   bool ok = sl_parse_mts_file(mts_path, prog) &&
             stealify_compile_prog_to_b8g(prog, exports, &export_count, code, &code_len);
 
-  /* Extract optional run policy (`export const CONTAINER_*`) before freeing AST */
-  bool has_policy = false;
+  /* Extract optional run lattice (`export const CONTAINER_*`) before freeing AST */
+  bool has_lattice = false;
   const char *pol_display = "headless";
   const char *pol_locality = "local-ram";
   const char *pol_persona = "consumer";
@@ -61,13 +61,13 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
     for (uint32_t i = 0; i < prog->const_count; ++i) {
       if (!prog->consts[i].exported) continue;
       if (strcmp(prog->consts[i].name, "CONTAINER_DISPLAY") == 0) {
-        pol_display = oci_display_str(prog->consts[i].val); has_policy = true;
+        pol_display = oci_display_str(prog->consts[i].val); has_lattice = true;
       } else if (strcmp(prog->consts[i].name, "CONTAINER_LOCALITY") == 0) {
-        pol_locality = oci_locality_str(prog->consts[i].val); has_policy = true;
+        pol_locality = oci_locality_str(prog->consts[i].val); has_lattice = true;
       } else if (strcmp(prog->consts[i].name, "CONTAINER_PERSONA") == 0) {
-        pol_persona = oci_persona_str(prog->consts[i].val); has_policy = true;
+        pol_persona = oci_persona_str(prog->consts[i].val); has_lattice = true;
       } else if (strcmp(prog->consts[i].name, "CONTAINER_LIFETIME") == 0) {
-        pol_lifetime = oci_lifetime_str(prog->consts[i].val); has_policy = true;
+        pol_lifetime = oci_lifetime_str(prog->consts[i].val); has_lattice = true;
       }
     }
   }
@@ -107,8 +107,8 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
     n++;
   }
 
-  /* Auto-stamp `b8g.policy` (txt) iff `export const CONTAINER_*` is declared */
-  if (has_policy && n < B8G_BIN_MAX_EXPORTS) {
+  /* Auto-stamp `b8g.lattice` (txt) iff `export const CONTAINER_*` is declared */
+  if (has_lattice && n < B8G_BIN_MAX_EXPORTS) {
     char pjson[256];
     int plen = snprintf(
         pjson, sizeof(pjson),
@@ -118,9 +118,9 @@ static int cmd_pack_vol(const char *mts_path, const char *out_vol_path,
     if (pbuf) {
       memcpy(pbuf, pjson, (size_t)plen);
       memset(&entries[n], 0, sizeof(entries[n]));
-      entries[n].key_hash64 = holo_fnv1a64("b8g.policy");
+      entries[n].key_hash64 = holo_fnv1a64("b8g.lattice");
       entries[n].blob_len = (uint64_t)plen;
-      snprintf(entries[n].name, sizeof(entries[n].name), "b8g.policy");
+      snprintf(entries[n].name, sizeof(entries[n].name), "b8g.lattice");
       entries[n].kind = B8G_BLOB_TXT;
       payloads[n] = pbuf;
       n++;
@@ -556,16 +556,97 @@ static const b8g_slab_entry_t *slab_find_fn(const uint8_t *vol, size_t vol_len,
   return NULL;
 }
 
+typedef struct {
+  const uint8_t *arena_mem;
+  b8g_task_arena_t *ring_arena;
+} slab_stream_ctx_t;
+
+static uint32_t slab_stream_handler(void *vctx, b8g_ring_entry_t *entry, void *arena) {
+  (void)arena;
+  slab_stream_ctx_t *sctx = (slab_stream_ctx_t *)vctx;
+  if (!sctx || !entry || !sctx->arena_mem) return B8G_STATUS_OK;
+  if (entry->opcode == B8G_SI_OP_STREAM_PUSH) {
+    uint32_t n = entry->payload_len;
+    if (n == 0u) {
+      const uint8_t *p = sctx->arena_mem;
+      uint64_t len64 = ((uint64_t)p[0])       | ((uint64_t)p[1] << 8)  |
+                       ((uint64_t)p[2] << 16) | ((uint64_t)p[3] << 24) |
+                       ((uint64_t)p[4] << 32) | ((uint64_t)p[5] << 40) |
+                       ((uint64_t)p[6] << 48) | ((uint64_t)p[7] << 56);
+      n = (len64 > 255u) ? 255u : (uint32_t)len64;
+    } else if (n > 255u) {
+      n = 255u;
+    }
+    uint32_t off = entry->payload_off & 0xFFFu;
+    if (off + n > 4096u) n = 4096u - off;
+    if (n > 0u) fwrite(sctx->arena_mem + off, 1u, n, stdout);
+    entry->tag[0] = n;
+    if (sctx->ring_arena) {
+      sctx->ring_arena->sq_head = 0u;
+      sctx->ring_arena->sq_tail = 1u;
+      sctx->ring_arena->cq_head = sctx->ring_arena->cq_tail;
+    }
+  }
+  return B8G_STATUS_OK;
+}
+
+static uint32_t slab_boot_gate(void *ctx, uint64_t lock, uint64_t required_mask) {
+  (void)ctx; (void)lock; (void)required_mask;
+  return B8G_GATE_ALLOW;
+}
+
 static bool slab_run_fn(const uint8_t *vol, size_t vol_len, const char *fn_name,
                         uint64_t a0, uint64_t a1, uint64_t *out) {
   const b8g_slab_entry_t *e = slab_find_fn(vol, vol_len, fn_name);
   if (!e || e->blob_len == 0u || e->blob_off + e->blob_len > vol_len) return false;
+  uint8_t arena_mem[4096];
+  b8g_task_arena_t arena;
+  b8g_ring_entry_t sq[4], cq[4];
+  memset(arena_mem, 0, sizeof(arena_mem));
+  memset(&arena, 0, sizeof(arena));
+  memset(sq, 0, sizeof(sq));
+  memset(cq, 0, sizeof(cq));
+  arena.magic = B8G_ARENA_MAGIC_V3;
+  arena.abi_version = B8G_ARENA_VERSION;
+  arena.state = B8G_TASK_STATE_LIVE;
+  arena.sq_head = 0u;
+  arena.sq_tail = 1u;
+  sq[0].opcode = B8G_SI_OP_STREAM_PUSH;
+  sq[0].cap_handle = 1u;
+  sq[0].payload_off = 8u;
+  sq[0].payload_len = 0u;
+
+  static const b8g_guard_vtable_t kSlabGuard = {
+      { B8G_VTABLE_MAGIC_V3, B8G_GUARD_ABI_VERSION, (uint32_t)sizeof(b8g_guard_vtable_t), 0u, 0u, 0u },
+      NULL, slab_boot_gate, NULL, NULL
+  };
+  slab_stream_ctx_t sctx = { arena_mem, &arena };
+  b8g_kernel_t k;
+  b8g_kernel_init(&k, &kSlabGuard);
+  b8g_cap_spec_t cap = {
+      1u, 0u, slab_stream_handler, &sctx, 0x101u,
+      B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE
+  };
+  b8g_task_spec_t spec = {
+      B8G_TASK_SPEC_HEADER_INIT(0u, 0u), NULL, &cap, 1u, 1u
+  };
+  uint32_t tid = 0u;
+  b8g_err_t mat_err = b8g_kernel_materialize(&k, &spec, NULL, 0u, &tid);
+
   b8g_cpu_t cpu;
   b8g_cpu_init(&cpu);
   cpu.r[1] = a0;
   cpu.r[2] = a1;
+  cpu.c[0].base = arena_mem;
+  cpu.c[0].len = sizeof(arena_mem);
+  cpu.c[0].mask = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
+  cpu.c[0].gen = 1u;
+  cpu.c[0].tag = true;
+  if (mat_err == B8G_OK) b8g_cpu_attach_ring(&cpu, &k, tid, &arena, sq, cq, 4u);
+
   const uint32_t *code = (const uint32_t *)(vol + e->blob_off);
   b8g_cpu_trap_t trap = b8g_cpu_run(&cpu, code, (uint32_t)(e->blob_len / 4u), 4096u);
+  if (mat_err == B8G_OK) (void)b8g_kernel_release(&k, tid);
   if (trap != B8G_TRAP_HALTED) return false;
   if (out) *out = cpu.r[0];
   return true;
@@ -705,15 +786,15 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
            vol_path, (unsigned long long)vlen, (unsigned long long)vh->count);
 
     /* Fail closed on passive .b8g Volumes or lattice admissibility violations */
-    const b8g_slab_entry_t *pol = slab_find_fn(vol, vlen, "b8g.policy");
+    const b8g_slab_entry_t *pol = slab_find_fn(vol, vlen, "b8g.lattice");
     if (!pol || pol->kind != B8G_BLOB_TXT || pol->blob_len == 0u ||
         pol->blob_off + pol->blob_len > vlen) {
-      fprintf(stderr, "[deny]   passive .b8g Volume (no b8g.policy) — refusing to boot\n");
+      fprintf(stderr, "[deny]   passive .b8g Volume (no b8g.lattice) — refusing to boot\n");
       free(vol);
       if (tmp_vol[0]) remove(tmp_vol);
       return 1;
     }
-    b8g_policy_t host_pol = {
+    b8g_lattice_t host_pol = {
         B8G_BOUNDARY_HOST_WIN32, B8G_DISPLAY_HEADLESS, B8G_LIFETIME_DAEMON,
         B8G_TRANSPORT_ARENA, B8G_LOCALITY_LOCAL_RAM, B8G_PERSONA_CONSUMER,
         0u, 0u, 0u, 1u, 0u
@@ -721,13 +802,13 @@ static int cmd_holo_boot(const char *root, int argc, char **argv, int start) {
     uint32_t pol_viol = 0u;
     if (!b8g_lattice_admit_json(&host_pol, (const char *)(vol + pol->blob_off),
                                 (size_t)pol->blob_len, NULL, &pol_viol)) {
-      fprintf(stderr, "[deny]   b8g-lattice rejected policy (violations=0x%x)\n",
+      fprintf(stderr, "[deny]   b8g-lattice rejected lattice (violations=0x%x)\n",
               (unsigned)pol_viol);
       free(vol);
       if (tmp_vol[0]) remove(tmp_vol);
       return 1;
     }
-    printf("[policy] ADMIT %.*s\n", (int)pol->blob_len, (const char *)(vol + pol->blob_off));
+    printf("[lattice] ADMIT %.*s\n", (int)pol->blob_len, (const char *)(vol + pol->blob_off));
     const uint64_t boot_caps = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
     uint64_t r_init = 0, r_ready = 0, r_main = 0;
     if (slab_run_fn(vol, vlen, "init", 0u, 0u, &r_init) &&

@@ -8,40 +8,40 @@
 
 #include "wasi-host.h"
 
-typedef struct policy_guard {
+typedef struct lattice_guard {
   uint64_t allowed_caps;
   uint32_t unloaded;
-} policy_guard_t;
+} lattice_guard_t;
 
-static uint32_t policy_gate(void *ctx, uint64_t lock, uint64_t mask) {
+static uint32_t lattice_gate(void *ctx, uint64_t lock, uint64_t mask) {
   (void)lock;
-  policy_guard_t *p = (policy_guard_t *)ctx;
+  lattice_guard_t *p = (lattice_guard_t *)ctx;
   bool ok = ((p->allowed_caps & mask) ^ mask) == 0u;
   return ok ? B8G_GATE_ALLOW : B8G_GATE_DENY;
 }
 
-static void policy_unloaded(void *ctx, uint32_t task_id, uint32_t generation) {
+static void lattice_unloaded(void *ctx, uint32_t task_id, uint32_t generation) {
   (void)task_id;
   (void)generation;
-  ((policy_guard_t *)ctx)->unloaded += 1u;
+  ((lattice_guard_t *)ctx)->unloaded += 1u;
 }
 
-static b8g_guard_vtable_t make_policy_vt(policy_guard_t *p) {
+static b8g_guard_vtable_t make_lattice_vt(lattice_guard_t *p) {
   b8g_guard_vtable_t vt;
   memset(&vt, 0, sizeof(vt));
   b8g_vtable_header_init(&vt.header, B8G_GUARD_ABI_VERSION,
                          (uint32_t)sizeof(vt), 0u, 0u, 0u);
   vt.ctx = p;
-  vt.gate = policy_gate;
-  vt.on_unloaded = policy_unloaded;
+  vt.gate = lattice_gate;
+  vt.on_unloaded = lattice_unloaded;
   return vt;
 }
 
 static uint64_t fake_clock(void) { return 1700000000000000000ULL; }
 
 static void test_zero_ambient(void) {
-  policy_guard_t p = { .allowed_caps = ~0ULL, .unloaded = 0u };
-  b8g_guard_vtable_t vt = make_policy_vt(&p);
+  lattice_guard_t p = { .allowed_caps = ~0ULL, .unloaded = 0u };
+  b8g_guard_vtable_t vt = make_lattice_vt(&p);
   b8g_kernel_t k;
   uint32_t task = 0u;
   assert(b8g_kernel_init(&k, &vt) == B8G_OK);
@@ -59,12 +59,12 @@ static void test_zero_ambient(void) {
 }
 
 static void test_fine_grained_grants(void) {
-  policy_guard_t p = {
+  lattice_guard_t p = {
       .allowed_caps = B8G_WASI_CAP_STDOUT | B8G_WASI_CAP_CLOCK_MONO |
                       B8G_WASI_CAP_RANDOM | B8G_WASI_CAP_FS_READ | B8G_WASI_CAP_FS_WRITE,
       .unloaded = 0u
   };
-  b8g_guard_vtable_t vt = make_policy_vt(&p);
+  b8g_guard_vtable_t vt = make_lattice_vt(&p);
   b8g_kernel_t k;
   uint32_t task = 0u;
   assert(b8g_kernel_init(&k, &vt) == B8G_OK);
@@ -112,11 +112,11 @@ static void test_fine_grained_grants(void) {
 }
 
 static void test_revoke_and_exit(void) {
-  policy_guard_t p = {
+  lattice_guard_t p = {
       .allowed_caps = B8G_WASI_CAP_STDOUT | B8G_WASI_CAP_FS_READ | B8G_WASI_CAP_EXIT,
       .unloaded = 0u
   };
-  b8g_guard_vtable_t vt = make_policy_vt(&p);
+  b8g_guard_vtable_t vt = make_lattice_vt(&p);
   b8g_kernel_t k;
   uint32_t task = 0u;
   assert(b8g_kernel_init(&k, &vt) == B8G_OK);
@@ -150,12 +150,12 @@ static void test_revoke_and_exit(void) {
 }
 
 static void test_mode_b_batched_wasi(void) {
-  policy_guard_t p = {
+  lattice_guard_t p = {
       .allowed_caps = B8G_WASI_CAP_STDOUT | B8G_WASI_CAP_CLOCK_MONO |
                       B8G_WASI_CAP_RANDOM | B8G_WASI_CAP_EXIT,
       .unloaded = 0u
   };
-  b8g_guard_vtable_t vt = make_policy_vt(&p);
+  b8g_guard_vtable_t vt = make_lattice_vt(&p);
   b8g_kernel_t k;
   uint32_t task = 0u;
   assert(b8g_kernel_init(&k, &vt) == B8G_OK);

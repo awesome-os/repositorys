@@ -5,14 +5,14 @@
  * Reads top-to-bottom:
  *   1. Read `<oci-dir>/manifest.json` for module name & binary SHA-512 digest.
  *   2. Verify the binary blob's SHA-512 digest on disk (fail closed on mismatch).
- *   3. Check `b8g-policy` admissibility (zero ambient authority).
+ *   3. Check `b8g-lattice` admissibility (zero ambient authority).
  *   4. Stage & open the verified component, invoke `<method>(args...)`, print result.
  */
 #pragma once
 
 #include "b8g-abi.h"
 #include "b8g-isa.h"
-#include "../stealify/b8g-jit-x64.h"
+#include "../../b8g-build/src/stealify/b8g-jit-x64.h"
 #include "b8g-lattice.h"
 #include "b8g-si.h"
 #include "inspect-component.h"
@@ -188,7 +188,7 @@ static int run_b8g_isa_mem_container(const char *blob_path, const char *method_n
     return 1;
   }
 
-  /* Attach a live 4 KB B8G_ARENA_V1 + Mode B ring + b8g-policy guard to b8g-cpu */
+  /* Attach a live 4 KB B8G_ARENA_V1 + Mode B ring + b8g-lattice guard to b8g-cpu */
   uint8_t arena_mem[4096];
   memset(arena_mem, 0, sizeof(arena_mem));
   b8g_task_arena_t ext_arena;
@@ -206,10 +206,10 @@ static int run_b8g_isa_mem_container(const char *blob_path, const char *method_n
   sq[0].payload_len = 16u;
   ext_arena.sq_tail = 1u;
 
-  b8g_policy_guard_t gstate;
+  b8g_lattice_guard_t gstate;
   memset(&gstate, 0, sizeof(gstate));
   gstate.effective.cap_mask = B8G_SI_CAP_CAS_READ | B8G_SI_CAP_STREAM_PUSH | B8G_SI_CAP_RELEASE;
-  b8g_guard_vtable_t gvt = b8g_policy_make_guard(&gstate);
+  b8g_guard_vtable_t gvt = b8g_lattice_make_guard(&gstate);
 
   b8g_kernel_t k;
   b8g_kernel_init(&k, &gvt);
@@ -379,23 +379,23 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   char mod_name[128] = {0}, layer_dig[160] = {0}, layer_mt[128] = {0};
   char pol_display[64] = {0}, pol_locality[64] = {0}, pol_persona[64] = {0};
   const char *layers_sec = strstr(manifest, "\"layers\"");
-  bool has_policy = extract_json_str(manifest, "app.b8g.policy.persona",
+  bool has_lattice = extract_json_str(manifest, "app.b8g.lattice.persona",
                                      pol_persona, sizeof(pol_persona));
-  if (!has_policy) {
+  if (!has_lattice) {
     free(manifest);
     fprintf(stderr,
-            "b8g-run: '%s' has no b8g-policy (passive Volume, not a runnable Container)\n",
+            "b8g-run: '%s' has no b8g-lattice (passive Volume, not a runnable Container)\n",
             oci_dir);
     return 1;
   }
-  extract_json_str(manifest, "app.b8g.policy.display", pol_display, sizeof(pol_display));
-  extract_json_str(manifest, "app.b8g.policy.locality", pol_locality, sizeof(pol_locality));
+  extract_json_str(manifest, "app.b8g.lattice.display", pol_display, sizeof(pol_display));
+  extract_json_str(manifest, "app.b8g.lattice.locality", pol_locality, sizeof(pol_locality));
 
-  b8g_policy_t host_pol = {
+  b8g_lattice_t host_pol = {
       B8G_BOUNDARY_HOST_WIN32, B8G_DISPLAY_HEADLESS, B8G_LIFETIME_ONESHOT,
       B8G_TRANSPORT_ARENA, B8G_LOCALITY_LOCAL_RAM, B8G_PERSONA_CONSUMER,
       0u, 0u, 0u, 1u, 0u};
-  b8g_policy_t req_pol = host_pol;
+  b8g_lattice_t req_pol = host_pol;
   req_pol.display = parse_display_rank(pol_display);
   req_pol.locality = parse_locality_zone(pol_locality);
   req_pol.persona = parse_persona_plane(pol_persona);
@@ -415,11 +415,11 @@ static int cmd_oci_run(const char *oci_dir, const char *method_name,
   }
 
   /* 2. Policy admissibility gate (zero ambient authority, before touching blobs) */
-  uint32_t violations = b8g_policy_check_admissibility(&host_pol, &req_pol);
-  if (violations != B8G_POLICY_OK) {
+  uint32_t violations = b8g_lattice_check_admissibility(&host_pol, &req_pol);
+  if (violations != B8G_LATTICE_OK) {
     free(manifest);
     fprintf(stderr,
-            "b8g-run: policy gate denied execution (violations=0x%x)\n",
+            "b8g-run: lattice gate denied execution (violations=0x%x)\n",
             (unsigned)violations);
     return 1;
   }

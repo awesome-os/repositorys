@@ -7,15 +7,15 @@
  * `oci-index.json` as the single source of truth.
  */
 #include "host-util.h"
-#include "src/oci/sha512.h"
-#include "src/oci/oci-index.h"
-#include "src/oci/oci-gate.h"
-#include "src/oci/inspect-component.h"
-#include "src/oci/oci-build.h"
-#include "src/oci/oci-volume.h"
-#include "src/oci/oci-diff.h"
-#include "src/oci/oci-run.h"
-#include "src/oci/oci-stamp.h"
+#include "../oci/include/sha512.h"
+#include "../oci/include/oci-index.h"
+#include "../oci/include/oci-gate.h"
+#include "../oci/include/inspect-component.h"
+#include "../oci/include/oci-build.h"
+#include "../oci/include/oci-volume.h"
+#include "../oci/include/oci-diff.h"
+#include "../oci/include/oci-run.h"
+#include "../oci/include/oci-stamp.h"
 
 static const char *holo_basename(const char *p) {
   const char *s1 = strrchr(p, '/');
@@ -161,7 +161,7 @@ int main(int argc, char **argv) {
     return cmd_inspect_component(argv[2], mod, parse_inspect_fmt(argc, argv, 3));
   }
 
-  snprintf(idx_path, sizeof(idx_path), "%s%scompiler%sb8g-build%soci-index.json",
+  snprintf(idx_path, sizeof(idx_path), "%s%scompiler%soci%soci-index.json",
            root, HOLO_SEP_STR, HOLO_SEP_STR, HOLO_SEP_STR);
   bool is_bootstrap = (strcmp(argv[1], "bootstrap") == 0);
   resolve_llvm_bin(llvm_bin, sizeof(llvm_bin), root, !is_bootstrap);

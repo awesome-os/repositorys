@@ -4,7 +4,7 @@ Zero-duplication index of the five canonical StealifyLang (`.mts`) modules repla
 
 | Canonical Module | Replaces C/C++ Duplication In | Key Exports |
 | :--- | :--- | :--- |
-| [`sysroot/policy.mts`](../../../sysroot/policy.mts) | `sysroot/src/policy-*.h`, `policy.hpp`, `oci-run.h` | `policyMeetMask`, `policyAllowsCaps`, `policyAdmissible` |
+| [`sysroot/lattice.mts`](../../../sysroot/lattice.mts) | `sysroot/src/lattice-*.h`, `lattice.hpp`, `oci-run.h` | `latticeMeetMask`, `latticeAllowsCaps`, `latticeAdmissible` |
 | [`compiler/b8g-build/b8g-index.mts`](../../../compiler/b8g-build/b8g-index.mts) | `volume.b8g` | `initHeader`, `isValidHeader`, `entryOffset`, `poolBoundsOk`, `entryCompare`, `bsearchMid`, `shouldStampBinaryIndex` |
 | [`compiler/b8g-build/b8g-gate.mts`](../../../compiler/b8g-build/b8g-gate.mts) | `b8g-build.c`, `oci-build.h`, `oci-run.h` | `classifyArtifact`, `gateRebuildPlan`, `guardVerdict` |
 | [`abi-negotiator.mts`](./abi-negotiator.mts) | `b8g-abi.h`, `b8g-abi.hpp`, `b8g-abi-node.c` | `vtableCompatible`, `descriptorCompatible` |

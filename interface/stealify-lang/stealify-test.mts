@@ -7,7 +7,7 @@
 import { assert, dirOf, resolve } from './host-node.mts';
 import {
   B8G_DISPLAY,
-  B8G_POLICY_OK,
+  B8G_LATTICE_OK,
   loadB8gAbiAddon,
   loadComponent,
   loadStealifyDemo,
@@ -23,14 +23,14 @@ assert.equal(stealify.version, 1);
 assert.equal(stealify.lang, 'stealify-cpp20-subset');
 assert.equal(stealify.capCount, 2);
 assert.equal(stealify.add(40, 2), 42);
-assert.equal(stealify.policyMeetMask(0b1111, 0b0101), 0b0101);
+assert.equal(stealify.latticeMeetMask(0b1111, 0b0101), 0b0101);
 assert.equal(
   stealify.checkAdmissibility(0b1111, 0b0101, B8G_DISPLAY.SECTIUM_ART, B8G_DISPLAY.INTERACTIVE),
-  B8G_POLICY_OK,
+  B8G_LATTICE_OK,
 );
 assert.notEqual(
   stealify.checkAdmissibility(0b0001, 0b0101, B8G_DISPLAY.HEADLESS, B8G_DISPLAY.SECTIUM_ART),
-  B8G_POLICY_OK,
+  B8G_LATTICE_OK,
 );
 assert.equal(stealify.greet('js-coder'), 'stealify:js-coder');
 

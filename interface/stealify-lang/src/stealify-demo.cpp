@@ -19,7 +19,7 @@ static_assert(kDemoCaps.count == 2u, "wedge ^ must combine disjoint caps");
 
 int64_t add(int64_t a, int64_t b) { return a + b; }
 
-uint64_t policyMeetMask(uint64_t a, uint64_t b) {
+uint64_t latticeMeetMask(uint64_t a, uint64_t b) {
   return (stealify::Policy().caps(a) & stealify::Policy().caps(b)).raw.cap_mask;
 }
 
@@ -47,7 +47,7 @@ STEALIFY_MODULE(stealify_demo, mod) {
   mod.constant("lang", "stealify-cpp20-subset");
   mod.constant("capCount", static_cast<uint32_t>(kDemoCaps.count));
   mod.fn<add>("add");
-  mod.fn<policyMeetMask>("policyMeetMask");
+  mod.fn<latticeMeetMask>("latticeMeetMask");
   mod.fn<checkAdmissibility>("checkAdmissibility");
   mod.fn<greet>("greet");
 }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: BSD-3-Clause */
 /*
- * src/policy.hpp - Fluent C++20 wrapper over `b8g-policy.h`.
+ * src/lattice.hpp - Fluent C++20 wrapper over `b8g-lattice.h`.
  *
  * Provides `stealify::Policy` with zero-overhead monotonic meet (`a & b`) and
  * pre-materialization admissibility gating (`caller.check(req)`).
@@ -9,12 +9,12 @@
 
 #include <stdint.h>
 
-#include "b8g-policy.h"
+#include "b8g-lattice.h"
 
 namespace stealify {
 
 struct Policy {
-  b8g_policy_t raw;
+  b8g_lattice_t raw;
 
   constexpr Policy()
       : raw{B8G_BOUNDARY_HOST_WIN32,
@@ -29,7 +29,7 @@ struct Policy {
             0u,
             0u} {}
 
-  explicit constexpr Policy(b8g_policy_t p) : raw(p) {}
+  explicit constexpr Policy(b8g_lattice_t p) : raw(p) {}
 
   constexpr Policy boundary(uint8_t b) const { Policy o = *this; o.raw.boundary = b; return o; }
   constexpr Policy display(uint8_t d) const { Policy o = *this; o.raw.display = d; return o; }
@@ -44,23 +44,23 @@ struct Policy {
   constexpr Policy private_data(bool enabled = true) const {
     Policy o = *this;
     o.raw.flags = enabled
-                      ? static_cast<uint8_t>(o.raw.flags | B8G_POLICY_FLAG_PRIVATE_DATA)
-                      : static_cast<uint8_t>(o.raw.flags & ~B8G_POLICY_FLAG_PRIVATE_DATA);
+                      ? static_cast<uint8_t>(o.raw.flags | B8G_LATTICE_FLAG_PRIVATE_DATA)
+                      : static_cast<uint8_t>(o.raw.flags & ~B8G_LATTICE_FLAG_PRIVATE_DATA);
     return o;
   }
 
   /* Monotonic meet (a ⊓ b): combining policies only narrows authority. */
   inline Policy operator&(const Policy &rhs) const {
-    return Policy(b8g_policy_meet(&raw, &rhs.raw));
+    return Policy(b8g_lattice_meet(&raw, &rhs.raw));
   }
 
-  /* Returns B8G_POLICY_OK (0) iff caller admits req, else violation mask. */
+  /* Returns B8G_LATTICE_OK (0) iff caller admits req, else violation mask. */
   inline uint32_t check(const Policy &req) const {
-    return b8g_policy_check_admissibility(&raw, &req.raw);
+    return b8g_lattice_check_admissibility(&raw, &req.raw);
   }
 
   inline bool admissible(const Policy &req) const {
-    return check(req) == B8G_POLICY_OK;
+    return check(req) == B8G_LATTICE_OK;
   }
 };
 

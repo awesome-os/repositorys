@@ -5,7 +5,7 @@
  * End-to-end example for JS/TS developers:
  *   1. Register the Node.js B8G host (`b8g-abi.node`) once at startup.
  *   2. Import the runtime-agnostic `StealifyDemo` class auto-generated from OCI.
- *   3. Call native C++20 methods (`demo.add`, `demo.greet`, `demo.policyMeetMask`).
+ *   3. Call native C++20 methods (`demo.add`, `demo.greet`, `demo.latticeMeetMask`).
  */
 import assert from 'node:assert/strict';
 import { dirname, resolve } from 'node:path';
@@ -32,7 +32,7 @@ assert.equal(demo.version, 1);
 assert.equal(demo.lang, 'stealify-cpp20-subset');
 assert.equal(demo.capCount, 2);
 assert.equal(demo.add(40, 2), 42);
-assert.equal(demo.policyMeetMask(0b1111, 0b0101), 0b0101);
+assert.equal(demo.latticeMeetMask(0b1111, 0b0101), 0b0101);
 assert.equal(demo.greet('js-ecosystem'), 'stealify:js-ecosystem');
 assert.equal(add(20, 22), 42);
 assert.equal(greet('functional'), 'stealify:functional');

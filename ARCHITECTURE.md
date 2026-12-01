@@ -14,9 +14,9 @@ AwesomeOs is a **RAM-only, capability-based, post-Neumann operating system**:
    A "syscall" is a 64-byte ring entry (`b8g_ring_entry_t`) naming a `cap_handle` slot in that task's
    private capability table, dispatched directly to a run-to-completion handler. Do **not** "fix"
    `kernel/b8g-kernel.c` by adding `ecall` trap handlers or CPU register context-switch assembly.
-2. **Zero ambient authority & externalized policy:**
+2. **Zero ambient authority & externalized lattice:**
    `kernel/b8g-kernel.c` enforces **nothing** on its own and **fails closed** without an injected
-   `b8g_guard_vtable_t`. All policy — the 7-tuple context gate $\mathcal{C}_{\text{cloud}}$,
+   `b8g_guard_vtable_t`. All lattice — the 7-tuple context gate $\mathcal{C}_{\text{cloud}}$,
    constant-time capability bitmask `((token & mask) ^ mask) == 0`, $S^3$ quaternion reversible
    rollback, and back-propagated revocation chains — lives **outside** `kernel/` and plugs in via
    `b8g_guard_vtable_t`.
@@ -49,8 +49,8 @@ compiler/      ← Pure C11 LLVM 22 toolchain (b8g-cc + b8g-build + oci-index.js
 
 | Directory | Owns | Must NEVER Depend On |
 | :--- | :--- | :--- |
-| [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c`, `b8g-isa.h` / `b8g-cpu.c` (`b8g-b8g` ISA), aligned [`boot/`](docs/03-boot-and-internals.md) (`b8g-boot.h` + `uefi-boot.c` + `linux-boot.c`) | libc, OS headers, POSIX, WASI, V8, Node, HTTP, policy logic |
-| [`sysroot/`](sysroot/README.md) | Single AwesomeOs sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte execution policy gate (`b8g-policy.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
+| [`kernel/`](kernel/README.md) | `b8g-abi.h` (Component ABI v2 `'LOAB'` + `B8gAbiHeader` v3 + `b8g_task_arena_t` + `b8g_ring_entry_t` + `b8g_task_spec_t` + Mode B ring helpers), `b8g-abi.hpp`, freestanding `b8g-kernel.c`, `b8g-isa.h` / `b8g-cpu.c` (`b8g-b8g` ISA), aligned [`boot/`](docs/03-boot-and-internals.md) (`b8g-boot.h` + `uefi-boot.c` + `linux-boot.c`) | libc, OS headers, POSIX, WASI, V8, Node, HTTP, lattice logic |
+| [`sysroot/`](sysroot/README.md) | Single AwesomeOs sysroot (`b8g-c`): 5 native post-POSIX verbs (`B8G-SI`: `CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`) + 32-byte execution lattice gate (`b8g-lattice.h`) | `interface/` (WASI, Node, V8, POSIX), host OS SDKs |
 | [`interface/`](interface/README.md) | Adapters & language bridges: [`interface/stealify-lang/`](interface/stealify-lang/README.md) (zero-Node `b8g\`...\`` + C++20 `cc\`...\`` + `constants.mts`), [`interface/core/b8g-kernel/`](interface/core/b8g-kernel/README.md) (`COMPONENT_MODULE`, `b8g-abi.node`, `lo/node-abi`), [`interface/core/wasi/`](interface/core/wasi/README.md) (WASI Preview 1 over B8G-SI) | Direct host syscalls bypassing `kernel/` + `sysroot/` |
 | [`compiler/`](compiler/README.md) | Pure C11 `b8g-cc` driver + multicall `b8g-build` (`--target=b8g-b8g\|b8g-si\|v8\|c11`, `stealify-build`, `b8g-ls`, `b8g-boot`, `b8g-jit.dll`, `b8g-index.mts` dynamic `volume.b8g`) + 4 StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`) | PowerShell, Node, Zig, OpenSSL |
 | [`docs/`](docs/README.md) | Unified 3-chapter user & systems book ([`01-getting-started.md`](docs/01-getting-started.md), [`02-stealify-and-js.md`](docs/02-stealify-and-js.md), [`03-boot-and-internals.md`](docs/03-boot-and-internals.md)) + runnable `examples/` | Internal build scripts |
@@ -102,7 +102,7 @@ freestanding target aligned directly to `kernel/` + `sysroot/b8g-c`:
 ```
 OCI 1.1 Store (blobs/sha512/ + oci-index.json + upstream commit + arena-checkpoint.v3)
       │
-      ▼  Execution Policy Admissibility Gate: P_eff = P_caller ⊓ P_req  (sysroot/include/b8g-policy.h)
+      ▼  Execution Policy Admissibility Gate: P_eff = P_caller ⊓ P_req  (sysroot/include/b8g-lattice.h)
       │    B: boundary · D: display · L: lifetime · T: transport (no HTTP/B8G016)
       │    κ: caps + epoch + tenant · Λ: locality sovereignty · Ω: persona (0 overhead for consumer)
       ▼
@@ -120,17 +120,17 @@ Before rolling any upstream dependency (such as LLVM or `libv8`), `b8g-build gat
 
 ### 5.1 Single Source of Truth: Volume vs. Runnable Container
 
-AwesomeOs collapses Docker's separate Volume, Package, Image, and Container concepts into **one OCI 1.1 primitive**, distinguished strictly by whether a `b8g-policy` is attached:
+AwesomeOs collapses Docker's separate Volume, Package, Image, and Container concepts into **one OCI 1.1 primitive**, distinguished strictly by whether a `b8g-lattice` is attached:
 
 | OCI 1.1 Artifact | Policy Attached? | Behavior |
 | :--- | :--- | :--- |
 | **B8G Volume (`.b8g`)** (`b8g-build --volume <file>`) | **No** (`application/vnd.b8g.volume.v1`) | Single immutable, 64-byte-aligned `.b8g` layout across OCI, `mmap` `B8G_ARENA_V1`, bare-metal UEFI (`INIT.B8G`), and JS `SharedArrayBuffer` (`B8G_SI_OP_CAS_READ`). `b8g-run` **fails closed** on passive Volumes. |
-| **Runnable Container** (`b8g-build <src.c\|.cpp\|.mts>`) | **Yes** (`app.b8g.policy.*` + `interface.v1+json`) | SHA-512 verified → `b8g-policy` gated → runnable via `b8g-run`, `b8g_kernel_materialize()`, or auto-generated JS/TS class (`<module>.mts`). |
-| **Warm Checkpoint** (`arena-checkpoint.v3`) | **Yes** (OCI Referrer) | Auto-snapshot / CoW diff over the immutable seed `.b8g` — instant RAM resume or $O(1)$ rollback on any node whose `b8g-policy` admits it. |
+| **Runnable Container** (`b8g-build <src.c\|.cpp\|.mts>`) | **Yes** (`app.b8g.lattice.*` + `interface.v1+json`) | SHA-512 verified → `b8g-lattice` gated → runnable via `b8g-run`, `b8g_kernel_materialize()`, or auto-generated JS/TS class (`<module>.mts`). |
+| **Warm Checkpoint** (`arena-checkpoint.v3`) | **Yes** (OCI Referrer) | Auto-snapshot / CoW diff over the immutable seed `.b8g` — instant RAM resume or $O(1)$ rollback on any node whose `b8g-lattice` admits it. |
 
 **Container & Btrfs Analogy:**
 - **Seed `.b8g` Volume** $\approx$ Btrfs read-only seed subvolume / immutable OCI base layers (zero-copy `mmap`, `SharedArrayBuffer`, or bare-metal `\INIT.B8G`).
-- **Runnable Container** $\approx$ Seed `.b8g` + `b8g-policy` admissibility guard + isolated `B8G_ARENA_V1` writable RAM arena.
+- **Runnable Container** $\approx$ Seed `.b8g` + `b8g-lattice` admissibility guard + isolated `B8G_ARENA_V1` writable RAM arena.
 - **Auto-Snapshot (`arena-checkpoint.v3`)** $\approx$ Btrfs self-deduplicating CoW diff over the seed `.b8g` — only mutated SHA-512 blobs or 64-byte arena deltas are stored, so cloning, migrating, or rolling back a container is an $O(1)$ digest swap with zero re-serialization.
 
 ### 5.2 Four-Pillar Mental Model & Execution Tiers
@@ -184,14 +184,14 @@ cd ..
 # 4. Run all C11 verification suites (zero warnings, -Werror)
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c kernel\b8g-kernel-test.c -o kernel\ktest.exe; .\kernel\ktest.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-si.c sysroot\b8g-c-test.c -o sysroot\ctest.exe; .\sysroot\ctest.exe
-.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-policy-test.c -o sysroot\policy-test.exe; .\sysroot\policy-test.exe
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-lattice-test.c -o sysroot\lattice-test.exe; .\sysroot\lattice-test.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinterface\core\wasi kernel\b8g-kernel.c sysroot\b8g-si.c interface\core\wasi\wasi-host.c interface\core\wasi\wasi-test.c -o interface\core\wasi\wtest.exe; .\interface\core\wasi\wtest.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c interface\core\b8g-kernel\example\demo-component.c interface\core\b8g-kernel\example\host-bridge.c -o interface\core\b8g-kernel\example\htest.exe; .\interface\core\b8g-kernel\example\htest.exe
 
 # 5. Build ONCE, list content-typed CAS, and run/boot a universal b8g-b8g Mem-Container or .b8g Volume
-.\compiler\out\oci\bin\b8g-build.exe --target=b8g-b8g sysroot\policy.mts --module=b8g_policy --out=out\policy-b8g
-.\compiler\out\oci\bin\b8g-ls.exe out\policy-b8g
-.\compiler\out\oci\bin\b8g-run.exe out\policy-b8g policyAllowsCaps 7 5
+.\compiler\out\oci\bin\b8g-build.exe --target=b8g-b8g sysroot\lattice.mts --module=b8g_lattice --out=out\lattice-b8g
+.\compiler\out\oci\bin\b8g-ls.exe out\lattice-b8g
+.\compiler\out\oci\bin\b8g-run.exe out\lattice-b8g latticeAllowsCaps 7 5
 
 # 6. Aligned b8g-boot (materialize only the edition you need: host, UEFI ISO, or FROM-scratch libcontainer OCI tar)
 .\compiler\out\oci\bin\b8g-boot.exe compiler\out\boot\init.b8g

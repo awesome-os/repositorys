@@ -70,14 +70,14 @@ export const B8G_DISPLAY = {
   SECTIUM_ART: 3,
 } as const;
 
-export const B8G_POLICY_OK = 0;
+export const B8G_LATTICE_OK = 0;
 
 export interface StealifyDemoComponent extends Record<string, unknown> {
   readonly version: number;
   readonly lang: string;
   readonly capCount: number;
   add(a: number, b: number): number;
-  policyMeetMask(maskA: number, maskB: number): number;
+  latticeMeetMask(maskA: number, maskB: number): number;
   checkAdmissibility(
     callerMask: number,
     reqMask: number,

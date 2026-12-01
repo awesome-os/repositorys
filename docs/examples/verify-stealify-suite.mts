@@ -28,11 +28,11 @@ interface ModuleSuite {
 
 const SUITE: readonly ModuleSuite[] = [
   {
-    moduleName: 'policy',
-    relPath: 'sysroot/policy.mts',
+    moduleName: 'lattice',
+    relPath: 'sysroot/lattice.mts',
     cases: [
-      { fn: 'policyAllowsCaps', args: [7, 5], expected: 1 },
-      { fn: 'policyAllowsCaps', args: [5, 7], expected: 0 },
+      { fn: 'latticeAllowsCaps', args: [7, 5], expected: 1 },
+      { fn: 'latticeAllowsCaps', args: [5, 7], expected: 0 },
     ],
   },
   {

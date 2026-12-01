@@ -30,8 +30,8 @@ export interface SandboxOptions {
   files?: Record<string, string | Uint8Array>;
   /** Optional immutable .b8g seed volume mounted read-only underneath the CoW overlay. */
   volume?: Uint8Array;
-  /** Optional fail-closed policy constraints. */
-  policy?: SandboxPolicy;
+  /** Optional fail-closed lattice constraints. */
+  lattice?: SandboxPolicy;
 }
 
 export interface SandboxSnapshot {
@@ -69,26 +69,26 @@ function emptyVolume(): Uint8Array {
 }
 
 export class Sandbox {
-  readonly policy: Required<SandboxPolicy>;
+  readonly lattice: Required<SandboxPolicy>;
   private readonly vol: B8gMountedVolume;
   private readonly baseBytes: Uint8Array;
   private snapSeq = 0;
 
-  private constructor(baseBytes: Uint8Array, policy: Required<SandboxPolicy>) {
+  private constructor(baseBytes: Uint8Array, lattice: Required<SandboxPolicy>) {
     this.baseBytes = baseBytes;
-    this.policy = policy;
+    this.lattice = lattice;
     this.vol = mountB8gVolume(baseBytes);
   }
 
   static async create(options: SandboxOptions = {}): Promise<Sandbox> {
-    const policy: Required<SandboxPolicy> = {
-      readOnly: options.policy?.readOnly ?? false,
-      maxFiles: options.policy?.maxFiles ?? 1024,
-      allowExec: options.policy?.allowExec ?? true,
+    const lattice: Required<SandboxPolicy> = {
+      readOnly: options.lattice?.readOnly ?? false,
+      maxFiles: options.lattice?.maxFiles ?? 1024,
+      allowExec: options.lattice?.allowExec ?? true,
       network: false,
     };
     const base = options.volume ?? emptyVolume();
-    const sb = new Sandbox(base, policy);
+    const sb = new Sandbox(base, lattice);
     if (options.files) {
       for (const [k, v] of Object.entries(options.files)) {
         sb.vol.writeFile(normPath(k), typeof v === 'string' ? enc.encode(v) : v);
@@ -98,12 +98,12 @@ export class Sandbox {
   }
 
   private assertWritable(): void {
-    if (this.policy.readOnly) {
+    if (this.lattice.readOnly) {
       throw new Error('SandboxPolicyError: filesystem is read-only');
     }
     const diff = this.vol.exportCowOverlay();
-    if (Object.keys(diff.written).length >= this.policy.maxFiles) {
-      throw new Error(`SandboxPolicyError: maxFiles (${this.policy.maxFiles}) exceeded`);
+    if (Object.keys(diff.written).length >= this.lattice.maxFiles) {
+      throw new Error(`SandboxPolicyError: maxFiles (${this.lattice.maxFiles}) exceeded`);
     }
   }
 
@@ -180,7 +180,7 @@ export class Sandbox {
 
   /** Execute AI-generated JS against the sandboxed fs, console, and process. */
   runJs(code: string): RunJsResult {
-    if (!this.policy.allowExec) {
+    if (!this.lattice.allowExec) {
       return { ok: false, value: undefined, stdout: '', stderr: '', error: 'SandboxPolicyError: execution disabled' };
     }
     const outLines: string[] = [];
@@ -230,7 +230,7 @@ export class Sandbox {
 
   /** Run any polyglot WASI .wasm module (Python, Rust, C, SQLite) over this sandbox's CoW FS. */
   async runWasi(wasmBytes: Uint8Array, args: string[] = []): Promise<B8gWasiResult> {
-    if (!this.policy.allowExec) {
+    if (!this.lattice.allowExec) {
       throw new Error('SandboxPolicyError: execution disabled');
     }
     return runWasi(wasmBytes, {
@@ -241,7 +241,7 @@ export class Sandbox {
 
   /** Boot a compiled volume using the bundled freestanding b8g-boot.wasm runtime. */
   async bootVolume(bootWasmBytes: Uint8Array, volBytes: Uint8Array = this.baseBytes): Promise<BootWasmResult> {
-    if (!this.policy.allowExec) {
+    if (!this.lattice.allowExec) {
       throw new Error('SandboxPolicyError: execution disabled');
     }
     return bootVolumeWasm(bootWasmBytes, volBytes);

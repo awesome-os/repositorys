@@ -13,7 +13,7 @@ Everything you need in **3 short chapters** (plus [`ARCHITECTURE.md`](../ARCHITE
 - [`examples/js-b8g-print.mts`](./examples/js-b8g-print.mts) — Native `.b8g` container printing strings over `B8G_SI_OP_STREAM_PUSH` (`b8gPrint("...")`, zero libc) across UEFI, `wslc`, and WebAssembly.
 - [`examples/js-stealify-calls.mts`](./examples/js-stealify-calls.mts) — StealifyLang intra-module cross-function calls (`B8G_OP_CALL` + hardware-checked `c[0]` spill stack + 2-pass forward fixup).
 - [`examples/js-b8g-template.mts`](./examples/js-b8g-template.mts) — Zero-LLVM, zero-`node:*` in-process StealifyLang ``b8g`...` `` templates on `b8g-jit.dll` (Tier-1 x86_64 W^X JIT).
-- [`examples/js-lifecycle-service.mts`](./examples/js-lifecycle-service.mts) — Zero-`@` StealifyLang container lifecycle (`init → readiness → handleRequest → preStop → dispose`) + `export const` policy stamping.
+- [`examples/js-lifecycle-service.mts`](./examples/js-lifecycle-service.mts) — Zero-`@` StealifyLang container lifecycle (`init → readiness → handleRequest → preStop → dispose`) + `export const` lattice stamping.
 - [`examples/verify-stealify-suite.mts`](./examples/verify-stealify-suite.mts) — End-to-end `Node.js ESM == Tier-1 JIT` parity verifier (`16/16` checks across `7` modules).
 - [`examples/js-cc-template.mts`](./examples/js-cc-template.mts) — Inline C++20 native compilation via ``cc`...` `` with SHA-512 CAS caching.
 - [`examples/js-consume-native.mts`](./examples/js-consume-native.mts) — Consuming a compiled native component in Node.js via `b8g-boot-node` (`b8g-abi.node`).

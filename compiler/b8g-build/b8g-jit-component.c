@@ -9,7 +9,7 @@
  */
 #include "b8g-prelude.h"
 #include "b8g-abi.h"
-#include "src/oci/sha512.h"
+#include "../oci/include/sha512.h"
 #include "src/stealify/stealify-to-b8g.h"
 #include "src/stealify/b8g-jit-x64.h"
 

@@ -17,7 +17,7 @@ all of them into **four small, orthogonal primitives**:
 | Primitive | What It Is | What It Replaces |
 | :--- | :--- | :--- |
 | **StealifyLang (`.mts`)** | Erasable TypeScript with machine scalars (`i32`–`u64`, `f64`), zero `@` decorators | Write once: runs directly in Node.js **and** compiles straight to native `.b8g` (`0` C, `0` LLVM). |
-| **`.b8g` Volume / Executable** | One immutable, 64-byte-aligned binary slab (`B8G_VTABLE_MAGIC_V3`) | Tarballs, shared libs, initramfs, and brittle V8 heap snapshots. Passive = Volume; with `b8g-policy` = runnable Container. |
+| **`.b8g` Volume / Executable** | One immutable, 64-byte-aligned binary slab (`B8G_VTABLE_MAGIC_V3`) | Tarballs, shared libs, initramfs, and brittle V8 heap snapshots. Passive = Volume; with `b8g-lattice` = runnable Container. |
 | **Flat OCI 1.1 CAS + `b8g-ls`** | Flat `blobs/sha512/<sha>` with 4 byte-detected kinds (`bin` · `txt` · `exe` · `vol`) | File-extension guessing, `chmod +x` drift, and separate package managers (`holo-pm` removed). Richer types live in OCI `mediaType` / `annotations`. |
 | **Aligned `b8g-boot-*`** | Shared freestanding boot core (`kernel/boot/b8g-boot.h`) + materialize-if-needed editions | Separate FFI layers (`holo-ffi` removed) and distro base images. Materialize only the edition you use. |
 
@@ -33,7 +33,7 @@ all of them into **four small, orthogonal primitives**:
      ├──► stealify-build <src.mts> <out.b8g> [--embed=child:child.b8g]
      │       └──► self-contained .b8g Volume
      │              ├─ exe : exported functions (init, readiness, main, ...)
-     │              ├─ vol : nested child .b8g containers (e.g. policy.b8g, node.b8g)
+     │              ├─ vol : nested child .b8g containers (e.g. lattice.b8g, node.b8g)
      │              ├─ txt : UTF-8 configs / JSON metadata
      │              └─ bin : opaque non-executable binary assets
      │
@@ -55,7 +55,7 @@ Every blob is classified from its **actual bytes** (never its filename extension
   .b8g Container
      │
      ▼  1. SHA-512 verify (fail closed on 1-bit tamper)
-     ▼  2. b8g-policy admissibility gate: P_eff = P_caller ⊓ P_req
+     ▼  2. b8g-lattice admissibility gate: P_eff = P_caller ⊓ P_req
      ▼  3. b8g_kernel_materialize() ──► isolated B8G_ARENA_V1 + cap table
      │
      ├─► init()              (must return non-zero)
@@ -75,7 +75,7 @@ Every blob is classified from its **actual bytes** (never its filename extension
 ```text
   Immutable Seed .b8g  (like a Btrfs read-only seed subvolume / OCI base layers)
          │
-         ├──► Runnable Container = Seed .b8g + b8g-policy + writable B8G_ARENA_V1 RAM
+         ├──► Runnable Container = Seed .b8g + b8g-lattice + writable B8G_ARENA_V1 RAM
          │
          └──► Auto-Snapshot (arena-checkpoint.v3 OCI Referrer)
                 └─ stores ONLY changed SHA-512 blobs / 64-byte arena deltas
@@ -93,17 +93,17 @@ Run from the repository root (`E:\awesome-os-repositorys`):
 $bin  = '.\compiler\out\oci\bin'
 $boot = '.\compiler\out\boot'
 
-# 1. Build a child .b8g Volume (policy.b8g) and embed it inside init.b8g (prints live over B8G-SI!)
-& "$bin\stealify-build.exe" .\sysroot\policy.mts "$boot\policy.b8g"
-& "$bin\stealify-build.exe" .\docs\examples\js-b8g-print.mts "$boot\init.b8g" "--embed=policy:$boot\policy.b8g"
+# 1. Build a child .b8g Volume (lattice.b8g) and embed it inside init.b8g (prints live over B8G-SI!)
+& "$bin\stealify-build.exe" .\sysroot\lattice.mts "$boot\lattice.b8g"
+& "$bin\stealify-build.exe" .\docs\examples\js-b8g-print.mts "$boot\init.b8g" "--embed=lattice:$boot\lattice.b8g"
 
-# 2. Inspect content-typed entries (`exe` + `txt` b8g.policy + nested `vol`) with b8g-ls
+# 2. Inspect content-typed entries (`exe` + `txt` b8g.lattice + nested `vol`) with b8g-ls
 & "$bin\b8g-ls.exe" "$boot\init.b8g"
 
 # 3. Diff & create a CoW Code Snapshot (`b8g-diff` / `b8g-snapshot` / `--restore`)
-& "$bin\b8g-diff.exe" "$boot\policy.b8g" "$boot\init.b8g"
-& "$bin\b8g-snapshot.exe" "$boot\policy.b8g" "$boot\init.b8g" "$boot\delta.b8g"
-& "$bin\b8g-snapshot.exe" --restore "$boot\policy.b8g" "$boot\delta.b8g" "$boot\restored.b8g"
+& "$bin\b8g-diff.exe" "$boot\lattice.b8g" "$boot\init.b8g"
+& "$bin\b8g-snapshot.exe" "$boot\lattice.b8g" "$boot\init.b8g" "$boot\delta.b8g"
+& "$bin\b8g-snapshot.exe" --restore "$boot\lattice.b8g" "$boot\delta.b8g" "$boot\restored.b8g"
 
 # 4. Boot natively on your host (enforces 7-axis b8g-lattice!)
 & "$bin\b8g-boot.exe" "$boot\init.b8g"
@@ -119,5 +119,18 @@ wslc run --rm awesome-os:b8g
 # 7. Materialize a 14 KB WebAssembly boot adapter for browsers / Workers / WASI
 & "$bin\b8g-boot.exe" --web --out="$boot\b8g-boot.wasm"
 ```
+
+---
+
+## 4. Orthogonal `.b8g` vs. Central `.awesome-oci` GNU-Style Tools
+
+AwesomeOs separates **`.b8g` Volume/ISA tools** (`compiler/b8g-build/`) from **OCI 1.1 central CAS tools** (`compiler/oci/`), sharing one root `.awesome-oci/` store (`index.json` + `blobs/sha512/`) and the same familiar GNU verbs:
+
+| Verb | `.b8g` Format (`compiler/b8g-build/`) | Central `.awesome-oci` CAS (`compiler/oci/`) |
+| :--- | :--- | :--- |
+| **`ls`** | `node compiler\b8g-build\b8g-ls.mts <file.b8g> [-r]` | `node compiler\oci\oci-ls.mts` |
+| **`find`** | `node compiler\b8g-build\b8g-find.mts <file.b8g> [pat] [--kind=exe]` | `node compiler\oci\oci-find.mts <pat>` |
+| **`grep`** | `node compiler\b8g-build\b8g-grep.mts <file.b8g> <pat>` | `node compiler\oci\oci-grep.mts <pat>` |
+| **`add`** | `stealify-build <src.mts> <out.b8g> [--embed=...]` | `node compiler\oci\oci-cas-add.mts --scan` / `--add <unit>` / `--verify` |
 
 Next: **[Chapter 02 — StealifyLang, JS/TS & Node/V8 Boot →](./02-stealify-and-js.md)**

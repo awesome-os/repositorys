@@ -179,15 +179,15 @@ const CONST_GROUPS: readonly ConstGroup[] = [
       'B8G_PERSONA_CREATOR',
       'B8G_PERSONA_DEVOPS',
       'B8G_PERSONA_KERNEL_AUDIT',
-      'B8G_POLICY_FLAG_PRIVATE_DATA',
-      'B8G_POLICY_OK',
-      'B8G_POLICY_ERR_DISPLAY',
-      'B8G_POLICY_ERR_HTTP_IPC',
-      'B8G_POLICY_ERR_CAPABILITY',
-      'B8G_POLICY_ERR_EPOCH_STALE',
-      'B8G_POLICY_ERR_LOCALITY',
-      'B8G_POLICY_ERR_PERSONA',
-      'B8G_POLICY_ERR_TENANT',
+      'B8G_LATTICE_FLAG_PRIVATE_DATA',
+      'B8G_LATTICE_OK',
+      'B8G_LATTICE_ERR_DISPLAY',
+      'B8G_LATTICE_ERR_HTTP_IPC',
+      'B8G_LATTICE_ERR_CAPABILITY',
+      'B8G_LATTICE_ERR_EPOCH_STALE',
+      'B8G_LATTICE_ERR_LOCALITY',
+      'B8G_LATTICE_ERR_PERSONA',
+      'B8G_LATTICE_ERR_TENANT',
     ],
   },
   {
@@ -338,7 +338,7 @@ function generateIsaOpsH(constsHash: string): string {
 function generateLatticeTablesH(stamperHash: string): string {
   const lines: string[] = [
     banner('interface/stealify-lang/stamp-bootstrap-c.mts', stamperHash),
-    '/* Requires b8g-consts.h / b8g-policy.h to be included by the caller. */',
+    '/* Requires b8g-consts.h / b8g-lattice.h to be included by the caller. */',
     '#pragma once',
     '',
     'static inline bool b8g_lat_streq(const char *a, size_t alen, const char *lit) {',
@@ -498,7 +498,7 @@ function generateAbiTypesH(abiSchemaHash: string): string {
   return lines.join('\n');
 }
 
-/* --- 6. bootstrap-c/include/b8g-policy-eval.h --- */
+/* --- 6. bootstrap-c/include/b8g-lattice-eval.h --- */
 interface PolicyMeetRule {
   readonly field: string;
   readonly expr: string;
@@ -510,7 +510,7 @@ interface PolicyAdmissibilityRule {
   readonly errBit: string;
 }
 
-const POLICY_MEET_RULES: readonly PolicyMeetRule[] = [
+const LATTICE_MEET_RULES: readonly PolicyMeetRule[] = [
   { field: 'boundary',  expr: 'b->boundary' },
   { field: 'display',   expr: '(a->display < b->display) ? a->display : b->display' },
   { field: 'lifetime',  expr: '(a->lifetime < b->lifetime) ? a->lifetime : b->lifetime' },
@@ -527,48 +527,48 @@ const POLICY_MEET_RULES: readonly PolicyMeetRule[] = [
   { field: 'tenant_id', expr: '(a->tenant_id != 0u) ? a->tenant_id : b->tenant_id' },
 ];
 
-const POLICY_ADMISSIBILITY_RULES: readonly PolicyAdmissibilityRule[] = [
+const LATTICE_ADMISSIBILITY_RULES: readonly PolicyAdmissibilityRule[] = [
   {
     comment: '1. Visual reachability (host display >= required display)',
     condition: 'host->display < req->display',
-    errBit: 'B8G_POLICY_ERR_DISPLAY',
+    errBit: 'B8G_LATTICE_ERR_DISPLAY',
   },
   {
     comment: '2. Local IPC purity (B8G016 forbids local HTTP IPC)',
     condition: 'host->transport == B8G_TRANSPORT_HTTP_LOCAL || req->transport == B8G_TRANSPORT_HTTP_LOCAL',
-    errBit: 'B8G_POLICY_ERR_HTTP_IPC',
+    errBit: 'B8G_LATTICE_ERR_HTTP_IPC',
   },
   {
     comment: '3a. Capability coverage (host cap_mask must cover req cap_mask)',
     condition: '((host->cap_mask & req->cap_mask) ^ req->cap_mask) != 0u',
-    errBit: 'B8G_POLICY_ERR_CAPABILITY',
+    errBit: 'B8G_LATTICE_ERR_CAPABILITY',
   },
   {
     comment: '3b. Monotonic epoch fence (host epoch >= req epoch)',
     condition: 'host->epoch < req->epoch',
-    errBit: 'B8G_POLICY_ERR_EPOCH_STALE',
+    errBit: 'B8G_LATTICE_ERR_EPOCH_STALE',
   },
   {
     comment: '3c. Tenant isolation (non-wildcard tenants must match)',
     condition: 'req->tenant_id != 0u && host->tenant_id != 0u && host->tenant_id != req->tenant_id',
-    errBit: 'B8G_POLICY_ERR_TENANT',
+    errBit: 'B8G_LATTICE_ERR_TENANT',
   },
   {
     comment: '4. Data sovereignty (private data never leaves host locality)',
-    condition: '((host->flags | req->flags) & B8G_POLICY_FLAG_PRIVATE_DATA) != 0u && req->locality > host->locality',
-    errBit: 'B8G_POLICY_ERR_LOCALITY',
+    condition: '((host->flags | req->flags) & B8G_LATTICE_FLAG_PRIVATE_DATA) != 0u && req->locality > host->locality',
+    errBit: 'B8G_LATTICE_ERR_LOCALITY',
   },
   {
     comment: '5. Persona isolation (host cannot escalate persona plane)',
     condition: 'host->persona < req->persona',
-    errBit: 'B8G_POLICY_ERR_PERSONA',
+    errBit: 'B8G_LATTICE_ERR_PERSONA',
   },
 ];
 
 function generatePolicyEvalH(stamperHash: string): string {
   const lines: string[] = [
     banner('interface/stealify-lang/stamp-bootstrap-c.mts', stamperHash),
-    '/* Requires b8g-consts.h and b8g_policy_t (policy-axes.h) to be in scope. */',
+    '/* Requires b8g-consts.h and b8g_lattice_t (lattice-axes.h) to be in scope. */',
     '#pragma once',
     '',
     '#include <stdbool.h>',
@@ -579,13 +579,13 @@ function generatePolicyEvalH(stamperHash: string): string {
     'extern "C" {',
     '#endif',
     '',
-    '/* Monotonic policy narrowing (effective = a ⊓ b). */',
-    'static inline b8g_policy_t b8g_policy_meet(const b8g_policy_t *a,',
-    '                                           const b8g_policy_t *b) {',
-    '  b8g_policy_t eff;',
+    '/* Monotonic lattice narrowing (effective = a ⊓ b). */',
+    'static inline b8g_lattice_t b8g_lattice_meet(const b8g_lattice_t *a,',
+    '                                           const b8g_lattice_t *b) {',
+    '  b8g_lattice_t eff;',
   ];
 
-  for (const rule of POLICY_MEET_RULES) {
+  for (const rule of LATTICE_MEET_RULES) {
     lines.push(`  eff.${rule.field} = ${rule.expr};`);
   }
 
@@ -593,18 +593,18 @@ function generatePolicyEvalH(stamperHash: string): string {
   lines.push('}');
   lines.push('');
   lines.push('/* Zero-overhead persona check: consumer tasks attach zero DevOps telemetry. */');
-  lines.push('static inline bool b8g_policy_attach_devops(const b8g_policy_t *policy) {');
-  lines.push('  return policy != NULL && policy->persona >= B8G_PERSONA_DEVOPS;');
+  lines.push('static inline bool b8g_lattice_attach_devops(const b8g_lattice_t *lattice) {');
+  lines.push('  return lattice != NULL && lattice->persona >= B8G_PERSONA_DEVOPS;');
   lines.push('}');
   lines.push('');
   lines.push('/* Pre-materialization 7-axis admissibility gate (returns 0 on ADMIT). */');
-  lines.push('static inline uint32_t b8g_policy_check_admissibility(const b8g_policy_t *host,');
-  lines.push('                                                      const b8g_policy_t *req) {');
-  lines.push('  uint32_t violations = B8G_POLICY_OK;');
-  lines.push('  if (host == NULL || req == NULL) return B8G_POLICY_ERR_CAPABILITY;');
+  lines.push('static inline uint32_t b8g_lattice_check_admissibility(const b8g_lattice_t *host,');
+  lines.push('                                                      const b8g_lattice_t *req) {');
+  lines.push('  uint32_t violations = B8G_LATTICE_OK;');
+  lines.push('  if (host == NULL || req == NULL) return B8G_LATTICE_ERR_CAPABILITY;');
   lines.push('');
 
-  for (const rule of POLICY_ADMISSIBILITY_RULES) {
+  for (const rule of LATTICE_ADMISSIBILITY_RULES) {
     lines.push(`  /* ${rule.comment} */`);
     lines.push(`  if (${rule.condition}) {`);
     lines.push(`    violations |= ${rule.errBit};`);
@@ -645,7 +645,7 @@ function generateReadmeMd(
     `| \`bootstrap-c/include/b8g-lattice-tables.h\` | \`interface/stealify-lang/stamp-bootstrap-c.mts\` | \`sha512:${stamperHash}\` |`,
     `| \`bootstrap-c/include/b8g-fb-tables.h\` | \`interface/stealify-lang/display-tables.mts\` | \`sha512:${displayHash}\` |`,
     `| \`bootstrap-c/include/b8g-abi-types.h\` | \`interface/stealify-lang/abi-schema.mts\` | \`sha512:${abiSchemaHash}\` |`,
-    `| \`bootstrap-c/include/b8g-policy-eval.h\` | \`interface/stealify-lang/stamp-bootstrap-c.mts\` | \`sha512:${stamperHash}\` |`,
+    `| \`bootstrap-c/include/b8g-lattice-eval.h\` | \`interface/stealify-lang/stamp-bootstrap-c.mts\` | \`sha512:${stamperHash}\` |`,
     `| \`bootstrap-c/README.md\` | \`interface/stealify-lang/stamp-bootstrap-c.mts\` | \`sha512:${stamperHash}\` |`,
     '',
     '## Drift Verification & Re-stamping',
@@ -673,7 +673,7 @@ const outputs: ReadonlyArray<readonly [string, string]> = [
   ['include/b8g-lattice-tables.h', generateLatticeTablesH(stamperHash)],
   ['include/b8g-fb-tables.h', generateFbTablesH(displayHash)],
   ['include/b8g-abi-types.h', generateAbiTypesH(abiSchemaHash)],
-  ['include/b8g-policy-eval.h', generatePolicyEvalH(stamperHash)],
+  ['include/b8g-lattice-eval.h', generatePolicyEvalH(stamperHash)],
   ['README.md', generateReadmeMd(constsHash, displayHash, abiSchemaHash, stamperHash)],
 ];
 

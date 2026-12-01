@@ -33,7 +33,7 @@ assert.equal(sb.fs.exists('/ai.txt'), false);
 assert.equal(sb.fs.readFile('/seed.txt', 'utf8'), 'immutable-seed');
 console.log('[pass] 1. CoW FS + instant snapshot/rollback');
 
-/* 2. runJs() + policy enforcement (network denied, readOnly denied) */
+/* 2. runJs() + lattice enforcement (network denied, readOnly denied) */
 const jsRes = sb.runJs(`
   fs.writeFileSync('/calc.txt', String(21 * 2));
   console.log('result=' + fs.readFileSync('/calc.txt', 'utf8'));

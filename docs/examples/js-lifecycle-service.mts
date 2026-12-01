@@ -17,7 +17,7 @@ import {
   B8G_SI_CAP_CAS_READ,
 } from '../../interface/stealify-lang/constants.mts';
 
-// Stamped directly into OCI 1.1 manifest.json policy annotations by b8g-build
+// Stamped directly into OCI 1.1 manifest.json lattice annotations by b8g-build
 export const CONTAINER_LIFETIME: u32 = B8G_LIFETIME_WARM_RAM;
 export const CONTAINER_LOCALITY: u32 = B8G_LOCALITY_LOCAL_RAM;
 export const CONTAINER_DISPLAY: u32 = B8G_DISPLAY_HEADLESS;

@@ -3,7 +3,7 @@
  * compiler/b8g-build/b8g-gate.mts
  *
  * Stage-2 StealifyLang self-hosted decision logic for `b8g-build`:
- *   1. Artifact classification: Volume (no policy) vs Runnable Container vs Checkpoint
+ *   1. Artifact classification: Volume (no lattice) vs Runnable Container vs Checkpoint
  *   2. 3-Gate rolling rebuild planner (ABI -> AST -> Impl)
  *   3. Constant-time capability guard verdict (ALLOW / DENY / REVOKED)
  */

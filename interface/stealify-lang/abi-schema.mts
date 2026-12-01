@@ -87,12 +87,12 @@ export const ABI_STRUCTS: readonly AbiStructSpec[] = [
     ],
   },
   {
-    name: 'b8g_policy_t',
-    cStructName: 'b8g_policy',
-    macroPrefix: 'B8G_POLICY_T',
+    name: 'b8g_lattice_t',
+    cStructName: 'b8g_lattice',
+    macroPrefix: 'B8G_LATTICE_T',
     align: 8,
     size: 32,
-    sourceHeader: 'sysroot/src/policy-axes.h',
+    sourceHeader: 'sysroot/src/lattice-axes.h',
     fields: [
       { name: 'boundary',  cType: 'uint8_t',  offset: 0,  size: 1 },
       { name: 'display',   cType: 'uint8_t',  offset: 1,  size: 1 },

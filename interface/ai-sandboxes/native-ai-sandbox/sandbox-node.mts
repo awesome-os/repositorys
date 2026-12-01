@@ -9,8 +9,8 @@
 import { readFileSync } from 'node:fs';
 import { Sandbox, type SandboxPolicy } from './index.mts';
 
-export async function runSandboxedNode(code: string, policy?: SandboxPolicy) {
-  const sb = await Sandbox.create({ policy });
+export async function runSandboxedNode(code: string, lattice?: SandboxPolicy) {
+  const sb = await Sandbox.create({ lattice });
   return { sandbox: sb, result: sb.runJs(code) };
 }
 

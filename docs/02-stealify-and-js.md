@@ -33,11 +33,11 @@ node docs\examples\js-b8g-template.mts
 | File | Role |
 | :--- | :--- |
 | [`types.mts`](../interface/stealify-lang/types.mts) | Erasable machine scalar aliases (`bool`, `i32`, `u32`, `i64`, `u64`, `f64`) — erased in Node.js, lowered to exact widths by `stealify-build` / `b8g-build`. |
-| [`constants.mts`](../interface/stealify-lang/constants.mts) | 70 canonical typed B8G constants (`COMPONENT_*`, `B8G_VTABLE_*`, `B8G_SI_*`, `B8G_POLICY_*`) — zero `#define`. |
+| [`constants.mts`](../interface/stealify-lang/constants.mts) | 70 canonical typed B8G constants (`COMPONENT_*`, `B8G_VTABLE_*`, `B8G_SI_*`, `B8G_LATTICE_*`) — zero `#define`. |
 | [`src/b8g-tag.mts`](../interface/stealify-lang/src/b8g-tag.mts) | Zero-Node ``b8g`...` `` tagged template compiler over `b8g-jit.dll`. |
 | [`index.mts`](../interface/stealify-lang/index.mts) | Outer JS/TS entry with C++20 ``cc`...` `` tagged template (`src/cc-tag.mts`, SHA-512 CAS cached). |
 | [`stealify.hpp`](../interface/stealify-lang/stealify.hpp) | Zero-STL C++20 strict-subset header (`-fno-exceptions -fno-rtti`, `stealify::Policy`, `operator^`, `STEALIFY_MODULE`). |
-| [`templates/README.md`](../interface/stealify-lang/templates/README.md) | Index of canonical zero-duplication StealifyLang modules (`policy.mts`, `b8g-index.mts`, `b8g-gate.mts`, etc.). |
+| [`templates/README.md`](../interface/stealify-lang/templates/README.md) | Index of canonical zero-duplication StealifyLang modules (`lattice.mts`, `b8g-index.mts`, `b8g-gate.mts`, etc.). |
 
 Verify `Node.js ESM == Tier-1 JIT` parity across all canonical modules:
 ```powershell
@@ -103,9 +103,9 @@ See [`docs/examples/js-consume-native.mts`](./examples/js-consume-native.mts) an
 
 ### Direct V8 Fast-API Boot (`b8g-boot-v8`)
 ```powershell
-& "$bin\b8g-build.exe" --target=v8 sysroot\policy.mts --module=b8g_policy --out=out\v8-policy
+& "$bin\b8g-build.exe" --target=v8 sysroot\lattice.mts --module=b8g_lattice --out=out\v8-lattice
 ```
-Emits direct `v8::CFunction` bindings (`_register_b8g_policy`) with zero `api.js` / `gen.js` glue.
+Emits direct `v8::CFunction` bindings (`_register_b8g_lattice`) with zero `api.js` / `gen.js` glue.
 
 > **Node-like DX & Zero-Wasmer WASI (Zero `node:*` imports):**
 > - [`interface/core/b8g-kernel/nodejs/node-b8g.mts`](../interface/core/b8g-kernel/nodejs/node-b8g.mts) — Executable StealifyLang manifest & zero-Node runtime (`createNodeB8g(volBytes)` exposing familiar `fs.readFileSync`, `crypto.randomBytes`, `process.stdout.write` directly over `.b8g` + `B8G-SI`, stripping `deps/v8` & `deps/uv`).

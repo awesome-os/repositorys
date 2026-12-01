@@ -11,7 +11,7 @@ import { dirOf, resolve } from './host-node.mts';
 import { DEFAULT_ADDON_PATH, loadB8gAbiAddon } from './src/addon-loader.mts';
 import type { StealifyDemoComponent } from './types.mts';
 
-export { B8G_DISPLAY, B8G_POLICY_OK } from './types.mts';
+export { B8G_DISPLAY, B8G_LATTICE_OK } from './types.mts';
 export type { B8gAbiAddon, StealifyDemoComponent } from './types.mts';
 export { DEFAULT_ADDON_PATH, loadB8gAbiAddon } from './src/addon-loader.mts';
 export { cc } from './src/cc-tag.mts';

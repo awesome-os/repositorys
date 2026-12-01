@@ -30,7 +30,7 @@ void *memcpy(void *dst, const void *src, size_t n) {
   return dst;
 }
 
-/* B8G Volume (`.b8g`) layout (matches compiler/b8g-build/src/oci/oci-volume.h) */
+/* B8G Volume (`.b8g`) layout (matches compiler/oci/include/oci-volume.h) */
 typedef struct {
   uint64_t magic, version, count, total_bytes, reserved[2];
 } b8g_vol_hdr_t;
@@ -270,22 +270,22 @@ static bool b8g_boot_run(const char *platform, const char *nl,
   print(ctx, " entries)"); print(ctx, nl);
 
   /* Fail closed on passive .b8g Volumes or lattice admissibility violations */
-  const b8g_vol_entry_t *pol = b8g_boot_vol_find(vol, "b8g.policy");
+  const b8g_vol_entry_t *pol = b8g_boot_vol_find(vol, "b8g.lattice");
   if (!pol || pol->kind != 1u || pol->blob_len == 0u ||
       pol->blob_off + pol->blob_len > vol_len) {
-    print(ctx, "[deny]   passive .b8g Volume (no b8g.policy) — refusing to boot"); print(ctx, nl);
+    print(ctx, "[deny]   passive .b8g Volume (no b8g.lattice) — refusing to boot"); print(ctx, nl);
     return false;
   }
-  b8g_policy_t host_pol = {
+  b8g_lattice_t host_pol = {
       B8G_BOUNDARY_BAREMETAL, B8G_DISPLAY_HEADLESS, B8G_LIFETIME_DAEMON,
       B8G_TRANSPORT_ARENA, B8G_LOCALITY_LOCAL_RAM, B8G_PERSONA_CONSUMER,
       0u, 0u, 0u, 1u, 0u
   };
-  b8g_policy_t eff_pol;
+  b8g_lattice_t eff_pol;
   uint32_t pol_viol = 0u;
   if (!b8g_lattice_admit_json(&host_pol, (const char *)(vol + pol->blob_off),
                               (size_t)pol->blob_len, &eff_pol, &pol_viol)) {
-    print(ctx, "[deny]   b8g-lattice rejected policy (violations=");
+    print(ctx, "[deny]   b8g-lattice rejected lattice (violations=");
     b8g_boot_print_u64(print, ctx, pol_viol);
     print(ctx, ")"); print(ctx, nl);
     return false;
@@ -295,7 +295,7 @@ static bool b8g_boot_run(const char *platform, const char *nl,
     uint64_t pn = pol->blob_len < 127u ? pol->blob_len : 127u;
     for (uint64_t i = 0; i < pn; ++i) pbuf[i] = (char)vol[pol->blob_off + i];
     pbuf[pn] = '\0';
-    print(ctx, "[policy] ADMIT "); print(ctx, pbuf); print(ctx, nl);
+    print(ctx, "[lattice] ADMIT "); print(ctx, pbuf); print(ctx, nl);
   }
 
   b8g_boot_io_t io = { print, ctx };

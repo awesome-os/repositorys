@@ -4,7 +4,7 @@
  *
  * Canonical, typed StealifyLang constants replacing C/C++ `#define` constant
  * macros across `kernel/b8g-abi.h`, `sysroot/include/b8g-si.h`, and
- * `sysroot/src/policy-axes.h`.
+ * `sysroot/src/lattice-axes.h`.
  *
  * Zero preprocessor text pasting. Runs directly in JS/TS and compiles via
  * `b8g-build` into a verified `b8g_constants` OCI 1.1 container + class.
@@ -56,7 +56,7 @@ export const B8G_SI_ERR_EFAULT: u32 = 1;
 export const B8G_SI_ERR_READONLY: u32 = 2;
 export const B8G_SI_ERR_ENOSYS: u32 = 3;
 
-/* --- Execution Policy 7 Axes & Admissibility Bits (b8g-policy.h) --- */
+/* --- Execution Policy 7 Axes & Admissibility Bits (b8g-lattice.h) --- */
 export const B8G_BOUNDARY_HOST_WIN32: u32 = 0;
 export const B8G_BOUNDARY_HOST_POSIX: u32 = 1;
 export const B8G_BOUNDARY_WASI: u32 = 2;
@@ -89,15 +89,15 @@ export const B8G_PERSONA_CREATOR: u32 = 1;
 export const B8G_PERSONA_DEVOPS: u32 = 2;
 export const B8G_PERSONA_KERNEL_AUDIT: u32 = 3;
 
-export const B8G_POLICY_FLAG_PRIVATE_DATA: u32 = 1;
-export const B8G_POLICY_OK: u32 = 0;
-export const B8G_POLICY_ERR_DISPLAY: u32 = 1;
-export const B8G_POLICY_ERR_HTTP_IPC: u32 = 2;
-export const B8G_POLICY_ERR_CAPABILITY: u32 = 4;
-export const B8G_POLICY_ERR_EPOCH_STALE: u32 = 8;
-export const B8G_POLICY_ERR_LOCALITY: u32 = 16;
-export const B8G_POLICY_ERR_PERSONA: u32 = 32;
-export const B8G_POLICY_ERR_TENANT: u32 = 64;
+export const B8G_LATTICE_FLAG_PRIVATE_DATA: u32 = 1;
+export const B8G_LATTICE_OK: u32 = 0;
+export const B8G_LATTICE_ERR_DISPLAY: u32 = 1;
+export const B8G_LATTICE_ERR_HTTP_IPC: u32 = 2;
+export const B8G_LATTICE_ERR_CAPABILITY: u32 = 4;
+export const B8G_LATTICE_ERR_EPOCH_STALE: u32 = 8;
+export const B8G_LATTICE_ERR_LOCALITY: u32 = 16;
+export const B8G_LATTICE_ERR_PERSONA: u32 = 32;
+export const B8G_LATTICE_ERR_TENANT: u32 = 64;
 
 /* --- Legacy WASI Preview 1 Compatibility (wasi-caps.h) --- */
 export const B8G_WASI_CAP_STDIN: u64 = 4;

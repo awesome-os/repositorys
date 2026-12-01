@@ -38,13 +38,14 @@ adds a GOP framebuffer status bar and an interactive `[r] re-boot · [l] b8g-ls 
   - [`boot/`](../kernel/boot/b8g-boot.h): Shared `b8g-boot.h` + `uefi-boot.c` + `linux-boot.c`.
 - **`sysroot/`** — Single AwesomeOs sysroot (`b8g-c`, zero POSIX):
   - [`include/b8g-si.h`](../sysroot/include/b8g-si.h) / [`b8g-si.c`](../sysroot/b8g-si.c): 5 post-POSIX verbs (`CAS_READ`, `STREAM_PUSH`/`PULL`, `TIME_NOW`, `ENTROPY`, `RELEASE`).
-  - [`include/b8g-policy.h`](../sysroot/include/b8g-policy.h) / [`policy.mts`](../sysroot/policy.mts): 32-byte 7-axis execution policy gate.
-- **`compiler/`** — Pure C11 LLVM 22 toolchain (zero PowerShell, zero Node, zero Zig, zero OpenSSL):
-  - [`b8g-build/b8g-build.c`](../compiler/b8g-build/b8g-build.c): Multicall binary (`b8g-build`, `stealify-build`, `b8g-ls`, `b8g-boot`, `b8g-build`, `b8g-inspect`, `b8g-run`, `bootstrap`, `check`, `gate`).
+  - [`include/b8g-lattice.h`](../sysroot/include/b8g-lattice.h) / [`lattice.mts`](../sysroot/lattice.mts): 32-byte 7-axis execution lattice gate.
+- **`compiler/`** — Pure C11 LLVM 22 toolchain + separated format tooling (zero PowerShell, zero Node for C builds, zero Zig, zero OpenSSL):
+  - [`b8g-build/`](../compiler/b8g-build/b8g-build.c): Native `.b8g` Volume & StealifyLang ISA compiler (`b8g-build`, `stealify-build`, `b8g-ls`/`b8g-find`/`b8g-grep`, `b8g-boot`, `b8g-diff`, `b8g-snapshot`, `b8g-run`, `gate`).
+  - [`oci/`](../compiler/oci/README.md): Centralized OCI 1.1 CAS & outer `index.json` tooling (`oci-cas-add.mts`, `oci-ls.mts`, `oci-find.mts`, `oci-grep.mts`, `oci-b8g-manifest.schema.json`, `oci-index.json`, `include/oci-*.h`) targeting the single root `.awesome-oci/` store.
   - [`b8g-cc/b8g-cc.c`](../compiler/b8g-cc/b8g-cc.c): Raw C11/C++20 cross-compiler driver (`--target=<arch>-b8g`).
   - [`adapters/`](../compiler/adapters/rv64-adapter.mts): Pure StealifyLang target adapters (`x64`, `arm64`, `rv64`, `wasm32`).
 - **`interface/`** — Legacy & ecosystem adapters layered strictly on top of `sysroot/` + `kernel/`:
-  - `stealify-lang/`, `core/b8g-kernel/` (`nodejs/`, `lo/node-abi/`, `example/`), `core/wasi/`.
+  - `stealify-lang/` (author in `.mts` + template literals → reversible C materialization into `bootstrap-c/`), `display/` (3-tier Display Stack), `vmm/` (`WHP`/`KVM` + 7 OASIS VirtIO + Vulkan portable desktop denominator), `ai-sandboxes/` (`native-ai-sandbox`, `agy-box`), `core/{b8g-kernel,wasi,chromium}/`.
 
 ---
 
@@ -70,10 +71,10 @@ cd ..
 .\compiler\out\oci\bin\b8g-cc.exe --target=riscv64-b8g -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-rv64.o
 .\compiler\out\oci\bin\b8g-cc.exe --target=wasm32-b8g  -std=c11 -O2 -c kernel\b8g-kernel.c -o kernel\k-wasm.o
 
-# 4. Run C11 kernel, sysroot, policy, WASI, and host-bridge test suites (-Werror)
+# 4. Run C11 kernel, sysroot, lattice, WASI, and host-bridge test suites (-Werror)
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c kernel\b8g-kernel-test.c -o kernel\ktest.exe; .\kernel\ktest.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-si.c sysroot\b8g-c-test.c -o sysroot\ctest.exe; .\sysroot\ctest.exe
-.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-policy-test.c -o sysroot\policy-test.exe; .\sysroot\policy-test.exe
+.\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror kernel\b8g-kernel.c sysroot\b8g-lattice-test.c -o sysroot\lattice-test.exe; .\sysroot\lattice-test.exe
 .\compiler\out\oci\bin\b8g-cc.exe -std=c11 -Wall -Wextra -Wpedantic -Werror -Iinterface\core\wasi kernel\b8g-kernel.c sysroot\b8g-si.c interface\core\wasi\wasi-host.c interface\core\wasi\wasi-test.c -o interface\core\wasi\wtest.exe; .\interface\core\wasi\wtest.exe
 ```
 
