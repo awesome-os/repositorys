@@ -15,6 +15,7 @@ import {
   type DisplayModeName,
   type RenderedDisplay,
 } from './display-tag.mts';
+import { DENIED_PROC, type B8gProcAdapter } from '../../stealify-lang/capability-matrix.mts';
 
 export interface HtmlB8gResolved {
   readonly ref: string;
@@ -62,24 +63,57 @@ export async function hydrateHtmlB8g(
   markup: string,
   resolveCas: HtmlB8gCasResolver,
   hostMaxMode: DisplayModeName = 'ansi256',
+  proc: B8gProcAdapter = DENIED_PROC,
 ): Promise<{ rendered: RenderedDisplay; hydratedCount: number }> {
   const session = createMetaDisplay(hostMaxMode);
   const initial = session.render`${markup}`;
   const loaders: B8gNode[] = [];
   walkNodes(initial.tree, (n) => {
     const trigger = n.attrs['b8g-trigger'] ?? 'load';
-    if (n.attrs['b8g-cas'] && trigger === 'load') loaders.push(n);
+    if ((n.attrs['b8g-cas'] || (n.tag === 'b8g-launch' && n.attrs['b8g-boot'])) && trigger === 'load') {
+      loaders.push(n);
+    }
   });
 
   let hydratedCount = 0;
   for (const node of loaders) {
-    const ref = node.attrs['b8g-cas'];
     const targetSel = node.attrs['b8g-target'];
     const swap = node.attrs['b8g-swap'] ?? 'inner';
     const target =
       targetSel && targetSel.startsWith('#')
         ? (findById(initial.tree, targetSel.slice(1)) ?? node)
         : node;
+
+    if (node.tag === 'b8g-launch' && node.attrs['b8g-boot']) {
+      const unit = node.attrs['b8g-boot'];
+      const args = node.attrs['b8g-args'] ? node.attrs['b8g-args'].split(/\s+/).filter(Boolean) : [];
+      target.children.length = 0;
+      (target as { text: string }).text = '';
+      try {
+        const res = await proc.spawn(unit, args);
+        const outText = new TextDecoder('utf-8').decode(res.stdout).trim();
+        for (const line of outText.split(/\r?\n/)) {
+          if (!line.trim()) continue;
+          target.children.push({
+            tag: 'b8g-text',
+            attrs: { 'data-b8g-exit': String(res.exitCode) },
+            text: line.trim(),
+            children: [],
+          });
+        }
+        hydratedCount++;
+      } catch (err) {
+        target.children.push({
+          tag: 'b8g-text',
+          attrs: { 'data-b8g-denied': 'true' },
+          text: `[LAUNCH-DENIED] ${(err as Error).message}`,
+          children: [],
+        });
+      }
+      continue;
+    }
+
+    const ref = node.attrs['b8g-cas'];
 
     const resolved = await resolveCas(ref);
     const colsAttr = node.attrs['b8g-cols'];
