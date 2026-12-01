@@ -41,7 +41,7 @@ const CORE_LIBS = [
 const refIdx = process.argv.indexOf('--ref');
 const targetRef = refIdx >= 0 && refIdx + 1 < process.argv.length
   ? process.argv[refIdx + 1]
-  : 'sectium/display-win64';
+  : 'b8g/display/sectium';
 
 const cas = resolveCentralCas(process.argv);
 const idx = loadCentralIndex(cas);

@@ -63,6 +63,8 @@ const INDEX_ONLY = process.argv.includes('--index-only');
 const ADD_DIR = argVal('--add');
 const INGEST_DIR = argVal('--ingest-dir');
 const REF_NAME = argVal('--ref');
+const RENAME_FROM = argVal('--rename-from');
+const RENAME_TO = argVal('--rename-to');
 const ARTIFACT_TYPE = argVal('--artifact-type') ?? 'application/vnd.b8g.volume.v1';
 
 function hashHex(alg: 'sha512' | 'sha256', data: Uint8Array): string {
@@ -345,6 +347,20 @@ function ingestDirectory(
 
 if (DO_VERIFY) {
   verifyCentralCas();
+} else if (RENAME_FROM && RENAME_TO) {
+  const index = loadOrInitIndex();
+  const entry = index.manifests.find((m) => m.annotations?.['org.opencontainers.image.ref.name'] === RENAME_FROM);
+  if (!entry) throw new Error(`Ref not found in central CAS: ${RENAME_FROM}`);
+  entry.annotations = { ...(entry.annotations ?? {}), 'org.opencontainers.image.ref.name': RENAME_TO };
+  index.manifests.sort((a, b) =>
+    (a.annotations?.['org.opencontainers.image.ref.name'] ?? '').localeCompare(
+      b.annotations?.['org.opencontainers.image.ref.name'] ?? '',
+    ),
+  );
+  if (!DRY_RUN) {
+    writeFileSync(join(CENTRAL_CAS, 'index.json'), JSON.stringify(index, null, 2) + '\n');
+  }
+  console.log(`[oci-cas-add] RENAMED ref ${RENAME_FROM} -> ${RENAME_TO} (O(1) index update)`);
 } else if (INGEST_DIR) {
   if (!REF_NAME) throw new Error('--ingest-dir requires --ref <name>');
   const index = loadOrInitIndex();
