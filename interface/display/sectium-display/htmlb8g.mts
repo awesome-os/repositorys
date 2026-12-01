@@ -70,9 +70,11 @@ export async function hydrateHtmlB8g(
   const loaders: B8gNode[] = [];
   walkNodes(initial.tree, (n) => {
     const trigger = n.attrs['b8g-trigger'] ?? 'load';
-    if ((n.attrs['b8g-cas'] || (n.tag === 'b8g-launch' && n.attrs['b8g-boot'])) && trigger === 'load') {
-      loaders.push(n);
-    }
+    const isLoader =
+      Boolean(n.attrs['b8g-cas']) ||
+      (n.tag === 'b8g-launch' && Boolean(n.attrs['b8g-boot'])) ||
+      (n.tag === 'b8g-run' && Boolean(n.attrs['b8g-ref']));
+    if (isLoader && trigger === 'load') loaders.push(n);
   });
 
   let hydratedCount = 0;
@@ -83,6 +85,47 @@ export async function hydrateHtmlB8g(
       targetSel && targetSel.startsWith('#')
         ? (findById(initial.tree, targetSel.slice(1)) ?? node)
         : node;
+
+    if (node.tag === 'b8g-run' && node.attrs['b8g-ref']) {
+      const [refOnly, fnPart] = node.attrs['b8g-ref'].split('#');
+      const fnName = fnPart || 'main';
+      const args = node.attrs['b8g-args'] ? node.attrs['b8g-args'].split(/\s+/).filter(Boolean) : [];
+      target.children.length = 0;
+      (target as { text: string }).text = '';
+      const resolved = await resolveCas(refOnly);
+      if (!resolved) {
+        target.children.push({ tag: 'b8g-text', attrs: {}, text: `[OCI-MISS] ${refOnly}`, children: [] });
+        continue;
+      }
+      if (resolved.artifactType === 'application/vnd.b8g.volume.v1') {
+        target.children.push({
+          tag: 'b8g-text',
+          attrs: { 'data-b8g-denied': 'passive-volume' },
+          text: `[DENY] ${refOnly} is passive volume.v1 — refusing RunMain`,
+          children: [],
+        });
+        continue;
+      }
+      try {
+        const res = await proc.spawn(refOnly, [fnName, ...args]);
+        const outText = new TextDecoder('utf-8').decode(res.stdout).trim();
+        target.children.push({
+          tag: 'b8g-text',
+          attrs: { 'data-b8g-run': `${refOnly}#${fnName}`, 'data-b8g-exit': String(res.exitCode) },
+          text: `${refOnly}#${fnName}(${args.join(', ')}) => ${outText}`,
+          children: [],
+        });
+        hydratedCount++;
+      } catch (err) {
+        target.children.push({
+          tag: 'b8g-text',
+          attrs: { 'data-b8g-denied': 'true' },
+          text: `[RUN-DENIED] ${(err as Error).message}`,
+          children: [],
+        });
+      }
+      continue;
+    }
 
     if (node.tag === 'b8g-launch' && node.attrs['b8g-boot']) {
       const unit = node.attrs['b8g-boot'];
