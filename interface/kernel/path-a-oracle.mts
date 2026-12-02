@@ -9,7 +9,7 @@
  * Usage:
  *   node interface/kernel/path-a-oracle.mts --plan
  *   node interface/kernel/path-a-oracle.mts --fetch
- *   node interface/kernel/path-a-oracle.mts --boot [--ram=4096] [--cpus=4] [--gpu=virgl|venus|sw]
+ *   node interface/kernel/path-a-oracle.mts --boot [--ram=8192] [--cpus=8] [--share=.] [--fullscreen] [--gpu=sw|virgl|venus]
  */
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, renameSync, statSync } from 'node:fs';
@@ -155,7 +155,13 @@ async function fetchAll(): Promise<void> {
   }
 }
 
-function buildQemuArgs(ramMb: number, cpus: number, gpuMode: 'virgl' | 'venus' | 'sw'): string[] {
+function buildQemuArgs(
+  ramMb: number,
+  cpus: number,
+  gpuMode: 'virgl' | 'venus' | 'sw',
+  shareDir: string,
+  fullscreen: boolean,
+): string[] {
   const kernel = blobPath(ARTIFACTS[1]);
   const initrd = blobPath(ARTIFACTS[2]);
   const serialLog = join(GUEST_DIR, 'serial.log');
@@ -187,6 +193,15 @@ function buildQemuArgs(ramMb: number, cpus: number, gpuMode: 'virgl' | 'venus' |
     );
   }
 
+  const extra: string[] = [];
+  if (shareDir) {
+    const absShare = resolve(shareDir).replace(/,/g, ',,');
+    extra.push('-virtfs', `local,path=${absShare},mount_tag=hostshare,security_model=none`);
+  }
+  if (fullscreen) {
+    extra.push('-full-screen');
+  }
+
   return [
     ...base,
     '-serial', `file:${serialLog}`,
@@ -204,6 +219,7 @@ function buildQemuArgs(ramMb: number, cpus: number, gpuMode: 'virgl' | 'venus' |
     '-global', 'ICH9-LPC.disable_s3=1',
     '-global', 'ICH9-LPC.disable_s4=1',
     '-name', 'AwesomeOs — Omarchy 4.5.0 (WHPX)',
+    ...extra,
     '-no-reboot',
   ];
 }
@@ -211,13 +227,16 @@ function buildQemuArgs(ramMb: number, cpus: number, gpuMode: 'virgl' | 'venus' |
 const args = process.argv.slice(2);
 const doFetch = args.includes('--fetch');
 const doBoot = args.includes('--boot');
-let ramMb = 4096;
-let cpus = 4;
+const fullscreen = args.includes('--fullscreen');
+let ramMb = 8192;
+let cpus = 8;
 let gpuMode: 'virgl' | 'venus' | 'sw' = 'sw';
+let shareDir = '';
 
 for (const a of args) {
-  if (a.startsWith('--ram=')) ramMb = Math.max(2048, Number(a.slice(6)) || 4096);
-  else if (a.startsWith('--cpus=')) cpus = Math.max(2, Number(a.slice(7)) || 4);
+  if (a.startsWith('--ram=')) ramMb = Math.max(2048, Number(a.slice(6)) || 8192);
+  else if (a.startsWith('--cpus=')) cpus = Math.max(2, Number(a.slice(7)) || 8);
+  else if (a.startsWith('--share=')) shareDir = a.slice(8);
   else if (a.startsWith('--gpu=')) {
     const g = a.slice(6);
     if (g === 'venus' || g === 'virgl' || g === 'sw') gpuMode = g;
@@ -241,10 +260,11 @@ if (doBoot) {
     console.error('[path-a-oracle] FAIL: image not materialized. Run with --fetch first.');
     process.exit(1);
   }
-  const qArgs = buildQemuArgs(ramMb, cpus, gpuMode);
+  const qArgs = buildQemuArgs(ramMb, cpus, gpuMode, shareDir, fullscreen);
   console.log(`[path-a-oracle] BOOTING Real Arch Linux + Hyprland Omarchy 4.5.0 (${ramMb}MB RAM, ${cpus} vCPU, gpu=${gpuMode})`);
   console.log(`  qemu   : ${qemuExe}`);
   console.log(`  rootfs : ${ROOTFS_RAW}`);
+  if (shareDir) console.log(`  share  : ${resolve(shareDir)} -> mount -t 9p -o trans=virtio hostshare /mnt/host`);
   console.log(`  log    : ${join(GUEST_DIR, 'serial.log')}`);
   const child = spawn(qemuExe, qArgs, {
     cwd: dirname(qemuExe),
