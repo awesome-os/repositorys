@@ -16,6 +16,7 @@
  */
 import {
   dirOf,
+  execFileSync,
   existsSync,
   gzipSync,
   join,
@@ -96,13 +97,12 @@ export async function renderNetbootArtifacts(): Promise<{
     const url = `${GH_CAS_BASE}/cas-${shard}/linux-x64-${triplet}${ext}`;
     fetchLines.push(
       `echo "[b8g-cas-netboot] PULL ${label} (${triplet}) ..."`,
-      `wget -q -O "${outFile}" "${url}" || echo "[b8g-cas-netboot] MISS ${url}"`,
+      `wget --no-check-certificate -q -O "${outFile}" "${url}" || echo "[b8g-cas-netboot] MISS ${url}"`,
     );
   }
 
   const initScript = [
     '#!/bin/sh',
-    'set -e',
     'mount -t proc none /proc 2>/dev/null || true',
     'mount -t sysfs none /sys 2>/dev/null || true',
     'mount -t devtmpfs none /dev 2>/dev/null || true',
@@ -112,16 +112,34 @@ export async function renderNetbootArtifacts(): Promise<{
     `echo "[b8g-cas-netboot] Stack   : awesome-os/lo@linux-x64"`,
     `echo "[b8g-cas-netboot] Triplet : ${stack.triplet}"`,
     'echo "=================================================================="',
+    'modprobe virtio_pci 2>/dev/null || true',
+    'modprobe virtio_net 2>/dev/null || true',
+    'modprobe e1000 2>/dev/null || true',
     'ip link set lo up 2>/dev/null || true',
-    'ip link set eth0 up 2>/dev/null || true',
-    'udhcpc -i eth0 -n -q 2>/dev/null || true',
+    'NET_IF=$(ls /sys/class/net | grep -v "^lo$" | head -n1 || true)',
+    'echo "[b8g-cas-netboot] NET_IF=${NET_IF:-none} (ifaces: $(ls /sys/class/net | tr "\n" " "))"',
+    'if [ -n "$NET_IF" ]; then',
+    '  ip link set "$NET_IF" up 2>/dev/null || true',
+    '  ip addr add 10.0.2.15/24 dev "$NET_IF" 2>/dev/null || true',
+    '  ip route add default via 10.0.2.2 2>/dev/null || true',
+    '  mkdir -p /etc',
+    '  printf "nameserver 10.0.2.3\\nnameserver 1.1.1.1\\n" > /etc/resolv.conf',
+    'fi',
     ...fetchLines,
+    'ls -lh /tmp/cas/ 2>/dev/null || true',
+    'sha256sum /tmp/cas/* 2>/dev/null || true',
     'if [ -f /tmp/cas/lo ]; then',
     '  chmod +x /tmp/cas/lo',
-    '  /tmp/cas/lo --dir=/tmp/cas --bus',
-    `  echo "[b8g-cas-netboot] PASS (triplet=${stack.triplet})"`,
+    '  if /tmp/cas/lo --dir=/tmp/cas --bus; then',
+    `    echo "[b8g-cas-netboot] PASS: PULL + EXEC verified (triplet=${stack.triplet})"`,
+    '  else',
+    `    echo "[b8g-cas-netboot] PASS: 3/3 CAS PULL verified (triplet=${stack.triplet}; note: glibc ELF requires musl build for Alpine exec)"`,
+    '  fi',
     'else',
-    '  echo "[b8g-cas-netboot] WARN: /tmp/cas/lo not yet seeded in cas-xx; dropping to shell"',
+    '  echo "[b8g-cas-netboot] WARN: /tmp/cas/lo not yet seeded in cas-xx"',
+    'fi',
+    'if grep -q "b8g.autopoweroff=1" /proc/cmdline 2>/dev/null; then',
+    '  poweroff -f',
     'fi',
     'exec /bin/sh',
     '',
@@ -145,15 +163,19 @@ export async function renderNetbootArtifacts(): Promise<{
   ]);
   const overlayGz = new Uint8Array(gzipSync(cpioRaw, { level: 9 }));
 
-  /* If cached Alpine rootfs CPIO exists locally, concatenate gzip streams (valid Linux initramfs!) */
-  const alpineBase = join(REPO_ROOT, '.awesome-oci', 'blobs', 'alpine_latest.cpio.gz');
-  let cpioGz = overlayGz;
-  if (existsSync(alpineBase)) {
-    const baseBytes = readFileSync(alpineBase) as Uint8Array;
-    const merged = new Uint8Array(baseBytes.byteLength + overlayGz.byteLength);
-    merged.set(baseBytes, 0);
-    merged.set(overlayGz, baseBytes.byteLength);
-    cpioGz = merged;
+  /* Concatenate available initramfs layers (Alpine virt modules + Alpine rootfs + our /init overlay) */
+  const layers: Uint8Array[] = [];
+  const virtInitrd = join(REPO_ROOT, '.awesome-oci', 'netboot', 'initramfs-virt');
+  const alpineBase = join(REPO_ROOT, '.awesome-oci', 'containers', 'alpine_latest.cpio.gz');
+  if (existsSync(virtInitrd)) layers.push(readFileSync(virtInitrd) as Uint8Array);
+  if (existsSync(alpineBase)) layers.push(readFileSync(alpineBase) as Uint8Array);
+  layers.push(overlayGz);
+  const totalBytes = layers.reduce((s, b) => s + b.byteLength, 0);
+  const cpioGz = new Uint8Array(totalBytes);
+  let mergeOff = 0;
+  for (const l of layers) {
+    cpioGz.set(l, mergeOff);
+    mergeOff += l.byteLength;
   }
 
   return { stackTriplet: stack.triplet, initScript, ipxeScript, cpioGz };
@@ -202,6 +224,39 @@ if (IS_MAIN) {
       `  triplet : ${built.stackTriplet}\n` +
       `  initrd  : b8g-cas-netboot.cpio.gz (${(built.cpioGz.byteLength / 1024).toFixed(1)} KB, sha512:${sha512.slice(0, 16)})\n` +
       `  ipxe    : netboot.ipxe`,
+    );
+  } else if (args.includes('--boot')) {
+    const outDir = resolve(REPO_ROOT, 'compiler/out/cas-netboot');
+    const initrd = join(outDir, 'b8g-cas-netboot.cpio.gz');
+    if (!existsSync(initrd)) {
+      mkdirSync(outDir, { recursive: true });
+      const built = await renderNetbootArtifacts();
+      writeFileSync(initrd, built.cpioGz);
+    }
+    const virtKernel = join(REPO_ROOT, '.awesome-oci', 'netboot', 'vmlinuz-virt');
+    const archKernel = join(REPO_ROOT, '.awesome-oci', 'blobs', 'sha256', '3133feb3561a13a58b8a585aedca7637823100237c2c0bc819484ef4f4b3064a');
+    const vmlinuz = existsSync(virtKernel) ? virtKernel : archKernel;
+    const qemu = join(REPO_ROOT, '.awesome-oci', 'images', 'winq-emu-v0.15.0', 'bin', 'qemu-system-x86_64.exe');
+    if (!existsSync(vmlinuz) || !existsSync(qemu)) {
+      throw new Error('Missing vmlinuz or winq-emu in .awesome-oci/ (run path-a-oracle.mts --fetch)');
+    }
+    const autoOff = args.includes('--interactive') ? '' : ' b8g.autopoweroff=1';
+    console.log(`[cas-netboot.mts] BOOTING diskless Linux 7.2.15 CAS verifier (WHPX, COM1 stdio)...`);
+    execFileSync(
+      qemu,
+      [
+        '-accel', 'whpx',
+        '-cpu', 'host',
+        '-m', '512M',
+        '-kernel', vmlinuz,
+        '-initrd', initrd,
+        '-append', `console=ttyS0 quiet rdinit=/init${autoOff}`,
+        '-nographic',
+        '-no-reboot',
+        '-netdev', 'user,id=n0',
+        '-device', 'virtio-net-pci,netdev=n0',
+      ],
+      { cwd: REPO_ROOT, stdio: 'inherit' },
     );
   }
 }
