@@ -1,0 +1,909 @@
+{
+  "schemaVersion": 1,
+  "versioning": "0.0.0-<inc>+<abi12>.<ast12>.<src12>",
+  "registry": "ghcr.io/awesome-os/awesome-oci",
+  "ecosystems": 10,
+  "totalPins": 100,
+  "pins": [
+    {
+      "ecosystem": "npm",
+      "name": "typescript",
+      "specifier": "npm:typescript@rolling",
+      "semver": "0.0.0-1+d0fc3e51ba35.10ee37093f60.106bd1fe50e4",
+      "triplet": "d0fc3e51ba35.10ee37093f60.106bd1fe50e4",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:typescript-rolling",
+      "shardTag": "cas-9a"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "esbuild",
+      "specifier": "npm:esbuild@rolling",
+      "semver": "0.0.0-1+a78c6cc8b4c3.163b758f5fee.27f6f8fd31cb",
+      "triplet": "a78c6cc8b4c3.163b758f5fee.27f6f8fd31cb",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:esbuild-rolling",
+      "shardTag": "cas-44"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "vite",
+      "specifier": "npm:vite@rolling",
+      "semver": "0.0.0-1+0d59a3681679.68b4ff542ece.bcc6af1070a6",
+      "triplet": "0d59a3681679.68b4ff542ece.bcc6af1070a6",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:vite-rolling",
+      "shardTag": "cas-d7"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "react",
+      "specifier": "npm:react@rolling",
+      "semver": "0.0.0-1+5455a43d7fbd.52e3dd23b176.c8bc12e73d40",
+      "triplet": "5455a43d7fbd.52e3dd23b176.c8bc12e73d40",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:react-rolling",
+      "shardTag": "cas-b2"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "zod",
+      "specifier": "npm:zod@rolling",
+      "semver": "0.0.0-1+74bb9650812a.cb3adaeb3e75.359899de8db2",
+      "triplet": "74bb9650812a.cb3adaeb3e75.359899de8db2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:zod-rolling",
+      "shardTag": "cas-d3"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "chalk",
+      "specifier": "npm:chalk@rolling",
+      "semver": "0.0.0-1+f9fc45586df0.b5948f9f7a35.3e573006f71a",
+      "triplet": "f9fc45586df0.b5948f9f7a35.3e573006f71a",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:chalk-rolling",
+      "shardTag": "cas-fb"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "commander",
+      "specifier": "npm:commander@rolling",
+      "semver": "0.0.0-1+31a4dc732cad.be859c68ab03.ca42ea3843f9",
+      "triplet": "31a4dc732cad.be859c68ab03.ca42ea3843f9",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:commander-rolling",
+      "shardTag": "cas-62"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "undici",
+      "specifier": "npm:undici@rolling",
+      "semver": "0.0.0-1+b74fdcc559fc.d96be747a8e8.131f4576a969",
+      "triplet": "b74fdcc559fc.d96be747a8e8.131f4576a969",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:undici-rolling",
+      "shardTag": "cas-b8"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "ws",
+      "specifier": "npm:ws@rolling",
+      "semver": "0.0.0-1+40297cffde8a.901edfbf0c5d.d1badaa49e68",
+      "triplet": "40297cffde8a.901edfbf0c5d.d1badaa49e68",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:ws-rolling",
+      "shardTag": "cas-3a"
+    },
+    {
+      "ecosystem": "npm",
+      "name": "semver",
+      "specifier": "npm:semver@rolling",
+      "semver": "0.0.0-1+1c324a4469e2.155d95bf20e1.f410ee1369ec",
+      "triplet": "1c324a4469e2.155d95bf20e1.f410ee1369ec",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/npm:semver-rolling",
+      "shardTag": "cas-de"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "serde",
+      "specifier": "cargo:serde@rolling",
+      "semver": "0.0.0-1+ecc7add705b9.64042a90b0e4.a2a86ca130dd",
+      "triplet": "ecc7add705b9.64042a90b0e4.a2a86ca130dd",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:serde-rolling",
+      "shardTag": "cas-cb"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "tokio",
+      "specifier": "cargo:tokio@rolling",
+      "semver": "0.0.0-1+e8d0c882962b.7dd7ca395d4f.cf84fe039e6d",
+      "triplet": "e8d0c882962b.7dd7ca395d4f.cf84fe039e6d",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:tokio-rolling",
+      "shardTag": "cas-65"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "clap",
+      "specifier": "cargo:clap@rolling",
+      "semver": "0.0.0-1+577fbecb2b30.29492bce663f.3eb8f4593949",
+      "triplet": "577fbecb2b30.29492bce663f.3eb8f4593949",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:clap-rolling",
+      "shardTag": "cas-bd"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "anyhow",
+      "specifier": "cargo:anyhow@rolling",
+      "semver": "0.0.0-1+6eb07e669781.0d5d040086b0.bb76ab5a8c22",
+      "triplet": "6eb07e669781.0d5d040086b0.bb76ab5a8c22",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:anyhow-rolling",
+      "shardTag": "cas-9a"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "thiserror",
+      "specifier": "cargo:thiserror@rolling",
+      "semver": "0.0.0-1+7f0a7a5b6980.1c89ba7d0e32.41a499575368",
+      "triplet": "7f0a7a5b6980.1c89ba7d0e32.41a499575368",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:thiserror-rolling",
+      "shardTag": "cas-a7"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "tracing",
+      "specifier": "cargo:tracing@rolling",
+      "semver": "0.0.0-1+18c447f551ae.efb2efc1cc3c.c1bb145cadd0",
+      "triplet": "18c447f551ae.efb2efc1cc3c.c1bb145cadd0",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:tracing-rolling",
+      "shardTag": "cas-1b"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "reqwest",
+      "specifier": "cargo:reqwest@rolling",
+      "semver": "0.0.0-1+172027881e06.6324f20aee0b.c97e0656be07",
+      "triplet": "172027881e06.6324f20aee0b.c97e0656be07",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:reqwest-rolling",
+      "shardTag": "cas-3f"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "hyper",
+      "specifier": "cargo:hyper@rolling",
+      "semver": "0.0.0-1+1cfa4b182982.423b1e775ac2.96879297cb6f",
+      "triplet": "1cfa4b182982.423b1e775ac2.96879297cb6f",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:hyper-rolling",
+      "shardTag": "cas-35"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "rand",
+      "specifier": "cargo:rand@rolling",
+      "semver": "0.0.0-1+2eac2f4618ff.f55a3b9629f0.7d91e3eb639c",
+      "triplet": "2eac2f4618ff.f55a3b9629f0.7d91e3eb639c",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:rand-rolling",
+      "shardTag": "cas-54"
+    },
+    {
+      "ecosystem": "cargo",
+      "name": "libc",
+      "specifier": "cargo:libc@rolling",
+      "semver": "0.0.0-1+e54bd788670d.9de329ad0d97.289bbe34da58",
+      "triplet": "e54bd788670d.9de329ad0d97.289bbe34da58",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/cargo:libc-rolling",
+      "shardTag": "cas-36"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "numpy",
+      "specifier": "pypi:numpy@rolling",
+      "semver": "0.0.0-1+55b37c3d0f55.6ee5ea49ad47.d5315d84ce84",
+      "triplet": "55b37c3d0f55.6ee5ea49ad47.d5315d84ce84",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:numpy-rolling",
+      "shardTag": "cas-67"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "requests",
+      "specifier": "pypi:requests@rolling",
+      "semver": "0.0.0-1+b87a918cab35.76d60fa611dc.5bb088d9c553",
+      "triplet": "b87a918cab35.76d60fa611dc.5bb088d9c553",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:requests-rolling",
+      "shardTag": "cas-0f"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pydantic",
+      "specifier": "pypi:pydantic@rolling",
+      "semver": "0.0.0-1+2092f7d7d2ac.0cec9524edcb.0fec39cf755c",
+      "triplet": "2092f7d7d2ac.0cec9524edcb.0fec39cf755c",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:pydantic-rolling",
+      "shardTag": "cas-b2"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "fastapi",
+      "specifier": "pypi:fastapi@rolling",
+      "semver": "0.0.0-1+19cf52bde879.b637b650c787.9b05072cf58c",
+      "triplet": "19cf52bde879.b637b650c787.9b05072cf58c",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:fastapi-rolling",
+      "shardTag": "cas-aa"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "pytest",
+      "specifier": "pypi:pytest@rolling",
+      "semver": "0.0.0-1+28420083eba5.5889c61c3f02.cb96acbf9d03",
+      "triplet": "28420083eba5.5889c61c3f02.cb96acbf9d03",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:pytest-rolling",
+      "shardTag": "cas-c9"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "urllib3",
+      "specifier": "pypi:urllib3@rolling",
+      "semver": "0.0.0-1+13a6163780f0.26b99042da39.f865373309ec",
+      "triplet": "13a6163780f0.26b99042da39.f865373309ec",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:urllib3-rolling",
+      "shardTag": "cas-4f"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "certifi",
+      "specifier": "pypi:certifi@rolling",
+      "semver": "0.0.0-1+4ec998bdddbb.19de80386d63.68d1bc85fb8c",
+      "triplet": "4ec998bdddbb.19de80386d63.68d1bc85fb8c",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:certifi-rolling",
+      "shardTag": "cas-e1"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "click",
+      "specifier": "pypi:click@rolling",
+      "semver": "0.0.0-1+0ceb7b6120f1.07c647d8f542.640802aaa6fc",
+      "triplet": "0ceb7b6120f1.07c647d8f542.640802aaa6fc",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:click-rolling",
+      "shardTag": "cas-ff"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "packaging",
+      "specifier": "pypi:packaging@rolling",
+      "semver": "0.0.0-1+dbce5b742258.573a9318d4a1.6838b5451f23",
+      "triplet": "dbce5b742258.573a9318d4a1.6838b5451f23",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:packaging-rolling",
+      "shardTag": "cas-81"
+    },
+    {
+      "ecosystem": "pypi",
+      "name": "typing-extensions",
+      "specifier": "pypi:typing-extensions@rolling",
+      "semver": "0.0.0-1+8db0f61f9e84.3a03c1d667a1.48ad57c0538d",
+      "triplet": "8db0f61f9e84.3a03c1d667a1.48ad57c0538d",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pypi:typing-extensions-rolling",
+      "shardTag": "cas-3d"
+    },
+    {
+      "ecosystem": "go",
+      "name": "golang.org/x/sys",
+      "specifier": "go:golang.org/x/sys@rolling",
+      "semver": "0.0.0-1+34a374cf27ee.6a78a9993fb5.311645107d58",
+      "triplet": "34a374cf27ee.6a78a9993fb5.311645107d58",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:golang.org-x-sys-rolling",
+      "shardTag": "cas-17"
+    },
+    {
+      "ecosystem": "go",
+      "name": "golang.org/x/net",
+      "specifier": "go:golang.org/x/net@rolling",
+      "semver": "0.0.0-1+f1cad837b66b.78f99f0df094.a7e5e3111363",
+      "triplet": "f1cad837b66b.78f99f0df094.a7e5e3111363",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:golang.org-x-net-rolling",
+      "shardTag": "cas-05"
+    },
+    {
+      "ecosystem": "go",
+      "name": "golang.org/x/crypto",
+      "specifier": "go:golang.org/x/crypto@rolling",
+      "semver": "0.0.0-1+03ad2cc1d9f6.52a8ca875c29.b35b24bb386e",
+      "triplet": "03ad2cc1d9f6.52a8ca875c29.b35b24bb386e",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:golang.org-x-crypto-rolling",
+      "shardTag": "cas-75"
+    },
+    {
+      "ecosystem": "go",
+      "name": "golang.org/x/sync",
+      "specifier": "go:golang.org/x/sync@rolling",
+      "semver": "0.0.0-1+f2afa521e669.9f581da730ba.7733e38701e2",
+      "triplet": "f2afa521e669.9f581da730ba.7733e38701e2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:golang.org-x-sync-rolling",
+      "shardTag": "cas-57"
+    },
+    {
+      "ecosystem": "go",
+      "name": "golang.org/x/text",
+      "specifier": "go:golang.org/x/text@rolling",
+      "semver": "0.0.0-1+75c7af8283b8.2cf78d1ca560.840fc6b7c82e",
+      "triplet": "75c7af8283b8.2cf78d1ca560.840fc6b7c82e",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:golang.org-x-text-rolling",
+      "shardTag": "cas-96"
+    },
+    {
+      "ecosystem": "go",
+      "name": "github.com/spf13/cobra",
+      "specifier": "go:github.com/spf13/cobra@rolling",
+      "semver": "0.0.0-1+a34acc718f69.8484e688bd1e.f1c04fa5fd06",
+      "triplet": "a34acc718f69.8484e688bd1e.f1c04fa5fd06",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:github.com-spf13-cobra-rolling",
+      "shardTag": "cas-3f"
+    },
+    {
+      "ecosystem": "go",
+      "name": "google.golang.org/protobuf",
+      "specifier": "go:google.golang.org/protobuf@rolling",
+      "semver": "0.0.0-1+e18d5739f22d.6bc06a1bcd9b.4b90975c2faa",
+      "triplet": "e18d5739f22d.6bc06a1bcd9b.4b90975c2faa",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:google.golang.org-protobuf-rolling",
+      "shardTag": "cas-2b"
+    },
+    {
+      "ecosystem": "go",
+      "name": "gopkg.in/yaml.v3",
+      "specifier": "go:gopkg.in/yaml.v3@rolling",
+      "semver": "0.0.0-1+67720c46bc5e.5652ab10ad0d.4f8eb65c4249",
+      "triplet": "67720c46bc5e.5652ab10ad0d.4f8eb65c4249",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:gopkg.in-yaml.v3-rolling",
+      "shardTag": "cas-ed"
+    },
+    {
+      "ecosystem": "go",
+      "name": "github.com/stretchr/testify",
+      "specifier": "go:github.com/stretchr/testify@rolling",
+      "semver": "0.0.0-1+abf27f1ee6e4.d40c1acbeca7.1740fb048693",
+      "triplet": "abf27f1ee6e4.d40c1acbeca7.1740fb048693",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:github.com-stretchr-testify-rolling",
+      "shardTag": "cas-85"
+    },
+    {
+      "ecosystem": "go",
+      "name": "go.uber.org/zap",
+      "specifier": "go:go.uber.org/zap@rolling",
+      "semver": "0.0.0-1+4525a17eedfe.c2b0d9b09da4.b489ffb6f63b",
+      "triplet": "4525a17eedfe.c2b0d9b09da4.b489ffb6f63b",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/go:go.uber.org-zap-rolling",
+      "shardTag": "cas-ea"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "busybox",
+      "specifier": "apt:busybox@rolling",
+      "semver": "0.0.0-1+fc2cdf816fba.83f8234ee38f.2db5d42e5195",
+      "triplet": "fc2cdf816fba.83f8234ee38f.2db5d42e5195",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:busybox-rolling",
+      "shardTag": "cas-63"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "ca-certificates",
+      "specifier": "apt:ca-certificates@rolling",
+      "semver": "0.0.0-1+8fde3468d988.89e55e54d3e1.067e651a423e",
+      "triplet": "8fde3468d988.89e55e54d3e1.067e651a423e",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:ca-certificates-rolling",
+      "shardTag": "cas-9b"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "openssl",
+      "specifier": "apt:openssl@rolling",
+      "semver": "0.0.0-1+03ba8ee7162e.0096c92ba146.0e119ce16ad7",
+      "triplet": "03ba8ee7162e.0096c92ba146.0e119ce16ad7",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:openssl-rolling",
+      "shardTag": "cas-b7"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "zlib1g",
+      "specifier": "apt:zlib1g@rolling",
+      "semver": "0.0.0-1+4bb41f1e935f.b98e2aec0178.5595d67d4a58",
+      "triplet": "4bb41f1e935f.b98e2aec0178.5595d67d4a58",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:zlib1g-rolling",
+      "shardTag": "cas-4b"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "curl",
+      "specifier": "apt:curl@rolling",
+      "semver": "0.0.0-1+77faf234dbdb.3e4f18b7df6d.707e57df51f4",
+      "triplet": "77faf234dbdb.3e4f18b7df6d.707e57df51f4",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:curl-rolling",
+      "shardTag": "cas-44"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "git",
+      "specifier": "apt:git@rolling",
+      "semver": "0.0.0-1+ffddc964255a.f1a46b6e8d4b.7343eab3ddf0",
+      "triplet": "ffddc964255a.f1a46b6e8d4b.7343eab3ddf0",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:git-rolling",
+      "shardTag": "cas-91"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "sqlite3",
+      "specifier": "apt:sqlite3@rolling",
+      "semver": "0.0.0-1+6b3666c59faa.4b4d9396cc8d.dbcc52487795",
+      "triplet": "6b3666c59faa.4b4d9396cc8d.dbcc52487795",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:sqlite3-rolling",
+      "shardTag": "cas-c5"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "bash",
+      "specifier": "apt:bash@rolling",
+      "semver": "0.0.0-1+a0f7ea112baa.ba6258ce961c.1d7d605f96a2",
+      "triplet": "a0f7ea112baa.ba6258ce961c.1d7d605f96a2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:bash-rolling",
+      "shardTag": "cas-b9"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "coreutils",
+      "specifier": "apt:coreutils@rolling",
+      "semver": "0.0.0-1+9f36f38a4eb9.0f0971ea0ace.932b17297c9f",
+      "triplet": "9f36f38a4eb9.0f0971ea0ace.932b17297c9f",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:coreutils-rolling",
+      "shardTag": "cas-91"
+    },
+    {
+      "ecosystem": "apt",
+      "name": "iproute2",
+      "specifier": "apt:iproute2@rolling",
+      "semver": "0.0.0-1+c21db493bef3.54e42c1171b9.0967c9c607cc",
+      "triplet": "c21db493bef3.54e42c1171b9.0967c9c607cc",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/apt:iproute2-rolling",
+      "shardTag": "cas-4f"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "hyprland",
+      "specifier": "pacman:hyprland@rolling",
+      "semver": "0.0.0-1+b48310f74bdf.f38ee96fee5a.3c01f6e5847b",
+      "triplet": "b48310f74bdf.f38ee96fee5a.3c01f6e5847b",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:hyprland-rolling",
+      "shardTag": "cas-d4"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "waybar",
+      "specifier": "pacman:waybar@rolling",
+      "semver": "0.0.0-1+8b0d24174b8e.687ca7bb557a.8e27aaecebd4",
+      "triplet": "8b0d24174b8e.687ca7bb557a.8e27aaecebd4",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:waybar-rolling",
+      "shardTag": "cas-b2"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "kitty",
+      "specifier": "pacman:kitty@rolling",
+      "semver": "0.0.0-1+b2b64b6f13a6.deed65abf938.96ed3f516ed5",
+      "triplet": "b2b64b6f13a6.deed65abf938.96ed3f516ed5",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:kitty-rolling",
+      "shardTag": "cas-18"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "mesa",
+      "specifier": "pacman:mesa@rolling",
+      "semver": "0.0.0-1+f0077c574b4e.7b4ed818a5aa.35264e53dbfc",
+      "triplet": "f0077c574b4e.7b4ed818a5aa.35264e53dbfc",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:mesa-rolling",
+      "shardTag": "cas-28"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "vulkan-icd-loader",
+      "specifier": "pacman:vulkan-icd-loader@rolling",
+      "semver": "0.0.0-1+ded7da114595.ed4d7bda56d7.887715759692",
+      "triplet": "ded7da114595.ed4d7bda56d7.887715759692",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:vulkan-icd-loader-rolling",
+      "shardTag": "cas-dc"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "libdrm",
+      "specifier": "pacman:libdrm@rolling",
+      "semver": "0.0.0-1+aad713a96116.3be8176358c9.3ac5e69c7486",
+      "triplet": "aad713a96116.3be8176358c9.3ac5e69c7486",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:libdrm-rolling",
+      "shardTag": "cas-61"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "pipewire",
+      "specifier": "pacman:pipewire@rolling",
+      "semver": "0.0.0-1+d120061f8626.c1f0f0865d31.a3466cca68fc",
+      "triplet": "d120061f8626.c1f0f0865d31.a3466cca68fc",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:pipewire-rolling",
+      "shardTag": "cas-69"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "wlroots",
+      "specifier": "pacman:wlroots@rolling",
+      "semver": "0.0.0-1+6a36476fc510.91e49817f3a8.03c5c3c54d37",
+      "triplet": "6a36476fc510.91e49817f3a8.03c5c3c54d37",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:wlroots-rolling",
+      "shardTag": "cas-aa"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "neovim",
+      "specifier": "pacman:neovim@rolling",
+      "semver": "0.0.0-1+634af78a051c.d9ab9d7d19b2.64df8489d605",
+      "triplet": "634af78a051c.d9ab9d7d19b2.64df8489d605",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:neovim-rolling",
+      "shardTag": "cas-3f"
+    },
+    {
+      "ecosystem": "pacman",
+      "name": "btop",
+      "specifier": "pacman:btop@rolling",
+      "semver": "0.0.0-1+8946df03bf41.2b4f02e57169.94bd7cbfc923",
+      "triplet": "8946df03bf41.2b4f02e57169.94bd7cbfc923",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/pacman:btop-rolling",
+      "shardTag": "cas-4e"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "zlib",
+      "specifier": "vcpkg:zlib@rolling",
+      "semver": "0.0.0-1+006f0f239f1e.c363f84d9eb3.f8f8c1359d39",
+      "triplet": "006f0f239f1e.c363f84d9eb3.f8f8c1359d39",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:zlib-rolling",
+      "shardTag": "cas-70"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "openssl",
+      "specifier": "vcpkg:openssl@rolling",
+      "semver": "0.0.0-1+4b7249953e9d.81f8da522fea.f1d59ea8e294",
+      "triplet": "4b7249953e9d.81f8da522fea.f1d59ea8e294",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:openssl-rolling",
+      "shardTag": "cas-93"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "sqlite3",
+      "specifier": "vcpkg:sqlite3@rolling",
+      "semver": "0.0.0-1+99efd37cf7cd.6269cb331b8a.413ca6957bac",
+      "triplet": "99efd37cf7cd.6269cb331b8a.413ca6957bac",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:sqlite3-rolling",
+      "shardTag": "cas-12"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "curl",
+      "specifier": "vcpkg:curl@rolling",
+      "semver": "0.0.0-1+02141fe84e8d.f3c9f0240da2.d1e5c9a8f51d",
+      "triplet": "02141fe84e8d.f3c9f0240da2.d1e5c9a8f51d",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:curl-rolling",
+      "shardTag": "cas-8b"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "zstd",
+      "specifier": "vcpkg:zstd@rolling",
+      "semver": "0.0.0-1+b59da1f277e7.3ae214fb6165.b724b02e7baa",
+      "triplet": "b59da1f277e7.3ae214fb6165.b724b02e7baa",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:zstd-rolling",
+      "shardTag": "cas-aa"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "lz4",
+      "specifier": "vcpkg:lz4@rolling",
+      "semver": "0.0.0-1+2eaf9ee4b223.71a9527d1e2d.039e2fa3357a",
+      "triplet": "2eaf9ee4b223.71a9527d1e2d.039e2fa3357a",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:lz4-rolling",
+      "shardTag": "cas-62"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "fmt",
+      "specifier": "vcpkg:fmt@rolling",
+      "semver": "0.0.0-1+1430627c1185.c99ed5ab3b83.e9a4891bf25a",
+      "triplet": "1430627c1185.c99ed5ab3b83.e9a4891bf25a",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:fmt-rolling",
+      "shardTag": "cas-0b"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "spdlog",
+      "specifier": "vcpkg:spdlog@rolling",
+      "semver": "0.0.0-1+111549c4ecc4.d7a6f707049e.302042ef5883",
+      "triplet": "111549c4ecc4.d7a6f707049e.302042ef5883",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:spdlog-rolling",
+      "shardTag": "cas-9a"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "nlohmann-json",
+      "specifier": "vcpkg:nlohmann-json@rolling",
+      "semver": "0.0.0-1+59653ca2ff0a.703e9712459f.dcbf9d7b042f",
+      "triplet": "59653ca2ff0a.703e9712459f.dcbf9d7b042f",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:nlohmann-json-rolling",
+      "shardTag": "cas-8f"
+    },
+    {
+      "ecosystem": "vcpkg",
+      "name": "libuv",
+      "specifier": "vcpkg:libuv@rolling",
+      "semver": "0.0.0-1+ac3e6b85e80a.7fa051b88410.3e9f5ed69fa2",
+      "triplet": "ac3e6b85e80a.7fa051b88410.3e9f5ed69fa2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/vcpkg:libuv-rolling",
+      "shardTag": "cas-02"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "Microsoft.PowerShell",
+      "specifier": "winget:Microsoft.PowerShell@rolling",
+      "semver": "0.0.0-1+498fe1f82eab.f1f86c7a7ce3.d062402f3cc8",
+      "triplet": "498fe1f82eab.f1f86c7a7ce3.d062402f3cc8",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:Microsoft.PowerShell-rolling",
+      "shardTag": "cas-ec"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "Git.Git",
+      "specifier": "winget:Git.Git@rolling",
+      "semver": "0.0.0-1+d86ab92769db.c207b895728b.561eaa53648d",
+      "triplet": "d86ab92769db.c207b895728b.561eaa53648d",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:Git.Git-rolling",
+      "shardTag": "cas-f2"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "GitHub.cli",
+      "specifier": "winget:GitHub.cli@rolling",
+      "semver": "0.0.0-1+c94c125af254.d0c3af5c6e29.007768e2b123",
+      "triplet": "c94c125af254.d0c3af5c6e29.007768e2b123",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:GitHub.cli-rolling",
+      "shardTag": "cas-b7"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "OpenJS.NodeJS",
+      "specifier": "winget:OpenJS.NodeJS@rolling",
+      "semver": "0.0.0-1+f9aa99da3976.2f1c725b8c3c.fcf6a06f00af",
+      "triplet": "f9aa99da3976.2f1c725b8c3c.fcf6a06f00af",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:OpenJS.NodeJS-rolling",
+      "shardTag": "cas-43"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "LLVM.LLVM",
+      "specifier": "winget:LLVM.LLVM@rolling",
+      "semver": "0.0.0-1+d0b0db7a9e17.42302ff411a3.6c92470008d2",
+      "triplet": "d0b0db7a9e17.42302ff411a3.6c92470008d2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:LLVM.LLVM-rolling",
+      "shardTag": "cas-2f"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "QEMU.QEMU",
+      "specifier": "winget:QEMU.QEMU@rolling",
+      "semver": "0.0.0-1+20d65d3ef1c8.6c231103a061.b7c623300707",
+      "triplet": "20d65d3ef1c8.6c231103a061.b7c623300707",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:QEMU.QEMU-rolling",
+      "shardTag": "cas-54"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "Kitware.CMake",
+      "specifier": "winget:Kitware.CMake@rolling",
+      "semver": "0.0.0-1+cf07a4aba546.3ccde20a7638.0e2e0260f013",
+      "triplet": "cf07a4aba546.3ccde20a7638.0e2e0260f013",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:Kitware.CMake-rolling",
+      "shardTag": "cas-52"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "Ninja-build.Ninja",
+      "specifier": "winget:Ninja-build.Ninja@rolling",
+      "semver": "0.0.0-1+c9aa409e969b.7023d5ab23a8.8439f681fd59",
+      "triplet": "c9aa409e969b.7023d5ab23a8.8439f681fd59",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:Ninja-build.Ninja-rolling",
+      "shardTag": "cas-81"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "7zip.7zip",
+      "specifier": "winget:7zip.7zip@rolling",
+      "semver": "0.0.0-1+7f5003b2e20c.6444bed473f2.8145c54f656b",
+      "triplet": "7f5003b2e20c.6444bed473f2.8145c54f656b",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:7zip.7zip-rolling",
+      "shardTag": "cas-62"
+    },
+    {
+      "ecosystem": "winget",
+      "name": "Microsoft.WindowsTerminal",
+      "specifier": "winget:Microsoft.WindowsTerminal@rolling",
+      "semver": "0.0.0-1+a10fc0fa941e.fcbc17f9cc29.9b3f44e4d0d5",
+      "triplet": "a10fc0fa941e.fcbc17f9cc29.9b3f44e4d0d5",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/winget:Microsoft.WindowsTerminal-rolling",
+      "shardTag": "cas-1f"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "symfony/console",
+      "specifier": "composer:symfony/console@rolling",
+      "semver": "0.0.0-1+4430ab1c7adf.e5a716d10429.cb1090a4db52",
+      "triplet": "4430ab1c7adf.e5a716d10429.cb1090a4db52",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:symfony-console-rolling",
+      "shardTag": "cas-7c"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "guzzlehttp/guzzle",
+      "specifier": "composer:guzzlehttp/guzzle@rolling",
+      "semver": "0.0.0-1+d38ebe309555.4f87f6ea8d4b.8b81eacc1990",
+      "triplet": "d38ebe309555.4f87f6ea8d4b.8b81eacc1990",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:guzzlehttp-guzzle-rolling",
+      "shardTag": "cas-d8"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "monolog/monolog",
+      "specifier": "composer:monolog/monolog@rolling",
+      "semver": "0.0.0-1+26d8ac76b086.bece1b4c0702.191ea9481eba",
+      "triplet": "26d8ac76b086.bece1b4c0702.191ea9481eba",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:monolog-monolog-rolling",
+      "shardTag": "cas-3d"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "psr/log",
+      "specifier": "composer:psr/log@rolling",
+      "semver": "0.0.0-1+189b74d8c5a1.40780fee07dc.2abe32ef87a2",
+      "triplet": "189b74d8c5a1.40780fee07dc.2abe32ef87a2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:psr-log-rolling",
+      "shardTag": "cas-c2"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "psr/http-message",
+      "specifier": "composer:psr/http-message@rolling",
+      "semver": "0.0.0-1+ec481b9ab3ac.d29af5f43e18.405f86bc63d2",
+      "triplet": "ec481b9ab3ac.d29af5f43e18.405f86bc63d2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:psr-http-message-rolling",
+      "shardTag": "cas-32"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "phpunit/phpunit",
+      "specifier": "composer:phpunit/phpunit@rolling",
+      "semver": "0.0.0-1+80f679b7927e.cbfe09ef84c5.76c10354ba75",
+      "triplet": "80f679b7927e.cbfe09ef84c5.76c10354ba75",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:phpunit-phpunit-rolling",
+      "shardTag": "cas-b3"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "vlucas/phpdotenv",
+      "specifier": "composer:vlucas/phpdotenv@rolling",
+      "semver": "0.0.0-1+7912da7838eb.2f85b84bd567.06913c87c59a",
+      "triplet": "7912da7838eb.2f85b84bd567.06913c87c59a",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:vlucas-phpdotenv-rolling",
+      "shardTag": "cas-88"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "nesbot/carbon",
+      "specifier": "composer:nesbot/carbon@rolling",
+      "semver": "0.0.0-1+9b4cb4415b96.8d5791182920.b155d91a853c",
+      "triplet": "9b4cb4415b96.8d5791182920.b155d91a853c",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:nesbot-carbon-rolling",
+      "shardTag": "cas-15"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "nikic/php-parser",
+      "specifier": "composer:nikic/php-parser@rolling",
+      "semver": "0.0.0-1+892d32e71844.b57f3dc1ed0f.c5b747a8ecb1",
+      "triplet": "892d32e71844.b57f3dc1ed0f.c5b747a8ecb1",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:nikic-php-parser-rolling",
+      "shardTag": "cas-a1"
+    },
+    {
+      "ecosystem": "composer",
+      "name": "wordpress/core",
+      "specifier": "composer:wordpress/core@rolling",
+      "semver": "0.0.0-1+f3ca3b018884.dad2044e8e0b.955ed7138793",
+      "triplet": "f3ca3b018884.dad2044e8e0b.955ed7138793",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/composer:wordpress-core-rolling",
+      "shardTag": "cas-1d"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "rake",
+      "specifier": "gem:rake@rolling",
+      "semver": "0.0.0-1+5034c0b953d1.731b4f362231.f8ea905ffae1",
+      "triplet": "5034c0b953d1.731b4f362231.f8ea905ffae1",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:rake-rolling",
+      "shardTag": "cas-ba"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "bundler",
+      "specifier": "gem:bundler@rolling",
+      "semver": "0.0.0-1+e83599f2de5c.4284deee1e63.c7077ac0fd1d",
+      "triplet": "e83599f2de5c.4284deee1e63.c7077ac0fd1d",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:bundler-rolling",
+      "shardTag": "cas-f4"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "rack",
+      "specifier": "gem:rack@rolling",
+      "semver": "0.0.0-1+67b4b17d72d7.72e524589308.473c1d50fedc",
+      "triplet": "67b4b17d72d7.72e524589308.473c1d50fedc",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:rack-rolling",
+      "shardTag": "cas-92"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "json",
+      "specifier": "gem:json@rolling",
+      "semver": "0.0.0-1+b4f637d9dbd0.bfb0b8f650f3.28ed71287bb0",
+      "triplet": "b4f637d9dbd0.bfb0b8f650f3.28ed71287bb0",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:json-rolling",
+      "shardTag": "cas-1a"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "minitest",
+      "specifier": "gem:minitest@rolling",
+      "semver": "0.0.0-1+4cf23012c498.09a3a5302e73.4ca9cfe90305",
+      "triplet": "4cf23012c498.09a3a5302e73.4ca9cfe90305",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:minitest-rolling",
+      "shardTag": "cas-8c"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "nokogiri",
+      "specifier": "gem:nokogiri@rolling",
+      "semver": "0.0.0-1+67a5a4dfb253.b47812d5a611.a31a65e60eb1",
+      "triplet": "67a5a4dfb253.b47812d5a611.a31a65e60eb1",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:nokogiri-rolling",
+      "shardTag": "cas-c9"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "activesupport",
+      "specifier": "gem:activesupport@rolling",
+      "semver": "0.0.0-1+ed0d5ce105d0.4632849216c7.50e69a9a7624",
+      "triplet": "ed0d5ce105d0.4632849216c7.50e69a9a7624",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:activesupport-rolling",
+      "shardTag": "cas-76"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "thor",
+      "specifier": "gem:thor@rolling",
+      "semver": "0.0.0-1+e77fbac2c513.c1313ad9e6cc.92898159f36c",
+      "triplet": "e77fbac2c513.c1313ad9e6cc.92898159f36c",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:thor-rolling",
+      "shardTag": "cas-fc"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "faraday",
+      "specifier": "gem:faraday@rolling",
+      "semver": "0.0.0-1+d59b420b7717.2de60e5e09aa.c34386627aa2",
+      "triplet": "d59b420b7717.2de60e5e09aa.c34386627aa2",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:faraday-rolling",
+      "shardTag": "cas-ab"
+    },
+    {
+      "ecosystem": "gem",
+      "name": "rspec",
+      "specifier": "gem:rspec@rolling",
+      "semver": "0.0.0-1+e2f21000ea18.87f758d9469e.519736ae33c6",
+      "triplet": "e2f21000ea18.87f758d9469e.519736ae33c6",
+      "ociRef": "ghcr.io/awesome-os/awesome-oci/gem:rspec-rolling",
+      "shardTag": "cas-78"
+    }
+  ]
+}
