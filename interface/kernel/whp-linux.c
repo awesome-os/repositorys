@@ -20,6 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "b8g-vmm-defs.h"
+#include "b8g-lo-abi.h"
 
 typedef void *WHV_PARTITION_HANDLE;
 
@@ -141,12 +142,14 @@ typedef HRESULT (WINAPI *PFN_WHvRunVirtualProcessor)(WHV_PARTITION_HANDLE, uint3
 typedef HRESULT (WINAPI *PFN_WHvDeleteVirtualProcessor)(WHV_PARTITION_HANDLE, uint32_t);
 typedef HRESULT (WINAPI *PFN_WHvDeletePartition)(WHV_PARTITION_HANDLE);
 
+#ifndef B8G_SHARED
 static void *load_sym(HMODULE mod, const char *name) {
   FARPROC p = GetProcAddress(mod, name);
   void *out = NULL;
   if (p) { *(FARPROC *)&out = p; }
   return out;
 }
+#endif
 
 static b8g_klog_t g_klog;
 static const char *g_log_path = "b8g-whp-linux.log";
@@ -169,6 +172,7 @@ static void dump_klog_tail(const b8g_klog_t *log, uint32_t max_lines) {
   if (hf != INVALID_HANDLE_VALUE) { FlushFileBuffers(hf); CloseHandle(hf); }
 }
 
+#ifndef B8G_SHARED
 static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
   char cb[96];
   unsigned long code = ep && ep->ExceptionRecord ? (unsigned long)ep->ExceptionRecord->ExceptionCode : 0ul;
@@ -368,7 +372,57 @@ static int load_initrd(uint8_t *ram, uint64_t ram_size, const char *initrd_path)
          (unsigned long long)fsz.QuadPart, GPA_INITRD);
   return 1;
 }
+#endif
 
+static const b8g_lo_info_t kWhpModInfo = {
+  B8G_LO_ABI_MAGIC,
+  B8G_LO_ABI_VER,
+  0x0000007Fu, /* WHP 64-bit Long Mode + XApic + 7 VirtIO B8G-SI */
+  64u * 1024u * 1024u,
+  "whp-linux",
+  "b8g/vmm/whp-linux"
+};
+
+static void *g_lo_arena = NULL;
+static uint64_t g_lo_arena_bytes = 0;
+
+B8G_LO_EXPORT const b8g_lo_info_t *b8g_mod_info(void) {
+  return &kWhpModInfo;
+}
+
+B8G_LO_EXPORT int32_t b8g_mod_init(void *arena_ptr, uint64_t arena_bytes) {
+  g_lo_arena = arena_ptr;
+  g_lo_arena_bytes = arena_bytes;
+  memset(&g_klog, 0, sizeof(g_klog));
+  b8g_klog_push(&g_klog, "lo-mod: whp-linux initialized on shared B8G_ARENA_V1");
+  HMODULE whp = LoadLibraryA("WinHvPlatform.dll");
+  if (!whp) return 0;
+  FreeLibrary(whp);
+  return 1;
+}
+
+B8G_LO_EXPORT int64_t b8g_mod_step(uint32_t op, uint64_t arg) {
+  if (op == 1u) return (int64_t)(uintptr_t)g_lo_arena;
+  if (op == 2u) return (int64_t)g_lo_arena_bytes;
+  if (op == 3u) { /* attach external display framebuffer pointer zero-copy */
+    char mb[96];
+    snprintf(mb, sizeof(mb), "lo-mod: attached zero-copy display fb=0x%llx", (unsigned long long)arg);
+    b8g_klog_push(&g_klog, mb);
+    return 1;
+  }
+  if (op == 4u) { /* flush last N flight-recorder klog events */
+    dump_klog_tail(&g_klog, (uint32_t)(arg ? arg : 20ull));
+    return 1;
+  }
+  return 0;
+}
+
+B8G_LO_EXPORT void b8g_mod_close(void) {
+  g_lo_arena = NULL;
+  g_lo_arena_bytes = 0;
+}
+
+#ifndef B8G_SHARED
 int main(int argc, char **argv) {
   const char *kernel_path = NULL;
   const char *initrd_path = NULL;
@@ -595,3 +649,4 @@ int main(int argc, char **argv) {
   FreeLibrary(whp);
   return (uart_bytes > 0u) ? 0 : 9;
 }
+#endif

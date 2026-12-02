@@ -34,6 +34,7 @@
       "id": "b8g-vmm-whp",
       "ociRef": "b8g/vmm/whp-linux",
       "artifact": "compiler/out/boot/whp-linux.exe",
+      "loModule": "compiler/out/boot/whp-linux.dll",
       "sizeMB": 0.14,
       "replaces": {
         "arch": ["qemu-full", "qemu-desktop", "libvirt"],
@@ -46,6 +47,7 @@
       "id": "b8g-display-sectium",
       "ociRef": "b8g/display/sectium",
       "artifact": "compiler/out/boot/b8g-display-win32.exe",
+      "loModule": "compiler/out/boot/b8g-display-win32.dll",
       "sizeMB": 0.22,
       "replaces": {
         "arch": ["chromium", "electron", "ghostty", "alacritty", "kitty", "xterm", "mesa-llvmpipe"],

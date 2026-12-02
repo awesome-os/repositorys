@@ -25,6 +25,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "b8g-fb.h"
+#include "b8g-lo-abi.h"
 
 #define B8G_WIN_W 1024u
 #define B8G_WIN_H 640u
@@ -57,8 +58,10 @@ static int g_has_console_backup = 0;
 static b8g_fb_t g_fb;
 static CRITICAL_SECTION g_lock;
 static HWND g_hwnd = NULL;
+#ifndef B8G_SHARED
 static const char *g_shot_path = "compiler\\out\\boot\\omarchy-desktop.bmp";
 static int g_auto_shot = 0;
+#endif
 static int g_theme_idx = 0;
 static int g_active_ws = 1; /* 1..3 */
 static int g_menu_open = 0;
@@ -434,6 +437,7 @@ static void feed_host_bytes(const char *buf, DWORD len) {
   }
 }
 
+#ifndef B8G_SHARED
 static DWORD WINAPI stdin_reader_thread(LPVOID param) {
   (void)param;
   HANDLE hin = GetStdHandle(STD_INPUT_HANDLE);
@@ -596,7 +600,70 @@ static LRESULT CALLBACK b8g_wnd_proc(HWND hwnd, UINT msg, WPARAM wp, LPARAM lp) 
   }
   return DefWindowProcA(hwnd, msg, wp, lp);
 }
+#endif
 
+static const b8g_lo_info_t kDisplayModInfo = {
+  B8G_LO_ABI_MAGIC,
+  B8G_LO_ABI_VER,
+  0x0000003Fu, /* VT100..VMM-VirtIO + 24-bit RGBA + Kitty APC */
+  B8G_WIN_W * B8G_WIN_H * 4u,
+  "b8g-display-win32",
+  "b8g/display/sectium"
+};
+
+B8G_LO_EXPORT const b8g_lo_info_t *b8g_mod_info(void) {
+  return &kDisplayModInfo;
+}
+
+B8G_LO_EXPORT int32_t b8g_mod_init(void *arena_ptr, uint64_t arena_bytes) {
+  (void)arena_ptr;
+  (void)arena_bytes;
+  InitializeCriticalSection(&g_lock);
+  draw_desktop_compositor(0);
+  volatile uint32_t *tile_base = (volatile uint32_t *)(g_pixels + (size_t)76u * B8G_WIN_W + 22u);
+  b8g_fb_init(&g_fb, tile_base, 656u, 540u, B8G_WIN_W, 1u);
+  g_fb.bg_rgb = kThemes[g_theme_idx].panel_bg;
+  b8g_fb_clear(&g_fb);
+  save_console_tile();
+  return 1;
+}
+
+B8G_LO_EXPORT int64_t b8g_mod_step(uint32_t op, uint64_t arg) {
+  if (op == 1u) { /* op=1: return raw 1024x640 BGRX framebuffer pointer in RAM */
+    return (int64_t)(uintptr_t)g_pixels;
+  }
+  if (op == 2u && arg != 0ull) { /* op=2: write ANSI/Kitty string directly into g_fb */
+    EnterCriticalSection(&g_lock);
+    b8g_fb_write(&g_fb, (const char *)(uintptr_t)arg);
+    LeaveCriticalSection(&g_lock);
+    return 1;
+  }
+  if (op == 3u) { /* op=3: cycle Omarchy theme in RAM */
+    EnterCriticalSection(&g_lock);
+    g_theme_idx = (int)(arg % 5ull);
+    g_fb.bg_rgb = kThemes[g_theme_idx].panel_bg;
+    draw_desktop_compositor(1);
+    LeaveCriticalSection(&g_lock);
+    return g_theme_idx;
+  }
+  if (op == 4u && arg != 0ull) { /* op=4: save lossless BMP screenshot from RAM */
+    return (int64_t)save_bmp_screenshot((const char *)(uintptr_t)arg);
+  }
+  if (op == 5u && arg != 0ull) { /* op=5: feed host ANSI/OSC control bytes */
+    const char *s = (const char *)(uintptr_t)arg;
+    EnterCriticalSection(&g_lock);
+    feed_host_bytes(s, (DWORD)strlen(s));
+    LeaveCriticalSection(&g_lock);
+    return 1;
+  }
+  return 0;
+}
+
+B8G_LO_EXPORT void b8g_mod_close(void) {
+  DeleteCriticalSection(&g_lock);
+}
+
+#ifndef B8G_SHARED
 int main(int argc, char **argv) {
   const char *title = "AwesomeOs — Omarchy Desktop (24-bit RGBA Win32 Native)";
   int smoke = 0;
@@ -656,3 +723,4 @@ int main(int argc, char **argv) {
   DeleteCriticalSection(&g_lock);
   return 0;
 }
+#endif
