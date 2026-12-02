@@ -7,7 +7,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include "b8g-vmm-defs.h"
 #include "b8g-lo-abi.h"
 
 typedef void *VkInstance;

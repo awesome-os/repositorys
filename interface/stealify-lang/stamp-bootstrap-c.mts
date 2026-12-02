@@ -661,6 +661,53 @@ function generateReadmeMd(
   ].join('\n');
 }
 
+/* --- Unified single-file bootstrap-c/include/b8g-bootstrap.h --- */
+function stripPragma(src: string): string {
+  return src.replace(/^#pragma once\r?\n/gm, '').trim();
+}
+
+function generateBootstrapH(
+  constsHash: string,
+  displayHash: string,
+  abiSchemaHash: string,
+  stamperHash: string,
+): string {
+  return [
+    banner('interface/stealify-lang/{constants,display-tables,abi-schema,stamp-bootstrap-c}.mts', `${constsHash.slice(0, 8)}${stamperHash.slice(0, 8)}`),
+    '/* Single-file consolidated bootstrap header (replaces 7 legacy headers).',
+    ' * Define B8G_BOOTSTRAP_WANT_ISA, B8G_BOOTSTRAP_WANT_FB, or B8G_BOOTSTRAP_WANT_LATTICE',
+    ' * before #include to opt into those freestanding tables/evaluators. */',
+    '',
+    '#ifndef B8G_BOOTSTRAP_CONSTS_DONE',
+    '#define B8G_BOOTSTRAP_CONSTS_DONE 1',
+    stripPragma(generateConstsH(constsHash)),
+    '#endif /* B8G_BOOTSTRAP_CONSTS_DONE */',
+    '',
+    '#if defined(B8G_BOOTSTRAP_WANT_ISA) && !defined(B8G_BOOTSTRAP_ISA_DONE)',
+    '#define B8G_BOOTSTRAP_ISA_DONE 1',
+    stripPragma(generateIsaOpsH(constsHash)),
+    '#endif /* B8G_BOOTSTRAP_ISA_DONE */',
+    '',
+    '#if defined(B8G_BOOTSTRAP_WANT_FB) && !defined(B8G_BOOTSTRAP_FB_DONE)',
+    '#define B8G_BOOTSTRAP_FB_DONE 1',
+    stripPragma(generateFbTablesH(displayHash)),
+    '#endif /* B8G_BOOTSTRAP_FB_DONE */',
+    '',
+    '#if defined(B8G_BOOTSTRAP_WANT_LATTICE) && !defined(B8G_BOOTSTRAP_LATTICE_DONE)',
+    '#define B8G_BOOTSTRAP_LATTICE_DONE 1',
+    stripPragma(generatePolicyEvalH(stamperHash)),
+    '',
+    stripPragma(generateLatticeTablesH(stamperHash)),
+    '#endif /* B8G_BOOTSTRAP_LATTICE_DONE */',
+    '',
+    '#if defined(B8G_BOOTSTRAP_WANT_ABI_TYPES) && !defined(B8G_BOOTSTRAP_ABI_TYPES_DONE)',
+    '#define B8G_BOOTSTRAP_ABI_TYPES_DONE 1',
+    stripPragma(generateAbiTypesH(abiSchemaHash)),
+    '#endif /* B8G_BOOTSTRAP_ABI_TYPES_DONE */',
+    '',
+  ].join('\n');
+}
+
 /* --- Main --- */
 const constsHash = sha512Short('interface/stealify-lang/constants.mts');
 const displayHash = sha512Short('interface/stealify-lang/display-tables.mts');
@@ -668,12 +715,7 @@ const abiSchemaHash = sha512Short('interface/stealify-lang/abi-schema.mts');
 const stamperHash = sha512Short('interface/stealify-lang/stamp-bootstrap-c.mts');
 
 const outputs: ReadonlyArray<readonly [string, string]> = [
-  ['include/b8g-consts.h', generateConstsH(constsHash)],
-  ['include/b8g-isa-ops.h', generateIsaOpsH(constsHash)],
-  ['include/b8g-lattice-tables.h', generateLatticeTablesH(stamperHash)],
-  ['include/b8g-fb-tables.h', generateFbTablesH(displayHash)],
-  ['include/b8g-abi-types.h', generateAbiTypesH(abiSchemaHash)],
-  ['include/b8g-lattice-eval.h', generatePolicyEvalH(stamperHash)],
+  ['include/b8g-bootstrap.h', generateBootstrapH(constsHash, displayHash, abiSchemaHash, stamperHash)],
   ['README.md', generateReadmeMd(constsHash, displayHash, abiSchemaHash, stamperHash)],
 ];
 

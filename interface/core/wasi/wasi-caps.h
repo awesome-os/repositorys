@@ -9,7 +9,6 @@
 #pragma once
 
 #include "b8g-si.h"
-#include "b8g-consts.h"
 
 #ifdef __cplusplus
 extern "C" {

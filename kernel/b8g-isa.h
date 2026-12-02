@@ -18,7 +18,8 @@
 extern "C" {
 #endif
 
-#include "../bootstrap-c/include/b8g-isa-ops.h"
+#define B8G_BOOTSTRAP_WANT_ISA 1
+#include "../bootstrap-c/include/b8g-bootstrap.h"
 
 static inline uint32_t b8g_insn(uint32_t op, uint32_t rd, uint32_t ra,
                                 uint32_t rb, uint32_t imm14) {

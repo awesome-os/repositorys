@@ -39,7 +39,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "../sysroot/include/b8g-consts.h"
+#include "../bootstrap-c/include/b8g-bootstrap.h"
 
 /* ========================================================================== */
 /* 0. Export / visibility                                                     */

@@ -10,11 +10,11 @@
 | :--- | :--- | :--- |
 | `bootstrap-c/include/b8g-consts.h` | `interface/stealify-lang/constants.mts` | `sha512:7e7364424d5efc33` |
 | `bootstrap-c/include/b8g-isa-ops.h` | `interface/stealify-lang/constants.mts` | `sha512:7e7364424d5efc33` |
-| `bootstrap-c/include/b8g-lattice-tables.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:533a7ff5c47df796` |
+| `bootstrap-c/include/b8g-lattice-tables.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:983174851033f8ef` |
 | `bootstrap-c/include/b8g-fb-tables.h` | `interface/stealify-lang/display-tables.mts` | `sha512:3fc9e69e87cd0eef` |
 | `bootstrap-c/include/b8g-abi-types.h` | `interface/stealify-lang/abi-schema.mts` | `sha512:4968fc7a36bfa756` |
-| `bootstrap-c/include/b8g-lattice-eval.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:533a7ff5c47df796` |
-| `bootstrap-c/README.md` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:533a7ff5c47df796` |
+| `bootstrap-c/include/b8g-lattice-eval.h` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:983174851033f8ef` |
+| `bootstrap-c/README.md` | `interface/stealify-lang/stamp-bootstrap-c.mts` | `sha512:983174851033f8ef` |
 
 ## Drift Verification & Re-stamping
 

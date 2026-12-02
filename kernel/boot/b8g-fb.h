@@ -13,7 +13,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include "../../bootstrap-c/include/b8g-fb-tables.h"
+#define B8G_BOOTSTRAP_WANT_FB 1
+#include "../../bootstrap-c/include/b8g-bootstrap.h"
 
 enum {
   B8G_FB_ESC_NORMAL    = 0u,
