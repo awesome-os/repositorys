@@ -84,6 +84,7 @@
       "id": "stealifylang-runtime",
       "ociRef": "b8g/runtime/stealifylang",
       "artifact": "interface/stealify-lang/global-env.mts",
+      "loModule": "compiler/out/boot/b8g-wasi.dll",
       "sizeMB": 0.12,
       "replaces": {
         "arch": ["nodejs", "npm", "python", "python-pip", "man-db", "texinfo"],
