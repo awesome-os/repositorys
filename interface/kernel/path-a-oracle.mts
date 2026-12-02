@@ -170,7 +170,7 @@ function buildQemuArgs(ramMb: number, cpus: number, gpuMode: 'virgl' | 'venus' |
 
   if (gpuMode === 'sw') {
     base.push(
-      '-cpu', 'qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes',
+      '-cpu', 'host',
       '-vga', 'none',
       '-device', 'virtio-gpu-pci,id=gpu0',
       '-display', 'sdl,gl=off,show-cursor=off',
@@ -213,7 +213,7 @@ const doFetch = args.includes('--fetch');
 const doBoot = args.includes('--boot');
 let ramMb = 4096;
 let cpus = 4;
-let gpuMode: 'virgl' | 'venus' | 'sw' = 'virgl';
+let gpuMode: 'virgl' | 'venus' | 'sw' = 'sw';
 
 for (const a of args) {
   if (a.startsWith('--ram=')) ramMb = Math.max(2048, Number(a.slice(6)) || 4096);
@@ -261,5 +261,5 @@ if (doBoot) {
   console.log(`  [${existsSync(ROOTFS_RAW) ? 'READY  ' : 'PENDING'}] rootfs : ${ROOTFS_RAW}`);
   console.log('[path-a-oracle] Next:');
   console.log('  1. node interface/kernel/path-a-oracle.mts --fetch');
-  console.log('  2. node interface/kernel/path-a-oracle.mts --boot --gpu=virgl');
+  console.log('  2. node interface/kernel/path-a-oracle.mts --boot');
 }
