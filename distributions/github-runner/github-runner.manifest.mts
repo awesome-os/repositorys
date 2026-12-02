@@ -38,6 +38,7 @@ export interface GithubRunnerManifest {
     readonly uefiLiveImg: 'compiler/out/sectium-linux/awesome-os-live-x86_64.img';
     readonly netbootRepo: 'https://github.com/awesome-os/cas-netboot.git';
     readonly ociRegistry: 'ghcr.io/awesome-os/awesome-oci';
+    readonly dockerImagesRepo: 'https://github.com/dockerimages/awesome-os.git';
     readonly containers: readonly string[];
   };
   readonly hilTransport: {
@@ -92,16 +93,18 @@ export function resolveGithubRunnerManifest(): GithubRunnerManifest {
       uefiLiveImg: 'compiler/out/sectium-linux/awesome-os-live-x86_64.img',
       netbootRepo: 'https://github.com/awesome-os/cas-netboot.git',
       ociRegistry: 'ghcr.io/awesome-os/awesome-oci',
+      dockerImagesRepo: 'https://github.com/dockerimages/awesome-os.git',
       containers: [
-        'ghcr.io/awesome-os/holo-e2e-runner:latest',
-        'ghcr.io/awesome-os/holo-e2e-lite:latest',
-        'ghcr.io/awesome-os/holo-cpp:latest',
-        'ghcr.io/awesome-os/holo-node:latest',
-        'ghcr.io/awesome-os/holo-py:latest',
-        'ghcr.io/awesome-os/holo-jvm:latest',
-        'ghcr.io/awesome-os/holo-php:latest',
-        'ghcr.io/awesome-os/holo-ruby:latest',
-        'ghcr.io/awesome-os/t2linux:latest',
+        'ghcr.io/dockerimages/github-runner:latest',
+        'ghcr.io/dockerimages/holo-e2e-runner:latest',
+        'ghcr.io/dockerimages/holo-e2e-lite:latest',
+        'ghcr.io/dockerimages/holo-cpp:latest',
+        'ghcr.io/dockerimages/holo-node:latest',
+        'ghcr.io/dockerimages/holo-py:latest',
+        'ghcr.io/dockerimages/holo-jvm:latest',
+        'ghcr.io/dockerimages/holo-php:latest',
+        'ghcr.io/dockerimages/holo-ruby:latest',
+        'ghcr.io/dockerimages/t2linux:latest',
       ],
     },
     hilTransport: {
