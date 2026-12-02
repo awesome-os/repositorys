@@ -19,7 +19,16 @@
  *   node interface/stealify-lang/blast-triplet.mts --selftest
  *   node interface/stealify-lang/blast-triplet.mts [--functions] [--dedup] <file1.c> [file2.c ...]
  */
-import { readFileSync, resolve, sha512Hex } from './host-node.mts';
+import {
+  dirOf,
+  existsSync,
+  join,
+  mkdirSync,
+  readFileSync,
+  resolve,
+  sha512Hex,
+  writeFileSync,
+} from './host-node.mts';
 
 export type BlastLevel = 'NOOP' | 'LEAF_PATCH' | 'UNIT_RECOMPILE' | 'FULL_CASCADE';
 
@@ -226,11 +235,53 @@ export function computeFunctionTriplets(source: string): FunctionTriplet[] {
 const args = process.argv.slice(2);
 const showFuncs = args.includes('--functions');
 const showDedup = args.includes('--dedup');
+const emitCasSymbols = args.includes('--emit-cas-symbols');
+const lookupArg = args.find((a) => a.startsWith('--lookup='));
 const callTreeArg = args.find((a) => a === '--call-tree' || a.startsWith('--call-tree='));
 const callTreeRoot = callTreeArg && callTreeArg.includes('=') ? callTreeArg.slice(12) : '';
 const files = args.filter((a) => !a.startsWith('--'));
+const SYMBOLS_PATH = join(resolve(dirOf(import.meta.url), '..', '..'), '.awesome-oci', 'symbols', 'symbol-graph.json');
 
-if (args.includes('--selftest')) {
+interface CasSymbolRecord {
+  readonly srcHash: string;
+  readonly astHash: string;
+  readonly abiHash: string;
+  readonly version: string;
+  readonly name: string;
+  readonly signature: string;
+  readonly bodyBytes: number;
+  readonly calls: readonly string[];
+  readonly calledBy: string[];
+  readonly locations: string[];
+}
+
+if (lookupArg) {
+  const q = lookupArg.slice(9);
+  if (!existsSync(SYMBOLS_PATH)) {
+    console.error('[blast-triplet] No symbol graph yet. Run with --emit-cas-symbols <files...> first.');
+    process.exit(1);
+  }
+  const graph = JSON.parse(readFileSync(SYMBOLS_PATH, 'utf8') as string) as {
+    uniqueSymbols: number;
+    totalOccurrences: number;
+    dedupSavedBytes: number;
+    symbols: Record<string, CasSymbolRecord>;
+  };
+  const matches = Object.values(graph.symbols).filter(
+    (s) => s.name === q || s.srcHash.startsWith(q) || s.version.startsWith(q),
+  );
+  if (matches.length === 0) {
+    console.error(`[blast-triplet] Symbol '${q}' not found in ${SYMBOLS_PATH}`);
+    process.exit(1);
+  }
+  for (const m of matches) {
+    console.log(`[cas-symbol] ${m.name}()  version=${m.version}  size=${m.bodyBytes}B`);
+    console.log(`  sig       : ${m.signature}`);
+    console.log(`  locations : ${m.locations.join(', ')}`);
+    console.log(`  calls     : [${m.calls.join(', ')}]`);
+    console.log(`  calledBy  : [${m.calledBy.join(', ')}]`);
+  }
+} else if (args.includes('--selftest')) {
   const base = `
     #define B8G_VER 1
     typedef struct { uint32_t x; } pt_t;
@@ -346,5 +397,60 @@ if (args.includes('--selftest')) {
       const dead = [...defined].filter((n) => !visited.has(n));
       console.log(`[blast-triplet] tree-shake: reachable=${visited.size}/${defined.size}, shakeable=${dead.length} (${dead.slice(0, 8).join(', ')}${dead.length > 8 ? ', ...' : ''})`);
     }
+  }
+
+  if (emitCasSymbols) {
+    const symbols: Record<string, CasSymbolRecord> = {};
+    const byName = new Map<string, CasSymbolRecord>();
+    let totalOccurrences = 0;
+    let dedupSavedBytes = 0;
+
+    for (const [srcHash, list] of bySrc) {
+      totalOccurrences += list.length;
+      if (list.length > 1) dedupSavedBytes += list[0].fn.bodyBytes * (list.length - 1);
+      const first = list[0].fn;
+      const rec: CasSymbolRecord = {
+        srcHash,
+        astHash: first.triplet.ast,
+        abiHash: first.triplet.abi,
+        version: first.triplet.version,
+        name: first.name,
+        signature: first.signature,
+        bodyBytes: first.bodyBytes,
+        calls: first.calls,
+        calledBy: [],
+        locations: list.map((x) => `${x.file}:${x.fn.name}`),
+      };
+      symbols[srcHash.slice(0, 16)] = rec;
+      byName.set(first.name, rec);
+    }
+
+    for (const rec of Object.values(symbols)) {
+      for (const callee of rec.calls) {
+        const target = byName.get(callee);
+        if (target && !target.calledBy.includes(rec.name)) {
+          target.calledBy.push(rec.name);
+        }
+      }
+    }
+
+    mkdirSync(resolve(SYMBOLS_PATH, '..'), { recursive: true });
+    writeFileSync(
+      SYMBOLS_PATH,
+      JSON.stringify({
+        schemaVersion: 1,
+        generatedAt: new Date().toISOString(),
+        filesScanned: files.length,
+        totalOccurrences,
+        uniqueSymbols: Object.keys(symbols).length,
+        dedupSavedBytes,
+        symbols,
+      }, null, 2),
+      'utf8',
+    );
+    console.log(
+      `\n[cas-symbols] EMITTED ${SYMBOLS_PATH} ` +
+      `(files=${files.length}, unique=${Object.keys(symbols).length}/${totalOccurrences}, dedupSaved=${dedupSavedBytes}B)`,
+    );
   }
 }
