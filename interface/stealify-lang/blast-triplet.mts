@@ -145,6 +145,7 @@ export interface FunctionTriplet {
   readonly signature: string;
   readonly triplet: BlastTriplet;
   readonly bodyBytes: number;
+  readonly calls: readonly string[];
 }
 
 export function classifyBlastCascade(prev: BlastTriplet, next: BlastTriplet): BlastLevel {
@@ -154,7 +155,21 @@ export function classifyBlastCascade(prev: BlastTriplet, next: BlastTriplet): Bl
   return 'NOOP';
 }
 
-/** Extract top-level C/C++ functions and compute an independent `<abi.ast.src>` triplet per function. */
+const C_KEYWORDS = new Set([
+  'if', 'for', 'while', 'switch', 'return', 'sizeof', 'typeof', 'alignof',
+  'catch', 'static_assert', 'defined',
+]);
+
+function extractCalls(body: string, selfName: string): string[] {
+  const found = new Set<string>();
+  const re = /\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(body)) !== null) {
+    const id = m[1];
+    if (!C_KEYWORDS.has(id) && id !== selfName) found.add(id);
+  }
+  return [...found].sort();
+}
 export function computeFunctionTriplets(source: string): FunctionTriplet[] {
   const clean = stripComments(source);
   const out: FunctionTriplet[] = [];
@@ -192,6 +207,7 @@ export function computeFunctionTriplets(source: string): FunctionTriplet[] {
             name,
             signature: sigRaw,
             bodyBytes: bodyRaw.length,
+            calls: extractCalls(bodyRaw, name),
             triplet: { abi, ast, src, version: `${abi.slice(0, 12)}.${ast.slice(0, 12)}.${src.slice(0, 12)}` },
           });
         }
@@ -210,6 +226,8 @@ export function computeFunctionTriplets(source: string): FunctionTriplet[] {
 const args = process.argv.slice(2);
 const showFuncs = args.includes('--functions');
 const showDedup = args.includes('--dedup');
+const callTreeArg = args.find((a) => a === '--call-tree' || a.startsWith('--call-tree='));
+const callTreeRoot = callTreeArg && callTreeArg.includes('=') ? callTreeArg.slice(12) : '';
 const files = args.filter((a) => !a.startsWith('--'));
 
 if (args.includes('--selftest')) {
@@ -291,5 +309,42 @@ if (args.includes('--selftest')) {
       }
     }
     console.log(`[blast-triplet] summary: ${exactGroups} exact-duplicate group(s), ${astGroups} structural AST-twin group(s)`);
+  }
+
+  if (callTreeArg) {
+    const allFns = new Map<string, FunctionTriplet>();
+    for (const list of bySrc.values()) {
+      for (const { fn } of list) allFns.set(fn.name, fn);
+    }
+    const defined = new Set(allFns.keys());
+    const roots = callTreeRoot ? [callTreeRoot] : [...defined];
+    const visited = new Set<string>();
+
+    const printTree = (name: string, indent: string, stack: Set<string>): void => {
+      const fn = allFns.get(name);
+      if (!fn) return;
+      visited.add(name);
+      const internalCalls = fn.calls.filter((c) => defined.has(c));
+      const extCount = fn.calls.length - internalCalls.length;
+      console.log(`${indent}${name}() [${fn.triplet.version.slice(0, 12)}] (internal=${internalCalls.length}, extern=${extCount})`);
+      for (const callee of internalCalls) {
+        if (stack.has(callee)) {
+          console.log(`${indent}  -> ${callee}() [cycle]`);
+        } else {
+          stack.add(callee);
+          printTree(callee, `${indent}  -> `, stack);
+          stack.delete(callee);
+        }
+      }
+    };
+
+    console.log(`\n[blast-triplet] === Static Call Tree${callTreeRoot ? ` (root=${callTreeRoot})` : ''} ===`);
+    for (const r of roots) {
+      if (allFns.has(r)) printTree(r, '  ', new Set([r]));
+    }
+    if (callTreeRoot) {
+      const dead = [...defined].filter((n) => !visited.has(n));
+      console.log(`[blast-triplet] tree-shake: reachable=${visited.size}/${defined.size}, shakeable=${dead.length} (${dead.slice(0, 8).join(', ')}${dead.length > 8 ? ', ...' : ''})`);
+    }
   }
 }
