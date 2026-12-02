@@ -159,6 +159,56 @@ export function siIngestBytes(uri: string, resolvedUrl: string, rawBytes: Uint8A
   return record;
 }
 
+export interface DocBlockRecord extends IngestRecord {
+  readonly blockIndex: number;
+  readonly lang: string;
+  readonly lineStart: number;
+}
+
+/**
+ * Ingest every fenced code block (```lang ... ```) in a Markdown/Notebook file
+ * into `.awesome-oci/blobs/sha512/` with its own deterministic BlastTriplet.
+ * Editing prose outside code fences leaves all block triplets untouched.
+ */
+export function siIngestMarkdownBlocks(relOrAbsPath: string): readonly DocBlockRecord[] {
+  const absPath = resolve(REPO_ROOT, relOrAbsPath);
+  const relPath = absPath.startsWith(REPO_ROOT)
+    ? absPath.slice(REPO_ROOT.length + 1).replace(/\\/g, '/')
+    : relOrAbsPath.replace(/\\/g, '/');
+  const lines = (readFileSync(absPath, 'utf8') as string).split(/\r?\n/);
+  const blocks: DocBlockRecord[] = [];
+  let inFence = false;
+  let fenceLang = '';
+  let fenceStart = 0;
+  let buf: string[] = [];
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!inFence) {
+      const m = /^```([A-Za-z0-9_+-]*)/.exec(line.trim());
+      if (m) {
+        inFence = true;
+        fenceLang = m[1] || 'text';
+        fenceStart = i + 1;
+        buf = [];
+      }
+    } else if (line.trim().startsWith('```')) {
+      const code = buf.join('\n').trim();
+      if (code.length > 0) {
+        const idx = blocks.length;
+        const uri = `doc://${relPath}#block-${idx}:${fenceLang}`;
+        const raw = new TextEncoder().encode(code + '\n');
+        const rec = siIngestBytes(uri, `file://${relPath}#L${fenceStart}`, raw);
+        blocks.push({ ...rec, blockIndex: idx, lang: fenceLang, lineStart: fenceStart });
+      }
+      inFence = false;
+    } else {
+      buf.push(line);
+    }
+  }
+  return blocks;
+}
+
 /**
  * Lookup-First Upstream Ingestor:
  *   1. Reflect in `.awesome-oci/` first (LOCAL-HIT < 0.5 ms, zero network)
@@ -307,6 +357,12 @@ if (IS_MAIN) {
     }
 
     console.log(`[b8g-si-ingest.mts] PASS: c11=${cTriplet.version} roundtrip=${rec.triplet} | ${compiled}`);
+  } else if (args[0] === '--ingest-doc' && args[1]) {
+    const blocks = siIngestMarkdownBlocks(args[1]);
+    console.log(`[b8g-si-ingest.mts] DOC INGESTED: ${args[1]} (${blocks.length} fenced code blocks)`);
+    for (const b of blocks) {
+      console.log(`  [#${b.blockIndex} L${b.lineStart} ${b.lang.padEnd(10)}] ${b.triplet} (${b.bytes} B)`);
+    }
   } else if (args[0] === '--ingest' && args[1]) {
     const r = await siIngest(args[1], { force: args.includes('--force') });
     console.log(`[${r.status}] ${r.uri} -> triplet=${r.triplet} bytes=${r.bytes} (${r.elapsedMs.toFixed(1)} ms) -> ${r.blobPath}`);
