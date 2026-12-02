@@ -162,23 +162,127 @@ if (activeSink === 'win32') {
   ];
   if (screenshotPath) winArgs.push(`--screenshot=${screenshotPath}`);
   const child = spawn(WIN32_DISPLAY_BIN, winArgs, {
-    stdio: ['pipe', 'inherit', 'inherit'],
+    stdio: ['pipe', 'pipe', 'inherit'],
   });
   const desktopMs = performance.now() - t0;
-  child.stdin.write(makeKittyBannerApc(240, 14));
+  const PROMPT = '\x1b[38;2;122;162;247momarchy@b8g>\x1b[0m ';
+  const send = (s: string): void => {
+    if (!child.stdin.destroyed && child.stdin.writable) child.stdin.write(s);
+  };
+
+  send(makeKittyBannerApc(240, 14));
   const bar =
     `\x1b[48;2;24;28;42m\x1b[38;2;122;162;247m AWESOME-OS \x1b[38;2;158;206;106m* OMARCHY \x1b[38;2;192;202;245m| WS-1 | K:${bootMs.toFixed(2)}ms | D:${desktopMs.toFixed(1)}ms \x1b[0m\n` +
     `\x1b[38;2;86;95;137m${'-'.repeat(72)}\x1b[0m\n`;
-  child.stdin.write(bar);
+  send(bar);
   for (const m of mounts) {
-    child.stdin.write(`\x1b[38;2;125;207;255m[mount]\x1b[0m ${m.guestPath} (${m.entryCount} entries)\n`);
+    send(`\x1b[38;2;125;207;255m[mount]\x1b[0m ${m.guestPath} (${m.entryCount} entries)\n`);
   }
-  child.stdin.write(rawStream.join(''));
-  child.stdin.write(
+  send(rawStream.join(''));
+  send(
     `\n\x1b[38;2;158;206;106m[READY] Desktop live in ${desktopMs.toFixed(1)} ms (kernel ${bootMs.toFixed(2)} ms | 0 libc | 0 HTTP)\x1b[0m\n` +
-    `\x1b[38;2;122;162;247momarchy@b8g>\x1b[0m `,
+    `\x1b[38;2;154;165;206mType 'help', 'ls', 'theme catppuccin', 'ws 2', 'neofetch', or press F1/F2/F12.\x1b[0m\n` +
+    PROMPT,
   );
-  child.stdin.end();
+
+  const primaryMount = mounts[0];
+  let lineBuf = '';
+  const runShellCmd = (raw: string): void => {
+    const parts = raw.trim().split(/\s+/).filter(Boolean);
+    const cmd = (parts[0] ?? '').toLowerCase();
+    const arg = parts.slice(1).join(' ');
+    if (!cmd) return;
+    if (cmd === 'help') {
+      send(
+        '\x1b[38;2;122;162;247mOmarchy B8G Shell Commands:\x1b[0m\n' +
+        '  ls [dir]           List mounted /home/omarchy/Projects\n' +
+        '  cat <file>         Show first 24 lines of a project file\n' +
+        '  theme <name>       tokyo-night | catppuccin | gruvbox | nord | rose-pine\n' +
+        '  ws <1|2|3>         Switch Hyprland workspace (or click Waybar / Alt+1..3)\n' +
+        '  menu               Open Omarchy Walker launcher (or F1 / Alt+Space)\n' +
+        '  neofetch           Show AwesomeOs / Omarchy hardware & boot summary\n' +
+        '  clear | exit       Clear screen or exit desktop\n',
+      );
+    } else if (cmd === 'ls') {
+      if (!primaryMount) {
+        send('\x1b[38;2;247;118;142mNo --volume mounted.\x1b[0m\n');
+        return;
+      }
+      const target = arg ? resolve(primaryMount.hostPath, arg) : primaryMount.hostPath;
+      if (!existsSync(target)) {
+        send(`\x1b[38;2;247;118;142mls: not found: ${arg}\x1b[0m\n`);
+        return;
+      }
+      const entries = (readdirSync(target) as string[]).slice(0, 32);
+      send(`\x1b[38;2;125;207;255m${primaryMount.guestPath}${arg ? '/' + arg : ''}\x1b[0m (${entries.length} shown)\n`);
+      for (let i = 0; i < entries.length; i += 3) {
+        const row = entries.slice(i, i + 3).map((e) => e.padEnd(24)).join('');
+        send(`  ${row}\n`);
+      }
+    } else if (cmd === 'cat') {
+      if (!primaryMount || !arg) {
+        send('usage: cat <relative-file>\n');
+        return;
+      }
+      const fp = resolve(primaryMount.hostPath, arg);
+      if (!existsSync(fp)) {
+        send(`\x1b[38;2;247;118;142mcat: not found: ${arg}\x1b[0m\n`);
+        return;
+      }
+      const txt = dec.decode(readFileSync(fp) as Uint8Array).split(/\r?\n/).slice(0, 24).join('\n');
+      send(`${txt}\n`);
+    } else if (cmd === 'theme') {
+      const valid = ['tokyo-night', 'catppuccin', 'gruvbox', 'nord', 'rose-pine'];
+      if (!valid.includes(arg)) {
+        send(`Themes: ${valid.join(' | ')}\n`);
+        return;
+      }
+      send(`\x1b]777;theme=${arg}\x07\x1b[38;2;158;206;106m[theme] switched -> ${arg}\x1b[0m\n`);
+    } else if (cmd === 'ws') {
+      if (arg === '1' || arg === '2' || arg === '3') {
+        send(`\x1b]777;ws=${arg}\x07`);
+      } else {
+        send('usage: ws <1|2|3>\n');
+      }
+    } else if (cmd === 'menu') {
+      send('\x1b]777;menu=1\x07');
+    } else if (cmd === 'neofetch' || cmd === 'omarchy') {
+      send(
+        `\x1b[38;2;187;154;247m  AwesomeOs B8G :: Omarchy Hyprland Desktop\x1b[0m\n` +
+        `  Kernel   : omarchy.wasm (${wasmBytes.byteLength} B) · Boot ${bootMs.toFixed(2)} ms\n` +
+        `  Desktop  : b8g-display-win32 (24-bit RGBA + Kitty APC) · ${desktopMs.toFixed(1)} ms\n` +
+        `  Bus      : 7/7 OASIS VirtIO -> 5 B8G-SI verbs (0 HTTP IPC)\n` +
+        `  Mount    : ${primaryMount ? `${primaryMount.guestPath} (${primaryMount.entryCount} entries)` : 'none'}\n`,
+      );
+    } else if (cmd === 'clear') {
+      send('\x1b[2J\x1b[H');
+    } else if (cmd === 'exit' || cmd === 'quit') {
+      send('\x1b]777;quit\x07');
+    } else {
+      send(`\x1b[38;2;224;175;104munknown command: ${cmd} (type 'help')\x1b[0m\n`);
+    }
+  };
+
+  child.stdout.on('data', (chunk: Buffer) => {
+    for (const byte of chunk) {
+      if (byte === 10 || byte === 13) {
+        send('\n');
+        runShellCmd(lineBuf);
+        lineBuf = '';
+        send(PROMPT);
+      } else if (byte === 8 || byte === 127) {
+        if (lineBuf.length > 0) {
+          lineBuf = lineBuf.slice(0, -1);
+          send('\b \b');
+        }
+      } else if (byte >= 32 && byte < 127) {
+        const ch = String.fromCharCode(byte);
+        lineBuf += ch;
+        send(ch);
+      }
+    }
+  });
+
   console.log(
     `[b8g-vm-runner] wasm=${targetWasm} (${wasmBytes.byteLength}B) vol=${volBytes.byteLength}B bootOk=${ok} ` +
     `kernel=${bootMs.toFixed(2)}ms desktop=${desktopMs.toFixed(1)}ms sink=win32 (pid=${child.pid ?? 0})`,

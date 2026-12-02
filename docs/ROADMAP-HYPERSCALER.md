@@ -57,3 +57,10 @@ The same guest rootfs and `b8g/display/sectium` (`oci-b8g-html`) UI run across b
   - [ ] **GUI:** `aos-vm-gui` (declarative ``display`<b8g-surface>` `` on `b8g/display/sectium`)
   - [ ] **PIPES:** `aos-vm-socket` (`\\.\pipe\b8g-*` namedPipe & Unix/mTLS netSocket + CDP bridge)
   - [ ] **SHARED:** `aos-vm-socket` `SharedArrayBuffer` formatted as `B8G_ARENA_V1` / `V3+`
+
+### Phase 5 — `b8g-media-fx` (Low-Wattage Vulkan Video Matting & Pure-C11 Audio FX)
+- Replace 134 W always-on proprietary camera utilities (e.g., NVIDIA Broadcast at ~78% SM) with zero-copy `B8G-GPU` pipelines:
+  - [ ] **Portable Vulkan Compute Matting (`CAPSET_B8G_GPU`):** Lightweight FP16/INT8 RVM / MODNet mask at `256×144`–`384×216` + Vulkan guided-filter upsample shader + adaptive frame-skip & auto-pause when no consumer reads the stream (`~5–8%` GPU / `20–30 W` on RTX 4060 Ti, portable to AMD/Intel/Apple/Android).
+  - [ ] **Pure-C11 Audio Noise Removal:** Freestanding RNNoise / DeepFilterNet (`< 1%` single CPU core, `0 W` GPU).
+  - [ ] **Optional RTX Maxine / TensorRT C-ABI Plugin:** Dynamically loaded `nvVFX`/`nvAFX` (`LoadLibraryA`, zero SDK in repo) with strict FPS cap and consumer-gated inference.
+
