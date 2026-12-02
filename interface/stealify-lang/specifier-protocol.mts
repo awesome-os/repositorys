@@ -24,7 +24,7 @@ import {
   resolveOciRoot,
   sha512Hex,
 } from './host-node.mts';
-import { computeBlastTriplet } from './blast-triplet.mts';
+import { computeBlastTriplet, toSemverTriplet } from './blast-triplet.mts';
 
 export const PM_ECOSYSTEM_SCHEMES = [
   'npm',
@@ -61,6 +61,7 @@ export interface ParsedUnifiedSpecifier {
   readonly target: string;
   readonly version: string;
   readonly triplet: string;
+  readonly semver: string;
   readonly ociRepo: string;
   readonly ociTag: string;
   readonly ociRef: string;
@@ -115,6 +116,7 @@ export function parseUnifiedSpecifier(specifier: string, repoRoot = REPO_ROOT): 
 
   const canonicalKey = `${scheme}:${target}@${version}`;
   const triplet = computeBlastTriplet(canonicalKey).version;
+  const semver = toSemverTriplet(triplet, 1);
   const digest = sha512Hex(canonicalKey);
   const shard = digest.slice(0, 2);
   const shardTag = `cas-${shard}`;
@@ -136,6 +138,7 @@ export function parseUnifiedSpecifier(specifier: string, repoRoot = REPO_ROOT): 
     target,
     version,
     triplet,
+    semver,
     ociRepo,
     ociTag,
     ociRef,

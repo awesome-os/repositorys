@@ -164,6 +164,24 @@ export function classifyBlastCascade(prev: BlastTriplet, next: BlastTriplet): Bl
   return 'NOOP';
 }
 
+/**
+ * Format a BlastTriplet as strictly valid SemVer 2.0.0 (`0.0.0-<inc>+<abi12>.<ast12>.<src12>`).
+ * - Never mutates `0.0.0` base version.
+ * - Monotonically ordered by integer `<inc>` (`0.0.0-1 < 0.0.0-2 < 0.0.0-10`) in all SemVer registries.
+ * - Places `<abi12>.<ast12>.<src12>` in build metadata (`+...`) so leading zeros in hex hashes are 100% legal.
+ */
+export function toSemverTriplet(triplet: string | BlastTriplet, inc = 1): string {
+  const n = Math.max(1, Math.floor(inc));
+  const v = typeof triplet === 'string' ? triplet : triplet.version;
+  return `0.0.0-${n}+${v}`;
+}
+
+export function parseSemverTriplet(semver: string): { inc: number; triplet: string } | null {
+  const m = /^0\.0\.0-([1-9][0-9]*)\+([0-9a-f]{12}\.[0-9a-f]{12}\.[0-9a-f]{12})$/i.exec(semver.trim());
+  if (!m) return null;
+  return { inc: Number(m[1]), triplet: m[2].toLowerCase() };
+}
+
 const C_KEYWORDS = new Set([
   'if', 'for', 'while', 'switch', 'return', 'sizeof', 'typeof', 'alignof',
   'catch', 'static_assert', 'defined',
