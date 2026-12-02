@@ -24,6 +24,7 @@ import {
   mkdirSync,
   readFileSync,
   resolve,
+  resolveOciRoot,
   sha512Hex,
   writeFileSync,
 } from './host-node.mts';
@@ -43,7 +44,8 @@ export interface ResolvedSpec {
 }
 
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
-const CAS_TRIPLET_DIR = join(REPO_ROOT, '.awesome-oci', 'blobs', 'triplet');
+const OCI_ROOT = resolveOciRoot(REPO_ROOT);
+const CAS_TRIPLET_DIR = join(OCI_ROOT, 'blobs', 'triplet');
 const OCI_REGISTRY = 'ghcr.io/awesome-os/awesome-oci';
 const GH_CAS_BASE = 'https://github.com/awesome-os/awesome-oci/releases/download';
 const LOCK_FILE_REL = 'distributions/rolling-base/rolling-base.lock.mts';

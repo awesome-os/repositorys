@@ -64,3 +64,16 @@ export function dirOf(importMetaUrl: string): string {
 export function sha512Hex(data: string | Uint8Array): string {
   return createHash('sha512').update(data).digest('hex');
 }
+
+/**
+ * Resolve canonical OCI CAS root:
+ *   1. $AWESOME_OS_OCI env override
+ *   2. Shared machine-wide `E:\awesome-os.oci` (mirrors awesome-os/awesome-oci 1:1 across all worktrees)
+ *   3. Repo-local `<repoRoot>/.awesome-oci` fallback (CI / fresh clones)
+ */
+export function resolveOciRoot(repoRoot: string): string {
+  const envRoot = typeof process !== 'undefined' ? process.env.AWESOME_OS_OCI : '';
+  if (envRoot && envRoot.trim().length > 0) return resolve(envRoot.trim());
+  if (process.platform === 'win32' && existsSync('E:\\awesome-os.oci')) return 'E:\\awesome-os.oci';
+  return join(repoRoot, '.awesome-oci');
+}

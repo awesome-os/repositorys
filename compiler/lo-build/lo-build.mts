@@ -19,6 +19,7 @@ import {
   mkdirSync,
   readFileSync,
   resolve,
+  resolveOciRoot,
   sha512Hex,
   statSync,
   writeFileSync,
@@ -41,8 +42,9 @@ const HERE = dirOf(import.meta.url);
 const REPO_ROOT = resolve(HERE, '..', '..');
 const B8G_CC = resolve(REPO_ROOT, MANIFEST.compiler);
 const RELEASE_ROOT = join(REPO_ROOT, 'compiler', 'out', 'lo-release');
-const CAS_TRIPLET_DIR = join(REPO_ROOT, '.awesome-oci', 'blobs', 'triplet');
-const TRIPLET_INDEX_PATH = join(REPO_ROOT, '.awesome-oci', 'index', 'triplet-index.json');
+const OCI_ROOT = resolveOciRoot(REPO_ROOT);
+const CAS_TRIPLET_DIR = join(OCI_ROOT, 'blobs', 'triplet');
+const TRIPLET_INDEX_PATH = join(OCI_ROOT, 'index', 'triplet-index.json');
 const REMOTE_CAS_BASE = 'https://github.com/awesome-os/awesome-oci/releases/download';
 
 async function tryPullRemoteCas(target: string, triplet: string, ext: string, dstBlob: string): Promise<boolean> {

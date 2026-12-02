@@ -23,12 +23,14 @@ import {
   mkdirSync,
   readFileSync,
   resolve,
+  resolveOciRoot,
   sha512Hex,
   writeFileSync,
 } from '../../interface/stealify-lang/host-node.mts';
 import { resolveByLabel } from '../../interface/stealify-lang/stack-resolver.mts';
 
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
+const OCI_ROOT = resolveOciRoot(REPO_ROOT);
 const GH_CAS_BASE = 'https://github.com/awesome-os/awesome-oci/releases/download';
 
 /** Build a POSIX SVR4 `newc` CPIO archive in RAM (zero external cpio binary). */
@@ -165,8 +167,8 @@ export async function renderNetbootArtifacts(): Promise<{
 
   /* Concatenate available initramfs layers (Alpine virt modules + Alpine rootfs + our /init overlay) */
   const layers: Uint8Array[] = [];
-  const virtInitrd = join(REPO_ROOT, '.awesome-oci', 'netboot', 'initramfs-virt');
-  const alpineBase = join(REPO_ROOT, '.awesome-oci', 'containers', 'alpine_latest.cpio.gz');
+  const virtInitrd = join(OCI_ROOT, 'netboot', 'initramfs-virt');
+  const alpineBase = join(OCI_ROOT, 'containers', 'alpine_latest.cpio.gz');
   if (existsSync(virtInitrd)) layers.push(readFileSync(virtInitrd) as Uint8Array);
   if (existsSync(alpineBase)) layers.push(readFileSync(alpineBase) as Uint8Array);
   layers.push(overlayGz);
@@ -233,10 +235,10 @@ if (IS_MAIN) {
       const built = await renderNetbootArtifacts();
       writeFileSync(initrd, built.cpioGz);
     }
-    const virtKernel = join(REPO_ROOT, '.awesome-oci', 'netboot', 'vmlinuz-virt');
-    const archKernel = join(REPO_ROOT, '.awesome-oci', 'blobs', 'sha256', '3133feb3561a13a58b8a585aedca7637823100237c2c0bc819484ef4f4b3064a');
+    const virtKernel = join(OCI_ROOT, 'netboot', 'vmlinuz-virt');
+    const archKernel = join(OCI_ROOT, 'blobs', 'sha256', '3133feb3561a13a58b8a585aedca7637823100237c2c0bc819484ef4f4b3064a');
     const vmlinuz = existsSync(virtKernel) ? virtKernel : archKernel;
-    const qemu = join(REPO_ROOT, '.awesome-oci', 'images', 'winq-emu-v0.15.0', 'bin', 'qemu-system-x86_64.exe');
+    const qemu = join(OCI_ROOT, 'images', 'winq-emu-v0.15.0', 'bin', 'qemu-system-x86_64.exe');
     if (!existsSync(vmlinuz) || !existsSync(qemu)) {
       throw new Error('Missing vmlinuz or winq-emu in .awesome-oci/ (run path-a-oracle.mts --fetch)');
     }

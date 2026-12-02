@@ -22,6 +22,7 @@ import {
   mkdirSync,
   readFileSync,
   resolve,
+  resolveOciRoot,
   sha512Hex,
   writeFileSync,
 } from '../../interface/stealify-lang/host-node.mts';
@@ -39,7 +40,7 @@ export interface V8UpstreamPlan {
 }
 
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
-const PLAN_OUT = join(REPO_ROOT, '.awesome-oci', 'index', 'v8-upstream-plan.json');
+const PLAN_OUT = join(resolveOciRoot(REPO_ROOT), 'index', 'v8-upstream-plan.json');
 
 export function parseV8VersionHeader(headerText: string): string {
   const get = (macro: string): string => {

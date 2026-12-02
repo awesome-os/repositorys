@@ -28,6 +28,7 @@ import {
   mkdirSync,
   readFileSync,
   resolve,
+  resolveOciRoot,
   sha512Hex,
   writeFileSync,
 } from './host-node.mts';
@@ -49,8 +50,9 @@ export interface IngestResult extends IngestRecord {
 }
 
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
-const BLOBS_SHA512_DIR = join(REPO_ROOT, '.awesome-oci', 'blobs', 'sha512');
-const INGEST_INDEX_PATH = join(REPO_ROOT, '.awesome-oci', 'index', 'ingest-index.json');
+const OCI_ROOT = resolveOciRoot(REPO_ROOT);
+const BLOBS_SHA512_DIR = join(OCI_ROOT, 'blobs', 'sha512');
+const INGEST_INDEX_PATH = join(OCI_ROOT, 'index', 'ingest-index.json');
 const OCI_REGISTRY = 'ghcr.io/awesome-os/awesome-oci';
 
 function loadIngestIndex(): Record<string, IngestRecord> {
@@ -128,7 +130,7 @@ export function siLookup(key: string): { record: IngestRecord; bytes: Uint8Array
         r.sha512.startsWith(q.toLowerCase()),
     );
   if (!rec) return null;
-  const absBlob = resolve(REPO_ROOT, rec.blobPath);
+  const absBlob = existsSync(rec.blobPath) ? rec.blobPath : join(OCI_ROOT, rec.blobPath.replace(/^\.awesome-oci[\\/]/, ''));
   if (!existsSync(absBlob)) return null;
   return { record: rec, bytes: readFileSync(absBlob) as Uint8Array };
 }

@@ -24,6 +24,7 @@ import {
   mkdirSync,
   readFileSync,
   resolve,
+  resolveOciRoot,
   sha512Hex,
   statSync,
   writeFileSync,
@@ -33,6 +34,7 @@ import { computeBlastTriplet } from '../../interface/stealify-lang/blast-triplet
 import { buildNewcCpio } from '../cas-netboot/cas-netboot.mts';
 
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
+const OCI_ROOT = resolveOciRoot(REPO_ROOT);
 const B8G_CC = join(REPO_ROOT, 'compiler', 'out', 'oci', 'bin', 'b8g-cc.exe');
 const OUT_DIR = join(REPO_ROOT, 'compiler', 'out', 'sectium-linux');
 
@@ -137,7 +139,7 @@ export function buildSectiumLinux(shellMode = 'greeter'): {
 
   /* Merge Alpine initramfs-virt (for virtio_gpu/bochs DRM modules + BusyBox sh) + our overlay */
   const layers: Uint8Array[] = [];
-  const virtInitrd = join(REPO_ROOT, '.awesome-oci', 'netboot', 'initramfs-virt');
+  const virtInitrd = join(OCI_ROOT, 'netboot', 'initramfs-virt');
   if (existsSync(virtInitrd)) layers.push(readFileSync(virtInitrd) as Uint8Array);
   layers.push(overlayGz);
 
@@ -184,8 +186,8 @@ if (IS_MAIN) {
       `  initrd     : ${(built.initrdBytes / 1024).toFixed(1)} KB -> ${built.initrdPath}`,
     );
     if (args.includes('--boot')) {
-      const vmlinuz = join(REPO_ROOT, '.awesome-oci', 'netboot', 'vmlinuz-virt');
-      const qemu = join(REPO_ROOT, '.awesome-oci', 'images', 'winq-emu-v0.15.0', 'bin', 'qemu-system-x86_64.exe');
+      const vmlinuz = join(OCI_ROOT, 'netboot', 'vmlinuz-virt');
+      const qemu = join(OCI_ROOT, 'images', 'winq-emu-v0.15.0', 'bin', 'qemu-system-x86_64.exe');
       if (!existsSync(vmlinuz) || !existsSync(qemu)) {
         throw new Error('Missing vmlinuz-virt or winq-emu in .awesome-oci/');
       }
