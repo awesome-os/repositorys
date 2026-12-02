@@ -24,7 +24,9 @@
 typedef void *WHV_PARTITION_HANDLE;
 
 enum {
-  WHvPartitionPropertyCodeExtendedVmExits = 0x00000001,
+  WHvPartitionPropertyCodeExtendedVmExits        = 0x00000001,
+  WHvPartitionPropertyCodeLocalApicEmulationMode = 0x00001005,
+  WHvX64LocalApicEmulationModeXApic              = 1,
 
   WHvX64RegisterRax    = 0x00000000,
   WHvX64RegisterRcx    = 0x00000001,
@@ -179,33 +181,38 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
 /* Guest Physical Memory Layout (Identity-Mapped 0..1 GB in 64-bit Long Mode) */
 #define GPA_PML4        0x00001000u
 #define GPA_PDPT        0x00002000u
-#define GPA_PD          0x00003000u
+#define GPA_PD0         0x00003000u
+#define GPA_PD1         0x00004000u
 #define GPA_GDT         0x00005000u
 #define GPA_BOOT_PARAMS 0x00007000u
 #define GPA_STACK_TOP   0x0001F000u
 #define GPA_CMDLINE     0x00020000u
 #define GPA_KERNEL      0x00100000u
 #define GPA_STARTUP64   0x00100200u
+#define GPA_INITRD      0x08000000u /* 128 MB mark */
 
 static void setup_long_mode_tables(uint8_t *ram) {
   uint64_t *pml4 = (uint64_t *)(ram + GPA_PML4);
   uint64_t *pdpt = (uint64_t *)(ram + GPA_PDPT);
-  uint64_t *pd   = (uint64_t *)(ram + GPA_PD);
+  uint64_t *pd0  = (uint64_t *)(ram + GPA_PD0);
+  uint64_t *pd1  = (uint64_t *)(ram + GPA_PD1);
   uint64_t *gdt  = (uint64_t *)(ram + GPA_GDT);
 
   /* PML4[0] -> PDPT (Present + RW) */
   pml4[0] = (uint64_t)GPA_PDPT | 0x03ull;
-  /* PDPT[0] -> PD (Present + RW) */
-  pdpt[0] = (uint64_t)GPA_PD | 0x03ull;
-  /* 512 x 2MB identity-mapped pages = 1 GB (Present + RW + PS) */
+  /* PDPT[0..1] -> PD0 (0..1 GB), PD1 (1..2 GB) */
+  pdpt[0] = (uint64_t)GPA_PD0 | 0x03ull;
+  pdpt[1] = (uint64_t)GPA_PD1 | 0x03ull;
+  /* 1024 x 2MB identity-mapped pages = 2 GB (Present + RW + PS) */
   for (uint64_t i = 0; i < 512ull; ++i) {
-    pd[i] = (i << 21) | 0x83ull;
+    pd0[i] = (i << 21) | 0x83ull;
+    pd1[i] = ((i + 512ull) << 21) | 0x83ull;
   }
 
   /* Minimal 64-bit GDT: 0x00 null, 0x08 64-bit code, 0x10 64-bit data */
   gdt[0] = 0x0000000000000000ull;
-  gdt[1] = 0x00AF9A000000FFFFull; /* 64-bit code (L=1, G=1, P=1, S=1, RX) */
-  gdt[2] = 0x00CF92000000FFFFull; /* 64-bit data (G=1, D=1, P=1, S=1, RW) */
+  gdt[1] = 0x00AF9A000000FFFFull;
+  gdt[2] = 0x00CF92000000FFFFull;
 }
 
 static void write_u16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
@@ -325,23 +332,63 @@ static void load_64bit_selftest(uint8_t *ram) {
   b8g_klog_push(&g_klog, "selftest: loaded 64-bit long-mode COM1 payload at 0x100200");
 }
 
+static int load_initrd(uint8_t *ram, uint64_t ram_size, const char *initrd_path) {
+  HANDLE hf = CreateFileA(initrd_path, GENERIC_READ, FILE_SHARE_READ, NULL,
+                          OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
+  if (hf == INVALID_HANDLE_VALUE) {
+    fprintf(stderr, "[whp-linux] FAIL: cannot open initrd: %s\n", initrd_path);
+    return 0;
+  }
+  LARGE_INTEGER fsz;
+  if (!GetFileSizeEx(hf, &fsz) || fsz.QuadPart <= 0 ||
+      (uint64_t)GPA_INITRD + (uint64_t)fsz.QuadPart > ram_size) {
+    CloseHandle(hf);
+    fprintf(stderr, "[whp-linux] FAIL: initrd (%lld B) does not fit in RAM (%llu MB)\n",
+            (long long)fsz.QuadPart, (unsigned long long)(ram_size / 1048576ull));
+    return 0;
+  }
+  uint64_t remaining = (uint64_t)fsz.QuadPart;
+  uint8_t *dst = ram + GPA_INITRD;
+  while (remaining > 0) {
+    DWORD chunk = (remaining > 16777216ull) ? 16777216u : (DWORD)remaining;
+    DWORD got = 0;
+    if (!ReadFile(hf, dst, chunk, &got, NULL) || got == 0) {
+      CloseHandle(hf);
+      return 0;
+    }
+    dst += got;
+    remaining -= got;
+  }
+  CloseHandle(hf);
+
+  uint8_t *zp = ram + GPA_BOOT_PARAMS;
+  write_u32(zp + 0x218, GPA_INITRD);
+  write_u32(zp + 0x21C, (uint32_t)fsz.QuadPart);
+  printf("[whp-linux] initrd loaded: %llu B -> GPA 0x%X\n",
+         (unsigned long long)fsz.QuadPart, GPA_INITRD);
+  return 1;
+}
+
 int main(int argc, char **argv) {
   const char *kernel_path = NULL;
+  const char *initrd_path = NULL;
   const char *cmdline =
-    "console=ttyS0 earlyprintk=serial,ttyS0,115200 nokaslr noapic nolapic noacpi mitigations=off";
-  uint64_t ram_mb = 256ull;
+    "console=ttyS0,115200 earlyprintk=serial,ttyS0,115200 nokaslr noacpi tsc=reliable lpj=2000000 mitigations=off rdinit=/bin/sh";
+  uint64_t ram_mb = 512ull;
   uint32_t max_exits = 200000u;
   int show_klog = 0;
 
   for (int i = 1; i < argc; ++i) {
     if (strncmp(argv[i], "--kernel=", 9) == 0) kernel_path = argv[i] + 9;
+    else if (strncmp(argv[i], "--initrd=", 9) == 0) initrd_path = argv[i] + 9;
     else if (strncmp(argv[i], "--cmdline=", 10) == 0) cmdline = argv[i] + 10;
     else if (strncmp(argv[i], "--ram=", 6) == 0) ram_mb = (uint64_t)strtoul(argv[i] + 6, NULL, 10);
     else if (strncmp(argv[i], "--max-exits=", 12) == 0) max_exits = (uint32_t)strtoul(argv[i] + 12, NULL, 10);
     else if (strcmp(argv[i], "--klog") == 0) show_klog = 1;
   }
+  if (initrd_path && ram_mb < 768ull) ram_mb = 768ull;
   if (ram_mb < 64ull) ram_mb = 64ull;
-  if (ram_mb > 1024ull) ram_mb = 1024ull;
+  if (ram_mb > 2048ull) ram_mb = 2048ull;
   uint64_t ram_size = ram_mb * 1024ull * 1024ull;
 
   memset(&g_klog, 0, sizeof(g_klog));
@@ -380,6 +427,8 @@ int main(int argc, char **argv) {
   if (fn_create(&part) != 0) return 2;
   uint32_t vcpus = 1u;
   fn_set_prop(part, WHvPartitionPropertyCodeProcessorCount, &vcpus, sizeof(vcpus));
+  uint32_t lapic_mode = WHvX64LocalApicEmulationModeXApic;
+  fn_set_prop(part, WHvPartitionPropertyCodeLocalApicEmulationMode, &lapic_mode, sizeof(lapic_mode));
   if (fn_setup(part) != 0) { fn_delete(part); return 3; }
 
   uint8_t *ram = (uint8_t *)VirtualAlloc(NULL, (SIZE_T)ram_size, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
@@ -388,6 +437,11 @@ int main(int argc, char **argv) {
   setup_long_mode_tables(ram);
   if (kernel_path) {
     if (!load_linux_bzimage(ram, ram_size, kernel_path, cmdline)) {
+      VirtualFree(ram, 0, MEM_RELEASE);
+      fn_delete(part);
+      return 5;
+    }
+    if (initrd_path && !load_initrd(ram, ram_size, initrd_path)) {
       VirtualFree(ram, 0, MEM_RELEASE);
       fn_delete(part);
       return 5;
@@ -451,6 +505,7 @@ int main(int argc, char **argv) {
   fflush(stdout);
 
   uint32_t io_exits = 0, uart_bytes = 0, total_exits = 0;
+  uint8_t uart_ier = 0, uart_lcr = 0, uart_mcr = 0, uart_scr = 0;
   int halted = 0;
   uint32_t last_reason = 0;
   uint64_t last_rip = 0;
@@ -473,16 +528,31 @@ int main(int argc, char **argv) {
       io_exits++;
       uint16_t port = ctx.u.IoPortAccess.PortNumber;
       int is_write = (ctx.u.IoPortAccess.AccessInfo & 1u) != 0u;
-      if (is_write && port == 0x3F8u) {
-        int ch = (int)(ctx.u.IoPortAccess.Rax & 0xFFu);
-        putchar(ch);
-        fflush(stdout);
-        uart_bytes++;
-      } else if (!is_write) {
+      if (is_write) {
+        uint8_t b = (uint8_t)(ctx.u.IoPortAccess.Rax & 0xFFu);
+        if (port == 0x3F8u && (uart_lcr & 0x80u) == 0u) {
+          putchar((int)b);
+          fflush(stdout);
+          uart_bytes++;
+        } else if (port == 0x3F9u && (uart_lcr & 0x80u) == 0u) {
+          uart_ier = b;
+        } else if (port == 0x3FBu) {
+          uart_lcr = b;
+        } else if (port == 0x3FCu) {
+          uart_mcr = b;
+        } else if (port == 0x3FFu) {
+          uart_scr = b;
+        }
+      } else {
         uint64_t val = 0x00ull;
-        if (port == 0x3FDu) val = 0x60ull;      /* COM1 LSR: TX empty + ready */
-        else if (port == 0x3FEu) val = 0xB0ull; /* COM1 MSR: DCD | DSR | CTS */
-        else if (port == 0xCF8u || port == 0xCFCu) val = 0xFFFFFFFFull; /* PCI empty */
+        if (port == 0x3F9u) val = uart_ier;
+        else if (port == 0x3FAu) val = 0x01ull; /* IIR: no pending irq */
+        else if (port == 0x3FBu) val = uart_lcr;
+        else if (port == 0x3FCu) val = uart_mcr;
+        else if (port == 0x3FDu) val = 0x60ull; /* LSR: THR + TX empty */
+        else if (port == 0x3FEu) val = 0xB0ull; /* MSR: DCD | DSR | CTS */
+        else if (port == 0x3FFu) val = uart_scr;
+        else if (port == 0xCF8u || port == 0xCFCu) val = 0xFFFFFFFFull;
         uint32_t rn[2] = { WHvX64RegisterRax, WHvX64RegisterRip };
         WHV_REGISTER_VALUE rv[2];
         memset(rv, 0, sizeof(rv));
