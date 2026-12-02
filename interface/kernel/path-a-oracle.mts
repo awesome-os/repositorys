@@ -14,7 +14,7 @@
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream, renameSync, statSync } from 'node:fs';
 import { pipeline } from 'node:stream/promises';
-import { createZstdDecompress } from 'node:zlib';
+import { constants as zlibConstants, createZstdDecompress } from 'node:zlib';
 import {
   dirOf,
   execFileSync,
@@ -143,7 +143,7 @@ async function fetchAll(): Promise<void> {
     console.log(`[path-a-oracle] DECOMPRESS rootfs.ext4.zst (1.8 GB -> 8.0 GB ext4) via native Node zstd...`);
     await pipeline(
       createReadStream(zstBlob),
-      createZstdDecompress(),
+      createZstdDecompress({ params: { [zlibConstants.ZSTD_d_windowLogMax]: 31 } }),
       createWriteStream(tmpRaw),
     );
     renameSync(tmpRaw, ROOTFS_RAW);
