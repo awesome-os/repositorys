@@ -1,0 +1,61 @@
+name: AwesomeOs Rolling Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      release_tag:
+        description: "Release tag to publish to awesome-os/awesome-oci (e.g. rolling-2026.12.02)"
+        required: false
+        default: ""
+
+permissions:
+  contents: read
+
+jobs:
+  stealify-gates:
+    name: StealifyLang & Text Hygiene Gates
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - name: Text hygiene & spellcheck gate
+        run: |
+          node interface/stealify-lang/text-lint.mts --selftest
+          node interface/stealify-lang/text-lint.mts \
+            distributions/rolling-base/RELEASE-NOTES.md \
+            distributions/rolling-base/README.md \
+            distributions/win-omarchy/README.md \
+            distributions/github-runner/README.md \
+            demos/omarchy/24-bit-RGBA-Win32/README.md \
+            docs/06-systemdev-vs-jsdev-boundary.md
+      - name: StealifyLang stdlib, linker, router, TS-strip, triplet, init & swarm selftests
+        run: |
+          node interface/stealify-lang/stdlib.mts --selftest
+          node interface/stealify-lang/lo-router.mts --selftest
+          node interface/stealify-lang/ts-strip.mts --selftest
+          node interface/stealify-lang/blast-triplet.mts --selftest
+          node interface/stealify-lang/lo-coreutils.mts --selftest
+          node interface/stealify-lang/lo-init.mts --selftest
+          node interface/stealify-lang/holo-swarm-streams.mts --selftest
+          node distributions/rolling-base/rolling-base.mts --project=all
+
+  publish-release:
+    name: Publish Verified Release to awesome-os/awesome-oci
+    needs: [stealify-gates]
+    if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Publish release from checked-in RELEASE-NOTES.md (zero shell escaping)
+        env:
+          GH_TOKEN: ${{ secrets.AWESOME_OCI_RELEASE_TOKEN || github.token }}
+        run: |
+          gh release create "${{ inputs.release_tag }}" \
+            -R awesome-os/awesome-oci \
+            --title "AwesomeOs Rolling Base — ${{ inputs.release_tag }}" \
+            --notes-file distributions/rolling-base/RELEASE-NOTES.md \
+            distributions/rolling-base/rolling-base.manifest.json
