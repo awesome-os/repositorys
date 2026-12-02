@@ -43,6 +43,7 @@ jobs:
           node interface/stealify-lang/holo-swarm-streams.mts --selftest
           node interface/stealify-lang/c-template.mts --selftest
           node interface/kernel/b8g-web-slab.mts --selftest
+          node interface/kernel/vk-probe.mts --selftest
           node kernel/b8g-kernel.mts --selftest
           node distributions/rolling-base/rolling-base.mts --project=all
           node interface/stealify-lang/blast-triplet.mts --emit-cas-symbols \
@@ -138,7 +139,7 @@ jobs:
               cp "$f" "dist/${prefix}-$(basename "$f")"
             done
           done
-          cp distributions/rolling-base/rolling-base.manifest.json dist/
+          cp distributions/rolling-base/rolling-base.manifest.mts dist/
           (cd dist && sha256sum * > SHA256SUMS.txt)
           gh release create "${{ inputs.release_tag }}" \
             --title "AwesomeOs Rolling Base — ${{ inputs.release_tag }} (5-OS Matrix)" \

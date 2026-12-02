@@ -77,7 +77,7 @@ const WIN64_ONLY_MODULES: readonly LoModuleBuild[] = [
   },
   {
     name: 'vk-probe',
-    srcs: ['interface/kernel/vk-probe.c'],
+    emitC: async () => (await import('../../interface/kernel/vk-probe.mts')).emitVkProbeC11(),
     includes: ['interface/kernel'],
     libs: [],
   },

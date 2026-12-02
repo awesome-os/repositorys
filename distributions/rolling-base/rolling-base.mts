@@ -15,38 +15,14 @@ import {
   dirOf,
   join,
   mkdirSync,
-  readFileSync,
   resolve,
   sha512Hex,
   writeFileSync,
 } from '../../interface/stealify-lang/host-node.mts';
-
-interface RollingComponent {
-  readonly id: string;
-  readonly ociRef: string;
-  readonly artifact: string;
-  readonly sizeMB: number;
-  readonly replaces: {
-    readonly arch: readonly string[];
-    readonly nix: readonly string[];
-    readonly debian: readonly string[];
-  };
-  readonly legacySizeMB: number;
-}
-
-interface RollingBaseManifest {
-  readonly schemaVersion: number;
-  readonly distribution: string;
-  readonly channel: string;
-  readonly version: string;
-  readonly casRoot: string;
-  readonly license: string;
-  readonly components: readonly RollingComponent[];
-}
+import { resolveRollingBaseManifest } from './rolling-base.manifest.mts';
 
 const HERE = dirOf(import.meta.url);
-const MANIFEST_PATH = join(HERE, 'rolling-base.manifest.json');
-const manifest = JSON.parse(readFileSync(MANIFEST_PATH, 'utf8') as string) as RollingBaseManifest;
+const manifest = resolveRollingBaseManifest();
 
 function projectArch(outDir: string): number {
   const localDir = join(outDir, 'arch', 'var', 'lib', 'pacman', 'local');
