@@ -368,10 +368,223 @@ ${extArr}
 `;
 }
 
+function renderWhpRunSerialC(): string {
+  const fns = [
+    ['fn_create', 'PFN_WHvCreatePartition', 'WHvCreatePartition'],
+    ['fn_set_prop', 'PFN_WHvSetPartitionProperty', 'WHvSetPartitionProperty'],
+    ['fn_setup', 'PFN_WHvSetupPartition', 'WHvSetupPartition'],
+    ['fn_map', 'PFN_WHvMapGpaRange', 'WHvMapGpaRange'],
+    ['fn_create_vp', 'PFN_WHvCreateVirtualProcessor', 'WHvCreateVirtualProcessor'],
+    ['fn_set_regs', 'PFN_WHvSetVirtualProcessorRegisters', 'WHvSetVirtualProcessorRegisters'],
+    ['fn_run_vp', 'PFN_WHvRunVirtualProcessor', 'WHvRunVirtualProcessor'],
+    ['fn_delete_vp', 'PFN_WHvDeleteVirtualProcessor', 'WHvDeleteVirtualProcessor'],
+    ['fn_delete', 'PFN_WHvDeletePartition', 'WHvDeletePartition'],
+  ] as const;
+
+  const decls = fns.map(([v, t]) => `  ${t} ${v};`).join('\n');
+  const loads = fns.map(([v, , s]) => `  *(void **)&${v} = load_sym(whp, "${s}");`).join('\n');
+  const checks = fns.map(([v]) => `!${v}`).join(' || ');
+
+  return `${banner('interface/kernel/whp-run-serial.c')}#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include "b8g-vmm-defs.h"
+
+typedef void *WHV_PARTITION_HANDLE;
+
+enum {
+  WHvX64RegisterRip    = 0x00000010,
+  WHvX64RegisterRflags = 0x00000011,
+  WHvX64RegisterCs     = 0x00000013,
+  WHvX64RegisterDs     = 0x00000015,
+  WHvRunVpExitReasonX64IoPortAccess = 0x00000002,
+  WHvRunVpExitReasonX64Halt         = 0x00000008
+};
+
+typedef struct {
+  uint64_t Base;
+  uint32_t Limit;
+  uint16_t Selector;
+  uint16_t Attributes;
+} WHV_X64_SEGMENT_REGISTER;
+
+typedef union {
+  uint64_t Reg64;
+  WHV_X64_SEGMENT_REGISTER Segment;
+  uint8_t Raw[16];
+} WHV_REGISTER_VALUE;
+
+typedef struct {
+  uint16_t ExecutionState;
+  uint8_t InstructionLength_Cr8;
+  uint8_t Reserved;
+  uint32_t Reserved2;
+  WHV_X64_SEGMENT_REGISTER Cs;
+  uint64_t Rip;
+  uint64_t Rflags;
+} WHV_VP_EXIT_CONTEXT;
+
+typedef struct {
+  uint8_t InstructionByteCount;
+  uint8_t Reserved[3];
+  uint8_t InstructionBytes[16];
+  uint32_t AccessInfo;
+  uint16_t PortNumber;
+  uint16_t Reserved2[3];
+  uint64_t Rax;
+  uint64_t Rcx;
+  uint64_t Rsi;
+  uint64_t Rdi;
+} WHV_X64_IO_PORT_ACCESS_CONTEXT;
+
+typedef struct {
+  uint32_t ExitReason;
+  uint32_t Reserved;
+  WHV_VP_EXIT_CONTEXT VpContext;
+  union {
+    WHV_X64_IO_PORT_ACCESS_CONTEXT IoPortAccess;
+    uint8_t Raw[208];
+  } u;
+} WHV_RUN_VP_EXIT_CONTEXT;
+
+typedef HRESULT (WINAPI *PFN_WHvCreatePartition)(WHV_PARTITION_HANDLE *);
+typedef HRESULT (WINAPI *PFN_WHvSetPartitionProperty)(WHV_PARTITION_HANDLE, uint32_t, const void *, uint32_t);
+typedef HRESULT (WINAPI *PFN_WHvSetupPartition)(WHV_PARTITION_HANDLE);
+typedef HRESULT (WINAPI *PFN_WHvMapGpaRange)(WHV_PARTITION_HANDLE, void *, uint64_t, uint64_t, uint32_t);
+typedef HRESULT (WINAPI *PFN_WHvCreateVirtualProcessor)(WHV_PARTITION_HANDLE, uint32_t, uint32_t);
+typedef HRESULT (WINAPI *PFN_WHvSetVirtualProcessorRegisters)(WHV_PARTITION_HANDLE, uint32_t, const uint32_t *, uint32_t, const WHV_REGISTER_VALUE *);
+typedef HRESULT (WINAPI *PFN_WHvRunVirtualProcessor)(WHV_PARTITION_HANDLE, uint32_t, void *, uint32_t);
+typedef HRESULT (WINAPI *PFN_WHvDeleteVirtualProcessor)(WHV_PARTITION_HANDLE, uint32_t);
+typedef HRESULT (WINAPI *PFN_WHvDeletePartition)(WHV_PARTITION_HANDLE);
+
+static void *load_sym(HMODULE mod, const char *name) {
+  FARPROC p = GetProcAddress(mod, name);
+  void *out = NULL;
+  if (p) { *(FARPROC *)&out = p; }
+  return out;
+}
+
+int main(void) {
+  HMODULE whp = LoadLibraryA("WinHvPlatform.dll");
+  if (!whp) { fprintf(stderr, "[b8g-vmm] WinHvPlatform.dll missing\\n"); return 1; }
+
+${decls}
+${loads}
+  if (${checks}) {
+    fprintf(stderr, "[b8g-vmm] missing WinHvPlatform.dll exports\\n");
+    FreeLibrary(whp);
+    return 1;
+  }
+
+  WHV_PARTITION_HANDLE part = NULL;
+  uint32_t vcpus = 1u;
+  HRESULT hr;
+  if (FAILED(hr = fn_create(&part)) ||
+      FAILED(hr = fn_set_prop(part, WHvPartitionPropertyCodeProcessorCount, &vcpus, sizeof(vcpus))) ||
+      FAILED(hr = fn_setup(part)) ||
+      FAILED(hr = fn_create_vp(part, 0u, 0u))) {
+    fprintf(stderr, "[b8g-vmm] WHP setup failed hr=0x%08lx\\n", (unsigned long)hr);
+    if (part) fn_delete(part);
+    FreeLibrary(whp);
+    return 2;
+  }
+
+  /* Allocate & map 64 KB guest RAM at GPA 0x0000 (RWX = 7) */
+  uint8_t *ram = (uint8_t *)VirtualAlloc(NULL, 65536u, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+  if (!ram || FAILED(hr = fn_map(part, ram, 0u, 65536u, 7u))) {
+    fprintf(stderr, "[b8g-vmm] WHvMapGpaRange failed\\n");
+    fn_delete_vp(part, 0u); fn_delete(part); FreeLibrary(whp);
+    return 3;
+  }
+
+  /* Real 16-bit x86 guest payload at GPA 0x1000:
+   *   mov dx, 0x03F8      ; BA F8 03 (COM1)
+   *   mov si, 0x1100      ; BE 00 11 (message string)
+   * loop:
+   *   lodsb               ; AC       (al = [si++])
+   *   test al, al         ; 84 C0
+   *   jz done             ; 74 03
+   *   out dx, al          ; EE       (traps to host -> stdout!)
+   *   jmp loop            ; EB F8
+   * done:
+   *   hlt                 ; F4
+   */
+  const uint8_t code[] = {
+    0xBAu, 0xF8u, 0x03u,
+    0xBEu, 0x00u, 0x11u,
+    0xACu,
+    0x84u, 0xC0u,
+    0x74u, 0x03u,
+    0xEEu,
+    0xEBu, 0xF8u,
+    0xF4u
+  };
+  const char *msg = "[b8g-vmm] Hello from real x86 WHP guest over COM1 (0x3F8)! (0 QEMU)\\n";
+  memcpy(ram + 0x1000u, code, sizeof(code));
+  memcpy(ram + 0x1100u, msg, strlen(msg) + 1u);
+
+  const uint32_t names[4] = { WHvX64RegisterCs, WHvX64RegisterDs, WHvX64RegisterRip, WHvX64RegisterRflags };
+  WHV_REGISTER_VALUE vals[4];
+  memset(vals, 0, sizeof(vals));
+  vals[0].Segment.Base = 0u; vals[0].Segment.Limit = 0xFFFFu; vals[0].Segment.Selector = 0u; vals[0].Segment.Attributes = 0x009Bu;
+  vals[1].Segment.Base = 0u; vals[1].Segment.Limit = 0xFFFFu; vals[1].Segment.Selector = 0u; vals[1].Segment.Attributes = 0x0093u;
+  vals[2].Reg64 = 0x1000u;
+  vals[3].Reg64 = 0x0002u;
+  if (FAILED(hr = fn_set_regs(part, 0u, names, 4u, vals))) {
+    fprintf(stderr, "[b8g-vmm] WHvSetVirtualProcessorRegisters failed hr=0x%08lx\\n", (unsigned long)hr);
+    VirtualFree(ram, 0u, MEM_RELEASE); fn_delete_vp(part, 0u); fn_delete(part); FreeLibrary(whp);
+    return 4;
+  }
+
+  uint32_t io_exits = 0u;
+  int ok = 0;
+  for (uint32_t step = 0u; step < 512u; ++step) {
+    WHV_RUN_VP_EXIT_CONTEXT ex;
+    memset(&ex, 0, sizeof(ex));
+    hr = fn_run_vp(part, 0u, &ex, sizeof(ex));
+    if (FAILED(hr)) {
+      fprintf(stderr, "[b8g-vmm] WHvRunVirtualProcessor failed hr=0x%08lx\\n", (unsigned long)hr);
+      break;
+    }
+    if (ex.ExitReason == WHvRunVpExitReasonX64IoPortAccess) {
+      if (ex.u.IoPortAccess.PortNumber == 0x03F8u && (ex.u.IoPortAccess.AccessInfo & 1u)) {
+        putchar((int)(ex.u.IoPortAccess.Rax & 0xFFu));
+        io_exits++;
+      }
+      uint32_t ilen = (uint32_t)(ex.VpContext.InstructionLength_Cr8 & 0x0Fu);
+      uint32_t rip_name = WHvX64RegisterRip;
+      WHV_REGISTER_VALUE rip_val;
+      memset(&rip_val, 0, sizeof(rip_val));
+      rip_val.Reg64 = ex.VpContext.Rip + (ilen ? ilen : 1u);
+      (void)fn_set_regs(part, 0u, &rip_name, 1u, &rip_val);
+    } else if (ex.ExitReason == WHvRunVpExitReasonX64Halt) {
+      ok = 1;
+      break;
+    } else {
+      fprintf(stderr, "[b8g-vmm] unexpected VM exit reason=0x%x rip=0x%llx\\n",
+              (unsigned)ex.ExitReason, (unsigned long long)ex.VpContext.Rip);
+      break;
+    }
+  }
+
+  VirtualFree(ram, 0u, MEM_RELEASE);
+  (void)fn_delete_vp(part, 0u);
+  (void)fn_delete(part);
+  FreeLibrary(whp);
+  if (!ok) return 5;
+  printf("[b8g-vmm] PASS: Path B1 zero-QEMU WHP guest executed (%u COM1 I/O exits, clean HLT).\\n", io_exits);
+  return 0;
+}
+`;
+}
+
 const OUTPUTS: readonly (readonly [string, string])[] = [
   ['b8g-vmm-defs.h', renderDefsHeader()],
   ['whp-probe.c', renderWhpProbeC()],
   ['vk-probe.c', renderVkProbeC()],
+  ['whp-run-serial.c', renderWhpRunSerialC()],
 ];
 
 const checkOnly = process.argv.includes('--check');

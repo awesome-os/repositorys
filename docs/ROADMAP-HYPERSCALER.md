@@ -33,6 +33,7 @@ The same guest rootfs and `b8g/display/sectium` (`oci-b8g-html`) UI run across b
 
 ### Phase 1 — Windows Support (`WHP` + `vulkan-1.dll` + 7 VirtIO)
 - [x] **M0:** Zero-SDK pure-C11 `WinHvPlatform.dll` 1-vCPU partition probe ([`interface/kernel/whp-probe.c`](../interface/kernel/whp-probe.c)) + `vulkan-1.dll` probe ([`vk-probe.c`](../interface/kernel/vk-probe.c)) + 7-VirtIO → `B8G-SI` StealifyLang contract ([`virtio-vmm.mts`](../interface/kernel/virtio-vmm.mts))
+- [x] **B1:** Zero-QEMU, zero-SDK pure-C11 WHP hypervisor ([`interface/kernel/whp-run-serial.c`](../interface/kernel/whp-run-serial.c), materialized from `stamp-vmm-c.mts`) executing real x86 guest code, trapping `COM1` (`0x3F8`) serial I/O exits, and halting cleanly on `HLT`
 - [ ] Run native graphical POSIX stacks in a VM on Windows
   - [ ] Demo: **Omarchy** running at native speed on Windows AwesomeOs HyperScaler (Path A `WINQ-EMU` oracle → Path B pure-C11 `b8g-vmm`)
   - [ ] Demo: **ARM Linux Steam Client (ChromeOS Borealis)** running at native speed
