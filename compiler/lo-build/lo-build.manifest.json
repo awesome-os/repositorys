@@ -22,7 +22,7 @@
         { "name": "whp-linux",         "srcs": ["interface/kernel/whp-linux.c"], "includes": ["interface/kernel"], "libs": [] },
         { "name": "b8g-wasi",          "srcs": ["interface/stealify-lang/lo-wasi/b8g-lo-wasi.c", "kernel/b8g-kernel.c", "sysroot/b8g-si.c", "interface/core/wasi/wasi-host.c"], "includes": ["kernel", "sysroot", "interface/core/wasi", "interface/kernel"], "libs": [] },
         { "name": "vk-probe",          "srcs": ["interface/kernel/vk-probe.c"], "includes": ["interface/kernel"], "libs": [] },
-        { "name": "b8g-web-slab",      "srcs": ["interface/kernel/b8g-web-slab.c"], "includes": ["interface/kernel"], "libs": [] }
+        { "name": "b8g-web-slab",      "cTemplateSrc": "interface/kernel/b8g-web-slab.mts", "srcs": [], "includes": ["interface/kernel"], "libs": [] }
       ]
     },
     {
@@ -33,7 +33,7 @@
       "hostSrc": "interface/kernel/b8g-lo-host.c",
       "modules": [
         { "name": "b8g-wasi",     "srcs": ["interface/stealify-lang/lo-wasi/b8g-lo-wasi.c", "kernel/b8g-kernel.c", "sysroot/b8g-si.c", "interface/core/wasi/wasi-host.c"], "includes": ["kernel", "sysroot", "interface/core/wasi", "interface/kernel"], "libs": [] },
-        { "name": "b8g-web-slab", "srcs": ["interface/kernel/b8g-web-slab.c"], "includes": ["interface/kernel"], "libs": [] }
+        { "name": "b8g-web-slab", "cTemplateSrc": "interface/kernel/b8g-web-slab.mts", "srcs": [], "includes": ["interface/kernel"], "libs": [] }
       ]
     },
     {
@@ -44,7 +44,7 @@
       "hostSrc": "interface/kernel/b8g-lo-host.c",
       "modules": [
         { "name": "b8g-wasi",     "srcs": ["interface/stealify-lang/lo-wasi/b8g-lo-wasi.c", "kernel/b8g-kernel.c", "sysroot/b8g-si.c", "interface/core/wasi/wasi-host.c"], "includes": ["kernel", "sysroot", "interface/core/wasi", "interface/kernel"], "libs": [] },
-        { "name": "b8g-web-slab", "srcs": ["interface/kernel/b8g-web-slab.c"], "includes": ["interface/kernel"], "libs": [] }
+        { "name": "b8g-web-slab", "cTemplateSrc": "interface/kernel/b8g-web-slab.mts", "srcs": [], "includes": ["interface/kernel"], "libs": [] }
       ]
     },
     {
@@ -55,7 +55,7 @@
       "hostSrc": "interface/kernel/b8g-lo-host.c",
       "modules": [
         { "name": "b8g-wasi",     "srcs": ["interface/stealify-lang/lo-wasi/b8g-lo-wasi.c", "kernel/b8g-kernel.c", "sysroot/b8g-si.c", "interface/core/wasi/wasi-host.c"], "includes": ["kernel", "sysroot", "interface/core/wasi", "interface/kernel"], "libs": [] },
-        { "name": "b8g-web-slab", "srcs": ["interface/kernel/b8g-web-slab.c"], "includes": ["interface/kernel"], "libs": [] }
+        { "name": "b8g-web-slab", "cTemplateSrc": "interface/kernel/b8g-web-slab.mts", "srcs": [], "includes": ["interface/kernel"], "libs": [] }
       ]
     },
     {
@@ -66,7 +66,7 @@
       "hostSrc": "interface/kernel/b8g-lo-host.c",
       "modules": [
         { "name": "b8g-wasi",     "srcs": ["interface/stealify-lang/lo-wasi/b8g-lo-wasi.c", "kernel/b8g-kernel.c", "sysroot/b8g-si.c", "interface/core/wasi/wasi-host.c"], "includes": ["kernel", "sysroot", "interface/core/wasi", "interface/kernel"], "libs": [] },
-        { "name": "b8g-web-slab", "srcs": ["interface/kernel/b8g-web-slab.c"], "includes": ["interface/kernel"], "libs": [] }
+        { "name": "b8g-web-slab", "cTemplateSrc": "interface/kernel/b8g-web-slab.mts", "srcs": [], "includes": ["interface/kernel"], "libs": [] }
       ]
     }
   ]

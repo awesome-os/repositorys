@@ -42,6 +42,7 @@ jobs:
           node interface/stealify-lang/lo-init.mts --selftest
           node interface/stealify-lang/holo-swarm-streams.mts --selftest
           node interface/stealify-lang/c-template.mts --selftest
+          node interface/kernel/b8g-web-slab.mts --selftest
           node kernel/b8g-kernel.mts --selftest
           node distributions/rolling-base/rolling-base.mts --project=all
           node interface/stealify-lang/blast-triplet.mts --emit-cas-symbols \
@@ -82,6 +83,9 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
       - name: Compile b8g-web-slab & b8g-wasi (-std=c11 -O2 -Werror)
         shell: bash
         run: |
@@ -90,8 +94,8 @@ jobs:
             clang --target=wasm32 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -ffreestanding -c -Ikernel -Isysroot/include kernel/b8g-kernel.c -o out/b8g-kernel.o
             clang --target=wasm32 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -ffreestanding -c -Ikernel -Isysroot/include sysroot/b8g-si.c -o out/b8g-si.o
           else
-            clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
-              -Iinterface/kernel interface/kernel/b8g-web-slab.c -o out/b8g-web-slab${{ matrix.lib_ext }}
+            node interface/kernel/b8g-web-slab.mts --emit-c | clang -x c -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
+              -Iinterface/kernel - -o out/b8g-web-slab${{ matrix.lib_ext }}
             clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
               -Ikernel -Isysroot -Isysroot/include -Iinterface/core/wasi -Iinterface/kernel \
               interface/stealify-lang/lo-wasi/b8g-lo-wasi.c kernel/b8g-kernel.c sysroot/b8g-si.c interface/core/wasi/wasi-host.c \

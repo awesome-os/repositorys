@@ -25,6 +25,7 @@ import {
 
 interface LoModuleBuild {
   readonly name: string;
+  readonly cTemplateSrc?: string;
   readonly srcs: readonly string[];
   readonly includes: readonly string[];
   readonly libs: readonly string[];
@@ -70,16 +71,33 @@ function buildTarget(t: MatrixTarget, v8LibPath: string): { ok: boolean; artifac
   /* 1. Build all b8g-lo-abi.h shared modules for this target */
   for (const mod of t.modules) {
     const outLib = join(outDir, `${mod.name}${t.libExt}`);
-    const args = [
-      ...targetFlags,
-      '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
-      '-DB8G_SHARED', '-shared',
-      ...mod.includes.map((inc) => `-I${resolve(REPO_ROOT, inc)}`),
-      ...mod.srcs.map((s) => resolve(REPO_ROOT, s)),
-      '-o', outLib,
-      ...mod.libs,
-    ];
-    execFileSync(B8G_CC, args, { cwd: REPO_ROOT, stdio: 'inherit' });
+    if (mod.cTemplateSrc) {
+      const cSource = execFileSync(
+        process.execPath,
+        [resolve(REPO_ROOT, mod.cTemplateSrc), '--emit-c'],
+        { cwd: REPO_ROOT, encoding: 'utf8' },
+      ) as string;
+      const args = [
+        ...targetFlags,
+        '-x', 'c', '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
+        '-DB8G_SHARED', '-shared',
+        ...mod.includes.map((inc) => `-I${resolve(REPO_ROOT, inc)}`),
+        '-', '-o', outLib,
+        ...mod.libs,
+      ];
+      execFileSync(B8G_CC, args, { cwd: REPO_ROOT, input: cSource, stdio: ['pipe', 'inherit', 'inherit'] });
+    } else {
+      const args = [
+        ...targetFlags,
+        '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
+        '-DB8G_SHARED', '-shared',
+        ...mod.includes.map((inc) => `-I${resolve(REPO_ROOT, inc)}`),
+        ...mod.srcs.map((s) => resolve(REPO_ROOT, s)),
+        '-o', outLib,
+        ...mod.libs,
+      ];
+      execFileSync(B8G_CC, args, { cwd: REPO_ROOT, stdio: 'inherit' });
+    }
     artifacts.push({ file: `${mod.name}${t.libExt}`, bytes: statSync(outLib).size, sha256: sha256Of(outLib) });
   }
 
