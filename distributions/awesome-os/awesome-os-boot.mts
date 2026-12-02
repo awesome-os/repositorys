@@ -86,7 +86,7 @@ const SHELL_MAP: Record<string, string> = {
   qt: '6',
 };
 
-export function buildSectiumLinux(shellMode = 'greeter'): {
+export function buildSectiumLinux(shellMode = 'greeter', verifyFb = false): {
   triplet: string;
   elfBytes: number;
   initrdPath: string;
@@ -116,25 +116,33 @@ export function buildSectiumLinux(shellMode = 'greeter'): {
 
   const initScript = [
     '#!/bin/sh',
+    'export PATH=/bin:/sbin:/usr/bin:/usr/sbin',
+    '/bin/busybox --install -s /bin 2>/dev/null || true',
     'mount -t proc none /proc 2>/dev/null || true',
     'mount -t sysfs none /sys 2>/dev/null || true',
     'mount -t devtmpfs none /dev 2>/dev/null || true',
+    'mkdir -p /dev/pts',
+    'mount -t devpts devpts /dev/pts 2>/dev/null || true',
     'modprobe fbcon 2>/dev/null || true',
     'modprobe bochs 2>/dev/null || true',
     'modprobe virtio_gpu 2>/dev/null || true',
     'modprobe simpledrm 2>/dev/null || true',
     'ls -l /dev/fb* 2>/dev/null || true',
     '/sbin/sectium-fb || true',
-    'exec /bin/sh',
+    ...(verifyFb ? ['/bin/busybox poweroff -f'] : ['exec /bin/sh']),
     '',
   ].join('\n');
 
   const enc = new TextEncoder();
-  const cpioRaw = buildNewcCpio([
+  const entries = [
     { path: 'init', mode: 0o100755, data: enc.encode(initScript) },
     { path: 'sbin/sectium-fb', mode: 0o100755, data: elfBuf },
     { path: 'etc/sectium-shell', mode: 0o100644, data: enc.encode(`${shellDigit}\n`) },
-  ]);
+  ];
+  if (verifyFb) {
+    entries.push({ path: 'etc/sectium-verify', mode: 0o100644, data: enc.encode('1\n') });
+  }
+  const cpioRaw = buildNewcCpio(entries);
   const overlayGz = new Uint8Array(gzipSync(cpioRaw, { level: 9 }));
 
   /* Merge Alpine initramfs-virt (for virtio_gpu/bochs DRM modules + BusyBox sh) + our overlay */
@@ -178,6 +186,36 @@ if (IS_MAIN) {
     const t = computeBlastTriplet(emitSectiumLinuxFbC11());
     const modes = Object.keys(BOOT_PROFILES).join(',');
     console.log(`[awesome-os-boot.mts] PASS: zero-libc /dev/fb0 Sectium triplet=${t.version} modes=[${modes}]`);
+  } else if (args.includes('--verify-fb')) {
+    const built = buildSectiumLinux(shellArg, true);
+    const vmlinuz = join(OCI_ROOT, 'netboot', 'vmlinuz-virt');
+    const qemu = join(OCI_ROOT, 'images', 'winq-emu-v0.15.0', 'bin', 'qemu-system-x86_64.exe');
+    if (!existsSync(vmlinuz) || !existsSync(qemu)) {
+      throw new Error('Missing vmlinuz-virt or winq-emu in E:\\awesome-os.oci');
+    }
+    const out = execFileSync(
+      qemu,
+      [
+        '-accel', 'whpx',
+        '-cpu', 'host',
+        '-m', '512M',
+        '-kernel', vmlinuz,
+        '-initrd', built.initrdPath,
+        '-append', 'console=tty0 console=ttyS0 vga=0x344 quiet rdinit=/init',
+        '-vga', 'std',
+        '-display', 'sdl,gl=off',
+        '-serial', 'stdio',
+        '-no-reboot',
+      ],
+      { cwd: REPO_ROOT, encoding: 'utf8', timeout: 25_000 },
+    );
+    const match = out.match(/\[sectium-fb\] VERIFY-FB:[^\r\n]+/);
+    if (!match) {
+      console.error(out);
+      throw new Error('[awesome-os] FAIL: VERIFY-FB marker not observed on serial');
+    }
+    console.log(`[awesome-os] VISUAL BOOT-TO-DISPLAY GATE PASSED (${(built.elfBytes / 1024).toFixed(1)} KB ELF64)`);
+    console.log(`  ${match[0]}`);
   } else if (args.includes('--build') || args.includes('--boot')) {
     const built = buildSectiumLinux(shellArg);
     console.log(
