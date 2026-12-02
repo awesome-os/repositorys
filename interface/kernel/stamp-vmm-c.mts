@@ -91,6 +91,26 @@ ${capDefs}
 enum {
 ${propDefs}
 };
+
+/* Freestanding 64-entry Kernel Flight-Recorder Ring (zero heap, dumps last N on failure) */
+#define B8G_KLOG_CAP  64u
+#define B8G_KLOG_LINE 96u
+
+typedef struct {
+  uint32_t seq;
+  uint32_t count;
+  char lines[B8G_KLOG_CAP][B8G_KLOG_LINE];
+} b8g_klog_t;
+
+static inline void b8g_klog_push(b8g_klog_t *log, const char *msg) {
+  if (!log || !msg) return;
+  uint32_t slot = log->seq & (B8G_KLOG_CAP - 1u);
+  uint32_t i = 0u;
+  for (; msg[i] != '\\0' && i + 1u < B8G_KLOG_LINE; ++i) log->lines[slot][i] = msg[i];
+  log->lines[slot][i] = '\\0';
+  log->seq++;
+  if (log->count < B8G_KLOG_CAP) log->count++;
+}
 `;
 }
 
@@ -466,9 +486,24 @@ static void *load_sym(HMODULE mod, const char *name) {
   return out;
 }
 
-int main(void) {
+static void dump_klog_tail(const b8g_klog_t *log, uint32_t max_lines) {
+  uint32_t avail = log->count < max_lines ? log->count : max_lines;
+  uint32_t start = log->seq - avail;
+  fprintf(stderr, "--- [b8g-klog] last %u of %u kernel events ---\\n", avail, log->seq);
+  for (uint32_t i = 0u; i < avail; ++i) {
+    uint32_t idx = (start + i) & (B8G_KLOG_CAP - 1u);
+    fprintf(stderr, "  #%04u %s\\n", start + i, log->lines[idx]);
+  }
+}
+
+int main(int argc, char **argv) {
+  int show_klog = (argc > 1 && strcmp(argv[1], "--klog") == 0);
+  b8g_klog_t klog;
+  memset(&klog, 0, sizeof(klog));
+  b8g_klog_push(&klog, "init: loading WinHvPlatform.dll");
+
   HMODULE whp = LoadLibraryA("WinHvPlatform.dll");
-  if (!whp) { fprintf(stderr, "[b8g-vmm] WinHvPlatform.dll missing\\n"); return 1; }
+  if (!whp) { b8g_klog_push(&klog, "err: WinHvPlatform.dll missing"); dump_klog_tail(&klog, 20u); return 1; }
 
 ${decls}
 ${loads}
@@ -485,19 +520,23 @@ ${loads}
       FAILED(hr = fn_set_prop(part, WHvPartitionPropertyCodeProcessorCount, &vcpus, sizeof(vcpus))) ||
       FAILED(hr = fn_setup(part)) ||
       FAILED(hr = fn_create_vp(part, 0u, 0u))) {
-    fprintf(stderr, "[b8g-vmm] WHP setup failed hr=0x%08lx\\n", (unsigned long)hr);
+    b8g_klog_push(&klog, "err: WHP partition/vCPU setup failed");
+    dump_klog_tail(&klog, 20u);
     if (part) fn_delete(part);
     FreeLibrary(whp);
     return 2;
   }
+  b8g_klog_push(&klog, "whp: 1-vCPU partition created & setup");
 
   /* Allocate & map 64 KB guest RAM at GPA 0x0000 (RWX = 7) */
   uint8_t *ram = (uint8_t *)VirtualAlloc(NULL, 65536u, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
   if (!ram || FAILED(hr = fn_map(part, ram, 0u, 65536u, 7u))) {
-    fprintf(stderr, "[b8g-vmm] WHvMapGpaRange failed\\n");
+    b8g_klog_push(&klog, "err: WHvMapGpaRange 64KB failed");
+    dump_klog_tail(&klog, 20u);
     fn_delete_vp(part, 0u); fn_delete(part); FreeLibrary(whp);
     return 3;
   }
+  b8g_klog_push(&klog, "mem: mapped 64KB GPA 0x0000 RWX, loaded x86 payload @0x1000");
 
   /* Real 16-bit x86 guest payload at GPA 0x1000:
    *   mov dx, 0x03F8      ; BA F8 03 (COM1)
@@ -560,11 +599,14 @@ ${loads}
       rip_val.Reg64 = ex.VpContext.Rip + (ilen ? ilen : 1u);
       (void)fn_set_regs(part, 0u, &rip_name, 1u, &rip_val);
     } else if (ex.ExitReason == WHvRunVpExitReasonX64Halt) {
+      b8g_klog_push(&klog, "vmexit: X64Halt (clean guest HLT)");
       ok = 1;
       break;
     } else {
-      fprintf(stderr, "[b8g-vmm] unexpected VM exit reason=0x%x rip=0x%llx\\n",
-              (unsigned)ex.ExitReason, (unsigned long long)ex.VpContext.Rip);
+      char eb[96];
+      snprintf(eb, sizeof(eb), "vmexit: UNEXPECTED reason=0x%x rip=0x%llx",
+               (unsigned)ex.ExitReason, (unsigned long long)ex.VpContext.Rip);
+      b8g_klog_push(&klog, eb);
       break;
     }
   }
@@ -573,7 +615,13 @@ ${loads}
   (void)fn_delete_vp(part, 0u);
   (void)fn_delete(part);
   FreeLibrary(whp);
-  if (!ok) return 5;
+  if (!ok) { dump_klog_tail(&klog, 20u); return 5; }
+  {
+    char sb[96];
+    snprintf(sb, sizeof(sb), "done: %u COM1 exits, partition torn down cleanly", io_exits);
+    b8g_klog_push(&klog, sb);
+  }
+  if (show_klog) dump_klog_tail(&klog, 20u);
   printf("[b8g-vmm] PASS: Path B1 zero-QEMU WHP guest executed (%u COM1 I/O exits, clean HLT).\\n", io_exits);
   return 0;
 }
