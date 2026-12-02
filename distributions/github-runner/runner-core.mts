@@ -65,7 +65,7 @@ const loMods = listLoModules();
 const readyMods = loMods.filter((m) => m.ready);
 const casReady = existsSync(join(REPO_ROOT, '.awesome-oci', 'blobs', 'sha256')) || existsSync('E:\\awesome-os.oci\\blobs\\sha256');
 const hooksDir = process.env.AWESOME_GITHUB_HOOKS_DIR
-  ?? (existsSync('E:\\awesome-os.worktrees\\github-hooks\\hooks') ? 'E:\\awesome-os.worktrees\\github-hooks\\hooks' : '');
+  ?? (existsSync('E:\\awesome-os.worktrees\\awesome-os\\github-hooks\\hooks') ? 'E:\\awesome-os.worktrees\\awesome-os\\github-hooks\\hooks' : '');
 
 if (process.argv.includes('--install-hooks')) {
   if (!hooksDir) {
