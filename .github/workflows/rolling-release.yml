@@ -28,7 +28,6 @@ jobs:
           node interface/stealify-lang/text-lint.mts \
             distributions/rolling-base/RELEASE-NOTES.md \
             distributions/rolling-base/README.md \
-            distributions/win-omarchy/README.md \
             distributions/github-runner/README.md \
             demos/omarchy/24-bit-RGBA-Win32/README.md \
             docs/06-systemdev-vs-jsdev-boundary.md
