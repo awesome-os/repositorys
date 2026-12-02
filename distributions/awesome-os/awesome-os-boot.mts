@@ -93,6 +93,51 @@ const SHELL_MAP: Record<string, string> = {
   qt: '6',
 };
 
+/** Decode a B8GF RLE frame stream (written by Linux sectium-fb over /dev/ttyS1) into a 24-bit BMP. */
+export function decodeB8gfToBmp(b8gf: Uint8Array): { width: number; height: number; bmp: Uint8Array } {
+  const dv = new DataView(b8gf.buffer, b8gf.byteOffset, b8gf.byteLength);
+  if (b8gf.byteLength < 16 || dv.getUint32(0, true) !== 0x46473842) {
+    throw new Error('Invalid B8GF magic header');
+  }
+  const w = dv.getUint32(4, true);
+  const h = dv.getUint32(8, true);
+  const runs = dv.getUint32(12, true);
+  const pixels = new Uint32Array(w * h);
+  let pi = 0;
+  let off = 16;
+  for (let r = 0; r < runs && off + 8 <= b8gf.byteLength; ++r) {
+    const cnt = dv.getUint32(off, true);
+    const rgb = dv.getUint32(off + 4, true);
+    off += 8;
+    const end = Math.min(pixels.length, pi + cnt);
+    pixels.fill(rgb, pi, end);
+    pi = end;
+  }
+  const rowStride = ((w * 3 + 3) & ~3);
+  const pixelBytes = rowStride * h;
+  const bmp = new Uint8Array(54 + pixelBytes);
+  const bdv = new DataView(bmp.buffer);
+  bmp[0] = 0x42; bmp[1] = 0x4d;
+  bdv.setUint32(2, bmp.byteLength, true);
+  bdv.setUint32(10, 54, true);
+  bdv.setUint32(14, 40, true);
+  bdv.setInt32(18, w, true);
+  bdv.setInt32(22, -h, true); // top-down DIB
+  bdv.setUint16(26, 1, true);
+  bdv.setUint16(28, 24, true);
+  for (let y = 0; y < h; ++y) {
+    const dstRow = 54 + y * rowStride;
+    const srcRow = y * w;
+    for (let x = 0; x < w; ++x) {
+      const px = pixels[srcRow + x];
+      bmp[dstRow + x * 3 + 0] = px & 0xff;
+      bmp[dstRow + x * 3 + 1] = (px >>> 8) & 0xff;
+      bmp[dstRow + x * 3 + 2] = (px >>> 16) & 0xff;
+    }
+  }
+  return { width: w, height: h, bmp };
+}
+
 export function buildSectiumLinux(shellMode = 'greeter', verifyFb = false): {
   triplet: string;
   elfBytes: number;
@@ -200,6 +245,8 @@ if (IS_MAIN) {
     if (!existsSync(vmlinuz) || !existsSync(qemu)) {
       throw new Error('Missing vmlinuz-virt or winq-emu in E:\\awesome-os.oci');
     }
+    const b8gfPath = join(OUT_DIR, `b8gf-${shellArg}.bin`);
+    const bmpPath = join(OUT_DIR, `sectium-${shellArg}.bmp`);
     const out = execFileSync(
       qemu,
       [
@@ -208,10 +255,10 @@ if (IS_MAIN) {
         '-m', '512M',
         '-kernel', vmlinuz,
         '-initrd', built.initrdPath,
-        '-append', 'console=tty0 console=ttyS0 vga=0x344 quiet rdinit=/init',
-        '-vga', 'std',
-        '-display', 'sdl,gl=off',
+        '-append', 'console=ttyS0 quiet rdinit=/init',
+        '-nographic',
         '-serial', 'stdio',
+        '-serial', `file:${b8gfPath}`,
         '-no-reboot',
       ],
       { cwd: REPO_ROOT, encoding: 'utf8', timeout: 25_000 },
@@ -221,8 +268,18 @@ if (IS_MAIN) {
       console.error(out);
       throw new Error('[awesome-os] FAIL: VERIFY-FB marker not observed on serial');
     }
+    let bmpInfo = 'no B8GF stream';
+    if (existsSync(b8gfPath)) {
+      const raw = readFileSync(b8gfPath) as Uint8Array;
+      if (raw.byteLength >= 16) {
+        const dec = decodeB8gfToBmp(raw);
+        writeFileSync(bmpPath, dec.bmp);
+        bmpInfo = `${dec.width}x${dec.height} (${(raw.byteLength / 1024).toFixed(1)} KB RLE -> ${bmpPath})`;
+      }
+    }
     console.log(`[awesome-os] VISUAL BOOT-TO-DISPLAY GATE PASSED (${(built.elfBytes / 1024).toFixed(1)} KB ELF64)`);
     console.log(`  ${match[0]}`);
+    console.log(`  B8GF .tee() : ${bmpInfo}`);
   } else if (args.includes('--build') || args.includes('--boot')) {
     const built = buildSectiumLinux(shellArg);
     console.log(
