@@ -18,6 +18,7 @@ import {
   readFileSync,
   resolve,
 } from '../stealify-lang/host-node.mts';
+import { spawn } from 'node:child_process';
 import { createVtBridge } from '../display/sectium-display/vt-bridge.mts';
 import { createHyprlandShell } from '../shells/hyprland/hyprland-shell.mts';
 import type { DisplayModeName } from '../display/sectium-display/display-tag.mts';
@@ -35,6 +36,7 @@ const mounts: VolumeMount[] = [];
 let targetWasm = '';
 let volFile = join(REPO_ROOT, 'compiler', 'out', 'boot', 'init.b8g');
 let mode: DisplayModeName = 'ansi256';
+let displaySink: 'terminal' | 'win32' = 'terminal';
 
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('--volume=')) {
@@ -49,6 +51,8 @@ for (const arg of process.argv.slice(2)) {
     volFile = resolve(arg.slice(6));
   } else if (arg.startsWith('--mode=')) {
     mode = arg.slice(7) as DisplayModeName;
+  } else if (arg.startsWith('--display=')) {
+    displaySink = arg.slice(10) === 'win32' ? 'win32' : 'terminal';
   } else if (!arg.startsWith('--') && !targetWasm) {
     targetWasm = arg;
   }
@@ -73,14 +77,16 @@ const wasmBytes = readFileSync(wasmPath) as Uint8Array;
 const volBytes = readFileSync(volFile) as Uint8Array;
 const vt = createVtBridge({ cols: 76, rows: 18, theme: 'dark' });
 const dec = new TextDecoder('utf-8');
+const rawStream: string[] = [];
 let memRef: WebAssembly.Memory | null = null;
 
 const { instance } = await WebAssembly.instantiate(wasmBytes, {
   env: {
     b8g_print(ptr: number, len: number): void {
       if (!memRef) return;
-      const slice = new Uint8Array(memRef.buffer, ptr, len);
-      vt.feed(dec.decode(slice));
+      const chunk = dec.decode(new Uint8Array(memRef.buffer, ptr, len));
+      rawStream.push(chunk);
+      vt.feed(chunk);
     },
   },
 });
@@ -108,6 +114,24 @@ console.log(`[b8g-vm-runner] wasm=${targetWasm} (${wasmBytes.byteLength}B) vol=$
 for (const m of mounts) {
   console.log(`[b8g-vm-runner] mount ${m.hostPath} -> ${m.guestPath} (${m.entryCount} entries)`);
 }
-console.log(vt.renderSurface(mode, 'omarchy.wasm Live Console (b8g/display/sectium)').output);
-console.log(hypr.render(mode).output);
+if (displaySink === 'win32') {
+  const winBin = join(REPO_ROOT, 'compiler', 'out', 'boot', 'b8g-display-win32.exe');
+  if (!existsSync(winBin)) {
+    console.error(`[b8g-vm-runner] FAIL: build win32 display first -> ${winBin}`);
+    process.exit(1);
+  }
+  const child = spawn(winBin, ['--title=AwesomeOs — omarchy.wasm (b8g/display/sectium Win32)'], {
+    stdio: ['pipe', 'inherit', 'inherit'],
+  });
+  for (const m of mounts) {
+    child.stdin.write(`\x1b[38;2;99;179;237m[mount] ${m.hostPath} -> ${m.guestPath} (${m.entryCount} entries)\x1b[0m\n`);
+  }
+  child.stdin.write(rawStream.join(''));
+  child.stdin.write('\n[Press ESC or Q to close window]\n');
+  child.stdin.end();
+  console.log(`[b8g-vm-runner] attached native Win32 display window (pid=${child.pid ?? 0})`);
+} else {
+  console.log(vt.renderSurface(mode, 'omarchy.wasm Live Console (b8g/display/sectium)').output);
+  console.log(hypr.render(mode).output);
+}
 if (ok !== 1) process.exit(1);
