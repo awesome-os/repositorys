@@ -114,7 +114,12 @@ export async function compileLoModuleFromRam(req: PipeCompileRequest): Promise<P
   };
 }
 
-if (typeof process !== 'undefined' && process.argv.includes('--selftest')) {
+const IS_MAIN =
+  typeof process !== 'undefined' &&
+  Array.isArray(process.argv) &&
+  (process.argv[1] ?? '').replace(/\\/g, '/').endsWith('/cc-pipe.mts');
+
+if (IS_MAIN && process.argv.includes('--selftest')) {
   const outDll = join(REPO_ROOT, 'compiler', 'out', 'boot', 'b8g-pipe-demo.dll');
   const src = `
 static const b8g_lo_info_t kInfo = {
