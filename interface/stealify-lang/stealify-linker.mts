@@ -13,21 +13,40 @@
  *
  * Usage:
  *   node interface/stealify-lang/stealify-linker.mts --selftest
- *   node interface/stealify-lang/stealify-linker.mts --loadFromCas=b8g/app/omarchy
+ *   node interface/stealify-lang/stealify-linker.mts --loadFromCas=b8g/app/omarchy --volume=.:/workspace:rw
+ *   node interface/stealify-lang/stealify-linker.mts --loadFromCas=b8g/ci/github-runner --caps=interface/stealify-lang/caps.example.json
  */
 import {
   dirOf,
   existsSync,
   join,
+  readdirSync,
   readFileSync,
   resolve,
+  writeFileSync,
 } from './host-node.mts';
 import { activeRuntimeKind, isLoRuntime, loadB8gLoModule } from './host-runtime.mts';
 import { listLoModules } from './lo-loader.mts';
-import { createCapabilityMatrix, type CapabilityMatrix } from './capability-matrix.mts';
+import {
+  composeCapabilities,
+  type B8gCapabilityBundle,
+  type B8gFsAdapter,
+} from './capability-matrix.mts';
 
 export const OCI_TYPE_COMPONENT_V3 = 'application/vnd.awesome-os.b8g.component.v3';
 export const OCI_TYPE_VOLUME_V1 = 'application/vnd.awesome-os.b8g.volume.v1';
+
+export interface VolumeMountSpec {
+  readonly hostPath: string;
+  readonly guestPath: string;
+  readonly mode: 'ro' | 'rw';
+}
+
+export interface CapsFileSchema {
+  readonly volumes?: readonly VolumeMountSpec[];
+  readonly display?: { readonly maxMode?: 'vt100' | 'vt220' | 'ansi256' | 'kitty' | 'skia2d' | 'vmm-virtio' };
+  readonly net?: readonly string[];
+}
 
 export interface OciCasEntry {
   readonly ref: string;
@@ -44,7 +63,8 @@ export interface OciCasEntry {
 export interface RunMainCaps {
   readonly ociRef: string;
   readonly runtime: 'lo-v8' | 'node-bootstrap';
-  readonly matrix: CapabilityMatrix;
+  readonly bundle: B8gCapabilityBundle;
+  readonly volumes: readonly VolumeMountSpec[];
   readonly linkedModules: readonly string[];
 }
 
@@ -111,9 +131,61 @@ function resolveCasEntry(ociRef: string): OciCasEntry | null {
   return null;
 }
 
+function parseVolumeFlag(spec: string): VolumeMountSpec {
+  /* Format: <hostPath>:<guestPath>[:ro|:rw] (handles Windows drive letters like E:\foo:/guest:rw) */
+  const modeMatch = /:(ro|rw)$/.exec(spec);
+  const mode: 'ro' | 'rw' = modeMatch ? (modeMatch[1] as 'ro' | 'rw') : 'ro';
+  const body = modeMatch ? spec.slice(0, -3) : spec;
+  const sep = body.indexOf(':/');
+  const hostRel = sep >= 0 ? body.slice(0, sep) : body;
+  const guestPath = sep >= 0 ? body.slice(sep + 1) : '/workspace';
+  return { hostPath: resolve(hostRel), guestPath, mode };
+}
+
+/** Fail-closed mounted-volume FS adapter: denies any path outside explicitly granted mounts. */
+function createMountedVolumeFs(volumes: readonly VolumeMountSpec[]): B8gFsAdapter {
+  const resolveGuest = (guestPath: string, requireWrite: boolean): string => {
+    for (const v of volumes) {
+      if (guestPath === v.guestPath || guestPath.startsWith(`${v.guestPath}/`)) {
+        if (requireWrite && v.mode !== 'rw') {
+          throw new Error(`B8G_CAP_DENIED: volume '${v.guestPath}' is mounted read-only (ro)`);
+        }
+        const rel = guestPath.slice(v.guestPath.length).replace(/^\/+/, '');
+        const abs = resolve(v.hostPath, rel);
+        if (!abs.startsWith(v.hostPath)) {
+          throw new Error(`B8G_CAP_DENIED: path traversal blocked for '${guestPath}'`);
+        }
+        return abs;
+      }
+    }
+    throw new Error(`B8G_CAP_DENIED: '${guestPath}' is outside granted --volume mounts`);
+  };
+
+  return {
+    kind: 'host-mounted-ro',
+    async read(guestPath: string): Promise<Uint8Array | null> {
+      const abs = resolveGuest(guestPath, false);
+      return existsSync(abs) ? (readFileSync(abs) as Uint8Array) : null;
+    },
+    async write(guestPath: string, data: Uint8Array): Promise<void> {
+      const abs = resolveGuest(guestPath, true);
+      writeFileSync(abs, data);
+    },
+    async list(prefix = ''): Promise<string[]> {
+      if (!prefix) return volumes.map((v) => `${v.guestPath} (${v.mode})`);
+      const abs = resolveGuest(prefix, false);
+      return existsSync(abs) ? (readdirSync(abs) as string[]) : [];
+    },
+  };
+}
+
 export async function loadFromCas(
   ociRef: string,
-  componentOverride?: StealifyComponent,
+  options: {
+    readonly volumes?: readonly VolumeMountSpec[];
+    readonly capsFile?: CapsFileSchema;
+    readonly componentOverride?: StealifyComponent;
+  } = {},
 ): Promise<LinkerResult> {
   const t0 = performance.now();
   const entry = resolveCasEntry(ociRef);
@@ -162,26 +234,38 @@ export async function loadFromCas(
     linkedModules.push(pin.id);
   }
 
-  /* Gate 3: Mint least-privilege capability matrix from b8g.lattice */
-  const matrix = createCapabilityMatrix({
-    fs: entry.caps?.fsRead ? { read: [...entry.caps.fsRead] } : undefined,
-    display: entry.caps?.display ? { maxMode: 'kitty' } : undefined,
+  /* Gate 3: Mint least-privilege capability bundle from caps.json + --volume mounts (fail-closed) */
+  const volumes: VolumeMountSpec[] = [
+    ...(options.capsFile?.volumes ?? []).map((v) => ({
+      hostPath: resolve(v.hostPath),
+      guestPath: v.guestPath,
+      mode: v.mode ?? 'ro',
+    })),
+    ...(options.volumes ?? []),
+  ];
+  const bundle = composeCapabilities({
+    fs: volumes.length > 0 ? createMountedVolumeFs(volumes) : undefined,
+    display: (entry.caps?.display || options.capsFile?.display)
+      ? { hostMaxMode: options.capsFile?.display?.maxMode ?? 'kitty', present: (f) => { console.log(f.output); } }
+      : undefined,
   });
 
   const caps: RunMainCaps = {
     ociRef,
     runtime: activeRuntimeKind(),
-    matrix,
+    bundle,
+    volumes,
     linkedModules,
   };
 
   /* Gate 4: Universal lifecycle init -> readiness -> runMain(caps) -> close */
-  const comp: StealifyComponent = componentOverride ?? {
+  const comp: StealifyComponent = options.componentOverride ?? {
     init: () => 1,
     readiness: () => 1,
     runMain: (c) => {
+      const vols = c.volumes.map((v) => `${v.guestPath}:${v.mode}`).join(', ');
       console.log(
-        `[stealify-linker] runMain(${c.ociRef}) runtime=${c.runtime} linked=[${c.linkedModules.join(', ')}]`,
+        `[stealify-linker] runMain(${c.ociRef}) runtime=${c.runtime} linked=[${c.linkedModules.join(', ')}] volumes=[${vols}]`,
       );
       return 0;
     },
@@ -209,11 +293,17 @@ export async function loadFromCas(
   };
 }
 
-/* CLI Entrypoint: `lo.exe --loadFromCas=<ref>` or `--selftest` */
+/* CLI Entrypoint: `lo.exe --loadFromCas=<ref> [--caps=caps.json] [--volume=host:guest:rw]` */
 const args = process.argv.slice(2);
 const loadArg = args.find((a) => a.startsWith('--loadFromCas='));
+const capsArg = args.find((a) => a.startsWith('--caps='));
+const cliVolumes = args.filter((a) => a.startsWith('--volume=')).map((a) => parseVolumeFlag(a.slice(9)));
+const capsFile: CapsFileSchema | undefined = capsArg
+  ? (JSON.parse(readFileSync(resolve(capsArg.slice(7)), 'utf8') as string) as CapsFileSchema)
+  : undefined;
+
 if (args.includes('--selftest')) {
-  const r1 = await loadFromCas('b8g/app/omarchy');
+  const r1 = await loadFromCas('b8g/app/omarchy', { volumes: [{ hostPath: REPO_ROOT, guestPath: '/workspace', mode: 'ro' }] });
   const r2 = await loadFromCas('b8g/ci/github-runner');
   const r3 = await loadFromCas('b8g/data/passive-volume');
   const r4 = await loadFromCas('b8g/unknown/not-in-cas');
@@ -225,7 +315,7 @@ if (args.includes('--selftest')) {
   if (!ok) process.exit(1);
 } else if (loadArg) {
   const ref = loadArg.slice('--loadFromCas='.length);
-  const res = await loadFromCas(ref);
+  const res = await loadFromCas(ref, { volumes: cliVolumes, capsFile });
   console.log(`[stealify-linker] ${res.reason} ref=${res.ociRef} rc=${res.exitCode} elapsed=${res.elapsedMs.toFixed(2)}ms`);
   if (!res.admitted || res.exitCode !== 0) process.exit(res.exitCode || 1);
 }

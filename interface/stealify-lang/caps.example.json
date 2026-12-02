@@ -1,0 +1,10 @@
+{
+  "volumes": [
+    { "hostPath": ".", "guestPath": "/workspace", "mode": "ro" },
+    { "hostPath": "compiler/out", "guestPath": "/out", "mode": "rw" }
+  ],
+  "display": {
+    "maxMode": "kitty"
+  },
+  "net": []
+}
