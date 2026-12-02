@@ -320,9 +320,9 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/github-runner",
     "kind": "stack",
-    "triplet": "14125c120ff9.a9717ef7c1c0.a6382723d558",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:14125c120ff9.a9717ef7c1c0.a6382723d558",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-14/awesome-os-github-runner-14125c120ff9.a9717ef7c1c0.a6382723d558",
+    "triplet": "9c62543adaf7.a9717ef7c1c0.61669f9d8c00",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:9c62543adaf7.a9717ef7c1c0.61669f9d8c00",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-9c/awesome-os-github-runner-9c62543adaf7.a9717ef7c1c0.61669f9d8c00",
     "source": "distributions/github-runner/github-runner.manifest.mts",
     "children": [
       "awesome-os/rolling-base=8aaf82473057.fbecbf156517.0257d7700db1"
