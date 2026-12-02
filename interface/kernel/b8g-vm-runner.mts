@@ -17,8 +17,8 @@ import {
   readdirSync,
   readFileSync,
   resolve,
+  spawn,
 } from '../stealify-lang/host-node.mts';
-import { spawn } from 'node:child_process';
 import { createVtBridge } from '../display/sectium-display/vt-bridge.mts';
 import { createHyprlandShell } from '../shells/hyprland/hyprland-shell.mts';
 import type { DisplayModeName } from '../display/sectium-display/display-tag.mts';
@@ -29,14 +29,18 @@ interface VolumeMount {
   readonly entryCount: number;
 }
 
+const t0 = performance.now();
 const HERE = dirOf(import.meta.url);
 const REPO_ROOT = resolve(HERE, '..', '..');
+const WIN32_DISPLAY_BIN = join(REPO_ROOT, 'compiler', 'out', 'boot', 'b8g-display-win32.exe');
+
+type DisplaySink = 'auto' | 'win32' | 'kitty' | 'terminal' | 'headless';
 
 const mounts: VolumeMount[] = [];
 let targetWasm = '';
 let volFile = join(REPO_ROOT, 'compiler', 'out', 'boot', 'init.b8g');
-let mode: DisplayModeName = 'ansi256';
-let displaySink: 'terminal' | 'win32' = 'terminal';
+let modeOverride: DisplayModeName | null = null;
+let displaySink: DisplaySink = 'auto';
 
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('--volume=')) {
@@ -50,16 +54,33 @@ for (const arg of process.argv.slice(2)) {
   } else if (arg.startsWith('--vol=')) {
     volFile = resolve(arg.slice(6));
   } else if (arg.startsWith('--mode=')) {
-    mode = arg.slice(7) as DisplayModeName;
+    modeOverride = arg.slice(7) as DisplayModeName;
+  } else if (arg === '--headless') {
+    displaySink = 'headless';
   } else if (arg.startsWith('--display=')) {
-    displaySink = arg.slice(10) === 'win32' ? 'win32' : 'terminal';
+    const v = arg.slice(10) as DisplaySink;
+    displaySink = (v === 'win32' || v === 'kitty' || v === 'terminal' || v === 'headless') ? v : 'auto';
   } else if (!arg.startsWith('--') && !targetWasm) {
     targetWasm = arg;
   }
 }
 
+function resolveAutoSink(): Exclude<DisplaySink, 'auto'> {
+  if (process.platform === 'win32' && existsSync(WIN32_DISPLAY_BIN)) return 'win32';
+  const tp = (process.env.TERM_PROGRAM ?? '').toLowerCase();
+  if (process.env.KITTY_WINDOW_ID || tp === 'kitty' || tp === 'wezterm' || tp === 'ghostty') {
+    return 'kitty';
+  }
+  return 'kitty';
+}
+
+const activeSink: Exclude<DisplaySink, 'auto'> =
+  displaySink === 'auto' ? resolveAutoSink() : displaySink;
+const mode: DisplayModeName =
+  modeOverride ?? (activeSink === 'kitty' ? 'kitty' : 'ansi256');
+
 if (!targetWasm) {
-  console.error('usage: b8g-vm-runner.mts [--volume=<host>:<guest>] [--vol=<init.b8g>] [--mode=ansi256|skia2d] <omarchy.wasm>');
+  console.error('usage: b8g-vm-runner.mts [--volume=<host>:<guest>] [--vol=<init.b8g>] [--display=win32|kitty|terminal|headless] [--mode=kitty|ansi256|skia2d] <omarchy.wasm>');
   process.exit(1);
 }
 
@@ -107,30 +128,55 @@ if (volBytes.byteLength > cap) {
 const dstPtr = exp.b8g_vol_buf();
 new Uint8Array(exp.memory.buffer, dstPtr, volBytes.byteLength).set(volBytes);
 
+const tBootStart = performance.now();
 const ok = exp.b8g_boot_web(volBytes.byteLength);
+const bootMs = performance.now() - tBootStart;
 const hypr = createHyprlandShell('gaps_in = 6\nbind = SUPER, SPACE, exec, omarchy-menu\nbind = SUPER, Q, killactive,');
 
-console.log(`[b8g-vm-runner] wasm=${targetWasm} (${wasmBytes.byteLength}B) vol=${volBytes.byteLength}B bootOk=${ok}`);
-for (const m of mounts) {
-  console.log(`[b8g-vm-runner] mount ${m.hostPath} -> ${m.guestPath} (${m.entryCount} entries)`);
-}
-if (displaySink === 'win32') {
-  const winBin = join(REPO_ROOT, 'compiler', 'out', 'boot', 'b8g-display-win32.exe');
-  if (!existsSync(winBin)) {
-    console.error(`[b8g-vm-runner] FAIL: build win32 display first -> ${winBin}`);
+if (activeSink === 'win32') {
+  if (!existsSync(WIN32_DISPLAY_BIN)) {
+    console.error(`[b8g-vm-runner] FAIL: build win32 display first -> ${WIN32_DISPLAY_BIN}`);
     process.exit(1);
   }
-  const child = spawn(winBin, ['--title=AwesomeOs — omarchy.wasm (b8g/display/sectium Win32)'], {
+  const child = spawn(WIN32_DISPLAY_BIN, [
+    `--title=AwesomeOs — Omarchy Desktop (Boot ${bootMs.toFixed(2)} ms | Win32 Native)`,
+  ], {
     stdio: ['pipe', 'inherit', 'inherit'],
   });
+  const desktopMs = performance.now() - t0;
+  const bar =
+    `\x1b[48;2;24;28;42m\x1b[38;2;122;162;247m AWESOME-OS \x1b[38;2;158;206;106m* OMARCHY \x1b[38;2;192;202;245m| WS-1 | K:${bootMs.toFixed(2)}ms | D:${desktopMs.toFixed(1)}ms \x1b[0m\n` +
+    `\x1b[38;2;86;95;137m${'-'.repeat(62)}\x1b[0m\n`;
+  child.stdin.write(bar);
   for (const m of mounts) {
-    child.stdin.write(`\x1b[38;2;99;179;237m[mount] ${m.hostPath} -> ${m.guestPath} (${m.entryCount} entries)\x1b[0m\n`);
+    child.stdin.write(`\x1b[38;2;125;207;255m[mount]\x1b[0m ${m.guestPath} (${m.entryCount} entries)\n`);
   }
   child.stdin.write(rawStream.join(''));
-  child.stdin.write('\n[Press ESC or Q to close window]\n');
+  child.stdin.write(
+    `\n\x1b[38;2;187;154;247m+--- HYPRLAND Desktop | omarchy-dark | win32-native ----------+\x1b[0m\n` +
+    `\x1b[38;2;192;202;245m| WS 1 | omarchy.wasm | SUPER+SPACE menu | ESC/Q close        |\x1b[0m\n` +
+    `\x1b[38;2;158;206;106m+--- READY in ${desktopMs.toFixed(1)} ms (kernel ${bootMs.toFixed(2)} ms | 0 libc | 0 HTTP) ---+\x1b[0m\n`,
+  );
   child.stdin.end();
-  console.log(`[b8g-vm-runner] attached native Win32 display window (pid=${child.pid ?? 0})`);
+  console.log(
+    `[b8g-vm-runner] wasm=${targetWasm} (${wasmBytes.byteLength}B) vol=${volBytes.byteLength}B bootOk=${ok} ` +
+    `kernel=${bootMs.toFixed(2)}ms desktop=${desktopMs.toFixed(1)}ms sink=win32 (pid=${child.pid ?? 0})`,
+  );
+} else if (activeSink === 'headless') {
+  const desktopMs = performance.now() - t0;
+  console.log(
+    `[b8g-vm-runner] wasm=${targetWasm} (${wasmBytes.byteLength}B) vol=${volBytes.byteLength}B bootOk=${ok} ` +
+    `kernel=${bootMs.toFixed(2)}ms desktop=${desktopMs.toFixed(1)}ms sink=headless`,
+  );
 } else {
+  const desktopMs = performance.now() - t0;
+  console.log(
+    `[b8g-vm-runner] wasm=${targetWasm} (${wasmBytes.byteLength}B) vol=${volBytes.byteLength}B bootOk=${ok} ` +
+    `kernel=${bootMs.toFixed(2)}ms desktop=${desktopMs.toFixed(1)}ms sink=${activeSink} mode=${mode}`,
+  );
+  for (const m of mounts) {
+    console.log(`[b8g-vm-runner] mount ${m.hostPath} -> ${m.guestPath} (${m.entryCount} entries)`);
+  }
   console.log(vt.renderSurface(mode, 'omarchy.wasm Live Console (b8g/display/sectium)').output);
   console.log(hypr.render(mode).output);
 }

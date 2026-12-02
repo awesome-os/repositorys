@@ -9,7 +9,7 @@
  * or browser shim) requires editing only this single module.
  */
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -29,6 +29,7 @@ export {
   readdirSync,
   readFileSync,
   resolve,
+  spawn,
   writeFileSync,
 };
 
