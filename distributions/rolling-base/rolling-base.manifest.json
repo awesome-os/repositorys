@@ -5,9 +5,9 @@
   "version": "2026.12.02",
   "casRoot": ".awesome-oci",
   "ociRegistry": {
-    "repository": "awesome-os/oci-registry",
-    "endpoint": "ghcr.io/awesome-os/oci-registry",
-    "bootstrapTag": "rolling-max",
+    "repository": "awesome-os/awesome-oci",
+    "endpoint": "ghcr.io/awesome-os/awesome-oci",
+    "bootstrapTag": "rolling-2026.12.02",
     "pinPolicy": "always-pin-max",
     "shareReleasesViaCentral": true
   },
