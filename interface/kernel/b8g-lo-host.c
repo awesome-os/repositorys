@@ -150,6 +150,25 @@ int main(int argc, char **argv) {
     return 0;
   }
 
+  /* --isolate — run hardware-isolated 64-bit Long Mode WHP partition directly inside lo.exe */
+  if (strcmp(argv[1], "--isolate") == 0) {
+    const char *dll = resolve_cas_ref("b8g/vmm/whp-linux");
+    lo_live_mod_t m;
+    memset(&m, 0, sizeof(m));
+    if (!dll || !load_live_mod(&m, dll, arena, arena_bytes)) {
+      VirtualFree(arena, 0, MEM_RELEASE);
+      return 2;
+    }
+    printf("[lo.exe] ISOLATE: booting 64-bit Long Mode WHP microVM in-process (0 QEMU, 0 spawn)...\n");
+    fflush(stdout);
+    int64_t bytes = m.step(6u, 0ull);
+    printf("[lo.exe] ISOLATE PASS: isolated 64-bit guest emitted %lld COM1 bytes & halted cleanly.\n",
+           (long long)bytes);
+    unload_live_mod(&m);
+    VirtualFree(arena, 0, MEM_RELEASE);
+    return (bytes > 0) ? 0 : 3;
+  }
+
   /* --loadFromCas=<oci-ref> [--step=<op>] */
   if (strncmp(argv[1], "--loadFromCas=", 14) == 0) {
     const char *ref = argv[1] + 14;

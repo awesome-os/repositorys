@@ -143,14 +143,12 @@ typedef HRESULT (WINAPI *PFN_WHvRunVirtualProcessor)(WHV_PARTITION_HANDLE, uint3
 typedef HRESULT (WINAPI *PFN_WHvDeleteVirtualProcessor)(WHV_PARTITION_HANDLE, uint32_t);
 typedef HRESULT (WINAPI *PFN_WHvDeletePartition)(WHV_PARTITION_HANDLE);
 
-#ifndef B8G_SHARED
 static void *load_sym(HMODULE mod, const char *name) {
   FARPROC p = GetProcAddress(mod, name);
   void *out = NULL;
   if (p) { *(FARPROC *)&out = p; }
   return out;
 }
-#endif
 
 static b8g_klog_t g_klog;
 static const char *g_log_path = "b8g-whp-linux.log";
@@ -182,8 +180,8 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
   dump_klog_tail(&g_klog, 20u);
   return EXCEPTION_EXECUTE_HANDLER;
 }
+#endif
 
-/* Guest Physical Memory Layout (Identity-Mapped 0..1 GB in 64-bit Long Mode) */
 #define GPA_PML4        0x00001000u
 #define GPA_PDPT        0x00002000u
 #define GPA_PD0         0x00003000u
@@ -194,7 +192,7 @@ static LONG WINAPI crash_filter(EXCEPTION_POINTERS *ep) {
 #define GPA_CMDLINE     0x00020000u
 #define GPA_KERNEL      0x00100000u
 #define GPA_STARTUP64   0x00100200u
-#define GPA_INITRD      0x08000000u /* 128 MB mark */
+#define GPA_INITRD      0x08000000u
 
 static void setup_long_mode_tables(uint8_t *ram) {
   uint64_t *pml4 = (uint64_t *)(ram + GPA_PML4);
@@ -220,6 +218,7 @@ static void setup_long_mode_tables(uint8_t *ram) {
   gdt[2] = 0x00CF92000000FFFFull;
 }
 
+#ifndef B8G_SHARED
 static void write_u16(uint8_t *p, uint16_t v) { memcpy(p, &v, 2); }
 static void write_u32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
 static void write_u64(uint8_t *p, uint64_t v) { memcpy(p, &v, 8); }
@@ -307,6 +306,7 @@ static int load_linux_bzimage(uint8_t *ram, uint64_t ram_size,
   printf("[whp-linux] %s\n", mb);
   return 1;
 }
+#endif
 
 static void load_64bit_selftest(uint8_t *ram) {
   /* Hand-assembled x86_64 64-bit Long Mode code at GPA_STARTUP64 (0x100200):
@@ -337,6 +337,7 @@ static void load_64bit_selftest(uint8_t *ram) {
   b8g_klog_push(&g_klog, "selftest: loaded 64-bit long-mode COM1 payload at 0x100200");
 }
 
+#ifndef B8G_SHARED
 static int load_initrd(uint8_t *ram, uint64_t ram_size, const char *initrd_path) {
   HANDLE hf = CreateFileA(initrd_path, GENERIC_READ, FILE_SHARE_READ, NULL,
                           OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -417,6 +418,89 @@ B8G_LO_EXPORT int64_t b8g_mod_step(uint32_t op, uint64_t arg) {
   }
   if (op == 5u) { /* run freestanding OASIS virtio-mmio v2 blk selftest */
     return (int64_t)b8g_virtio_blk_selftest();
+  }
+  if (op == 6u) { /* op=6: run real hardware-isolated 64-bit Long Mode WHP partition in-process */
+    HMODULE whp = LoadLibraryA("WinHvPlatform.dll");
+    if (!whp) return -1;
+    PFN_WHvCreatePartition fn_create;
+    PFN_WHvSetPartitionProperty fn_set_prop;
+    PFN_WHvSetupPartition fn_setup;
+    PFN_WHvMapGpaRange fn_map;
+    PFN_WHvCreateVirtualProcessor fn_create_vp;
+    PFN_WHvSetVirtualProcessorRegisters fn_set_regs;
+    PFN_WHvRunVirtualProcessor fn_run_vp;
+    PFN_WHvDeleteVirtualProcessor fn_delete_vp;
+    PFN_WHvDeletePartition fn_delete;
+    *(void **)&fn_create = load_sym(whp, "WHvCreatePartition");
+    *(void **)&fn_set_prop = load_sym(whp, "WHvSetPartitionProperty");
+    *(void **)&fn_setup = load_sym(whp, "WHvSetupPartition");
+    *(void **)&fn_map = load_sym(whp, "WHvMapGpaRange");
+    *(void **)&fn_create_vp = load_sym(whp, "WHvCreateVirtualProcessor");
+    *(void **)&fn_set_regs = load_sym(whp, "WHvSetVirtualProcessorRegisters");
+    *(void **)&fn_run_vp = load_sym(whp, "WHvRunVirtualProcessor");
+    *(void **)&fn_delete_vp = load_sym(whp, "WHvDeleteVirtualProcessor");
+    *(void **)&fn_delete = load_sym(whp, "WHvDeletePartition");
+    if (!fn_create || !fn_set_prop || !fn_setup || !fn_map || !fn_create_vp ||
+        !fn_set_regs || !fn_run_vp || !fn_delete_vp || !fn_delete) { FreeLibrary(whp); return -2; }
+
+    WHV_PARTITION_HANDLE part = NULL;
+    if (fn_create(&part) != 0) { FreeLibrary(whp); return -3; }
+    uint32_t vcpus = 1u;
+    fn_set_prop(part, WHvPartitionPropertyCodeProcessorCount, &vcpus, sizeof(vcpus));
+    if (fn_setup(part) != 0) { fn_delete(part); FreeLibrary(whp); return -4; }
+
+    uint64_t ram_sz = 2u * 1024u * 1024u;
+    uint8_t *ram = (uint8_t *)VirtualAlloc(NULL, (SIZE_T)ram_sz, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+    if (!ram) { fn_delete(part); FreeLibrary(whp); return -5; }
+    setup_long_mode_tables(ram);
+    load_64bit_selftest(ram);
+    if (fn_map(part, ram, 0ull, ram_sz, 7u) != 0 || fn_create_vp(part, 0u, 0u) != 0) {
+      VirtualFree(ram, 0, MEM_RELEASE); fn_delete(part); FreeLibrary(whp); return -6;
+    }
+
+    const uint32_t rn[15] = {
+      WHvX64RegisterCr3, WHvX64RegisterCr4, WHvX64RegisterEfer, WHvX64RegisterCr0,
+      WHvX64RegisterGdtr, WHvX64RegisterCs, WHvX64RegisterDs, WHvX64RegisterEs,
+      WHvX64RegisterFs, WHvX64RegisterGs, WHvX64RegisterSs,
+      WHvX64RegisterRsp, WHvX64RegisterRsi, WHvX64RegisterRflags, WHvX64RegisterRip
+    };
+    WHV_REGISTER_VALUE rv[15];
+    memset(rv, 0, sizeof(rv));
+    rv[0].Reg64 = GPA_PML4; rv[1].Reg64 = 0x20ull; rv[2].Reg64 = 0x500ull; rv[3].Reg64 = 0x80050033ull;
+    rv[4].Table.Base = GPA_GDT; rv[4].Table.Limit = 23u;
+    rv[5].Segment.Limit = 0xFFFFFFFFu; rv[5].Segment.Selector = 0x08u; rv[5].Segment.Attributes = 0xA09Bu;
+    for (int i = 6; i <= 10; ++i) { rv[i].Segment.Limit = 0xFFFFFFFFu; rv[i].Segment.Selector = 0x10u; rv[i].Segment.Attributes = 0xC093u; }
+    rv[11].Reg64 = GPA_STACK_TOP; rv[12].Reg64 = GPA_BOOT_PARAMS; rv[13].Reg64 = 2ull; rv[14].Reg64 = GPA_STARTUP64;
+    fn_set_regs(part, 0u, rn, 15u, rv);
+
+    int64_t uart_bytes = 0;
+    for (uint32_t step = 0; step < 512u; ++step) {
+      WHV_RUN_VP_EXIT_CONTEXT ctx;
+      memset(&ctx, 0, sizeof(ctx));
+      if (fn_run_vp(part, 0u, &ctx, sizeof(ctx)) != 0) break;
+      uint64_t ilen = (uint64_t)(ctx.VpContext.InstructionLength_Cr8 & 0x0Fu);
+      if (ilen == 0) ilen = 1;
+      if (ctx.ExitReason == WHvRunVpExitReasonX64IoPortAccess &&
+          (ctx.u.IoPortAccess.AccessInfo & 1u) != 0u && ctx.u.IoPortAccess.PortNumber == 0x3F8u) {
+        putchar((int)(ctx.u.IoPortAccess.Rax & 0xFFu));
+        uart_bytes++;
+        uint32_t rip_id = WHvX64RegisterRip;
+        WHV_REGISTER_VALUE next_rip;
+        memset(&next_rip, 0, sizeof(next_rip));
+        next_rip.Reg64 = ctx.VpContext.Rip + ilen;
+        fn_set_regs(part, 0u, &rip_id, 1u, &next_rip);
+      } else if (ctx.ExitReason == WHvRunVpExitReasonX64Halt) {
+        break;
+      } else {
+        break;
+      }
+    }
+    fflush(stdout);
+    fn_delete_vp(part, 0u);
+    VirtualFree(ram, 0, MEM_RELEASE);
+    fn_delete(part);
+    FreeLibrary(whp);
+    return uart_bytes;
   }
   return 0;
 }
