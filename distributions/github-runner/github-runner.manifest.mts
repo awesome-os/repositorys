@@ -28,6 +28,10 @@ export interface GithubRunnerManifest {
     readonly awesomeOsFootprintMB: number;
   };
   readonly capabilities: readonly string[];
+  readonly githubHooks: {
+    readonly repo: 'https://github.com/awesome-os/github-hooks.git';
+    readonly policy: 'whitelist-only+lfs-text-pointers';
+  };
   readonly hilTransport: {
     readonly protocol: 'b8g-hil-ndjson-v1';
     readonly win32Pipe: '\\\\.\\pipe\\b8g-hil-display';
@@ -68,7 +72,12 @@ export function resolveGithubRunnerManifest(): GithubRunnerManifest {
       'remote-hil-display',
       'b8g-klog-flight-recorder',
       'rolling-base-projectors',
+      'github-hooks-whitelist',
     ],
+    githubHooks: {
+      repo: 'https://github.com/awesome-os/github-hooks.git',
+      policy: 'whitelist-only+lfs-text-pointers',
+    },
     hilTransport: {
       protocol: 'b8g-hil-ndjson-v1',
       win32Pipe: '\\\\.\\pipe\\b8g-hil-display',

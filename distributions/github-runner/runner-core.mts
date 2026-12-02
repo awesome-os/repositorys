@@ -63,11 +63,24 @@ for (const a of process.argv.slice(2)) {
 const hil = createRemoteHilSession(jobId, hilMode === 'win32' ? 'kitty' : hilMode);
 const loMods = listLoModules();
 const readyMods = loMods.filter((m) => m.ready);
-const casReady = existsSync(join(REPO_ROOT, '.awesome-oci', 'blobs', 'sha256'));
+const casReady = existsSync(join(REPO_ROOT, '.awesome-oci', 'blobs', 'sha256')) || existsSync('E:\\awesome-os.oci\\blobs\\sha256');
+const hooksDir = process.env.AWESOME_GITHUB_HOOKS_DIR
+  ?? (existsSync('E:\\awesome-os.worktrees\\github-hooks\\hooks') ? 'E:\\awesome-os.worktrees\\github-hooks\\hooks' : '');
+
+if (process.argv.includes('--install-hooks')) {
+  if (!hooksDir) {
+    console.error('[github-runner] WARN: github-hooks not found locally; clone https://github.com/awesome-os/github-hooks.git');
+    process.exit(1);
+  }
+  execFileSync('git', ['config', 'core.hooksPath', hooksDir], { cwd: REPO_ROOT, stdio: 'inherit' });
+  console.log(`[github-runner] wired core.hooksPath -> ${hooksDir} (${MANIFEST.githubHooks.policy})`);
+  process.exit(0);
+}
 
 hil.emitKlog(`runner: boot runtime=${activeRuntimeKind()} version=${MANIFEST.version}`);
 hil.emitConsole(`[github-runner] ${MANIFEST.distribution} (${MANIFEST.version}) | runtime=${activeRuntimeKind()}\n`);
-hil.emitConsole(`[cas] zero-checkout .awesome-oci/blobs/sha256 -> ${casReady ? 'ATTACHED' : 'EMPTY'}\n`);
+hil.emitConsole(`[cas] zero-checkout oci blobs/sha256 -> ${casReady ? 'ATTACHED' : 'EMPTY'}\n`);
+hil.emitConsole(`[github-hooks] ${hooksDir ? `ACTIVE (${hooksDir})` : `UNBOUND (${MANIFEST.githubHooks.repo})`}\n`);
 hil.emitConsole(`[lo] in-RAM B8G modules ready: ${readyMods.length}/${loMods.length} (${readyMods.map((m) => m.id).join(', ')})\n`);
 
 if (doPoll) {
