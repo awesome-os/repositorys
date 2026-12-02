@@ -82,3 +82,12 @@ node --test interface\ai-sandboxes\native-ai-sandbox\sandbox.test.mts
 - **`b8g-swarm-streams`** — Hierarchical Swarm-of-Swarms orchestration with `wedge (^)` disjoint DAG cells (`kernel/`, `sysroot/`, `compiler/`, `interface/`, `docs/`, `distributions/`), `B8G-SI` stream compression, and `b8g-build gate` verification.
 - **`b8g-microkernel-stealify`** — `B8G-SI`, `b8g-lattice`, `.b8g` Volumes/CoW snapshots, `b8g-wasi.mts`, `node-b8g.mts`, 3-tier Display Stack, and `agy-box`.
 - **`b8g-build-toolchain`** — Pure-C11 LLVM 22 `b8g-cc`, `b8g-build`, `stealify-build`, `--target=<arch>-b8g`, 3-gate SHA-512 ABI/AST/impl checks, and flat OCI 1.1 CAS.
+
+---
+
+## 6. SystemDev (`lo` / `stealify-linker`) vs. JS Dev (Userland) Boundary
+
+NEVER mix `lo` and Node.js. AwesomeOs enforces a strict two-ring separation documented in [`docs/06-systemdev-vs-jsdev-boundary.md`](docs/06-systemdev-vs-jsdev-boundary.md):
+
+- **SystemDev (Ring-1 — `lo` + `b8g-lo-abi.h`):** Owns raw pointers, `B8G_ARENA_V1` `SharedArrayBuffer` backing stores, `dlopen`/`LoadLibrary`, `WinHvPlatform.dll`, `vulkan-1.dll`, `virtio-mmio`, `b8g_klog_t`, and C11 `.dll`/`.so` modules (`b8g-display-win32.dll`, `whp-linux.dll`, `b8g-wasi.dll`, `vk-probe.dll`). Zero `node:*`, zero `npm`, zero `child_process`.
+- **JS Dev (Ring-3 — Ergonomic Userland):** Pure TypeScript / StealifyLang / `<html-display>` / Node-compat apps (`interface/display/`, `interface/shells/`, `distributions/`). Never touches raw pointers, memory offsets, or FFI handles — consumes only clean capability objects across `host-lo.mts` / `host-runtime.mts`.
