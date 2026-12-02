@@ -31,6 +31,7 @@ import {
   writeFileSync,
 } from '../../interface/stealify-lang/host-node.mts';
 import { emitSectiumLinuxFbC11 } from '../../interface/display/sectium-display/sectium-linux-fb.mts';
+import { buildSectiumWin32B8gf } from '../../interface/display/sectium-display/sectium-win32-b8gf.mts';
 import { computeBlastTriplet } from '../../interface/stealify-lang/blast-triplet.mts';
 import { buildNewcCpio } from '../cas-netboot/cas-netboot.mts';
 
@@ -295,16 +296,19 @@ if (IS_MAIN) {
       }
       console.log(`[awesome-os] BOOTING mode=${profile.id} (${profile.description})...`);
       if (profile.id === 'win32-tee') {
-        const win32Disp = join(REPO_ROOT, 'compiler', 'out', 'boot', 'b8g-display-win32.exe');
-        if (!existsSync(win32Disp)) {
-          throw new Error(`Missing native Windows display host: ${win32Disp}`);
+        /* 1. Match awesome-os/win-omarchy: link VirtIO MMIO v2 bus via lo.exe --bus first */
+        const loExe = join(REPO_ROOT, 'compiler', 'out', 'boot', 'lo.exe');
+        if (existsSync(loExe)) {
+          execFileSync(loExe, ['--bus'], { cwd: REPO_ROOT, stdio: 'inherit' });
         }
-        const teeLogPath = join(OUT_DIR, 'tee-display.log');
-        const disp = spawn(win32Disp, [`--title=AwesomeOs Linux :: Sectium Display (${shellArg}) [.tee() LIVE]`], {
-          cwd: REPO_ROOT,
-          stdio: ['pipe', 'inherit', 'inherit'],
-        });
-        const vm = spawn(
+        /* 2. Ensure StealifyLang C11 native Win32 B8GF display host is compiled */
+        const disp = buildSectiumWin32B8gf();
+        const b8gfPath = join(OUT_DIR, `b8gf-${shellArg}.bin`);
+        /* 3. Launch native Win32 1024x768 window (Session 1 visible, auto-refreshes B8GF) */
+        spawn(disp.exePath, [b8gfPath], { cwd: REPO_ROOT, detached: true, stdio: 'ignore' }).unref();
+        console.log(`[awesome-os] Win32 B8GF host launched (${disp.exePath}) watching ${b8gfPath}`);
+        /* 4. Boot Linux WHP microVM streaming live B8GF frames over raw /dev/ttyS1 */
+        execFileSync(
           qemu,
           [
             '-accel', 'whpx',
@@ -312,29 +316,14 @@ if (IS_MAIN) {
             '-m', '512M',
             '-kernel', vmlinuz,
             '-initrd', built.initrdPath,
-            '-append', profile.kernelAppend,
-            ...profile.qemuDisplayArgs,
+            '-append', 'console=ttyS0 quiet rdinit=/init',
+            '-nographic',
+            '-serial', 'stdio',
+            '-serial', `file:${b8gfPath}`,
+            '-no-reboot',
           ],
-          { cwd: REPO_ROOT, stdio: ['inherit', 'pipe', 'inherit'] },
+          { cwd: REPO_ROOT, stdio: 'inherit' },
         );
-        const banner =
-          `=== AWESOME-OS LINUX :: NATIVE WIN32 SECTIUM DISPLAY (.tee() SPLIT) ===\n` +
-          `Kernel     : Linux 6.12-virt (WHP hardware-accelerated)\n` +
-          `Compositor : sectium-fb (${(built.elfBytes / 1024).toFixed(1)} KB static zero-libc ELF64, triplet=${built.triplet})\n` +
-          `Shell      : ${shellArg} | PTY=/dev/ptmx | Graphics=Win32 native (0 QEMU SDL)\n` +
-          `Offscreen  : ${teeLogPath}\n` +
-          `-----------------------------------------------------------------------\n`;
-        disp.stdin.write(banner);
-        let teeBuf = banner;
-        vm.stdout.on('data', (chunk: Uint8Array) => {
-          const text = new TextDecoder().decode(chunk);
-          teeBuf += text;
-          disp.stdin.write(text);
-          writeFileSync(teeLogPath, teeBuf);
-        });
-        vm.on('close', () => {
-          disp.stdin.end();
-        });
       } else {
         execFileSync(
           qemu,
