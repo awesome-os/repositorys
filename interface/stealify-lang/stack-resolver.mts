@@ -18,6 +18,7 @@
  */
 import {
   dirOf,
+  execFileSync,
   existsSync,
   join,
   mkdirSync,
@@ -243,6 +244,117 @@ export async function reverseResolve(hashPrefix: string): Promise<readonly Resol
   return graph.filter((e) => e.triplet.toLowerCase().includes(q));
 }
 
+export interface EnsureResult {
+  readonly label: string;
+  readonly triplet: string;
+  readonly ociRef: string;
+  readonly casPath: string;
+  readonly status: 'LOCAL-HIT' | 'REMOTE-HIT' | 'COMPILED-INGEST';
+  readonly elapsedMs: number;
+}
+
+/**
+ * Lookup-First / Materialize-on-Miss (`Install = Build = Run on Lookup`):
+ *   1. Reflect in local `.awesome-oci/blobs/triplet/<target>/<triplet><ext>` -> LOCAL-HIT
+ *   2. Reflect in remote `awesome-os/awesome-oci` sharded `cas-<xx>`       -> REMOTE-HIT
+ *   3. Miss everywhere -> compile ONLY this 1 unit via `b8g-cc` & ingest   -> COMPILED-INGEST
+ */
+export async function ensureUnit(
+  labelOrTriplet: string,
+  opts: { remoteCas?: boolean } = {},
+): Promise<EnsureResult> {
+  const t0 = performance.now();
+  const useRemote = opts.remoteCas ?? false;
+  const b8gCc = resolve(REPO_ROOT, LO_BUILD_MANIFEST.compiler);
+
+  for (const target of LO_BUILD_MANIFEST.matrix5OS) {
+    /* Check modules */
+    for (const mod of target.modules) {
+      const label = `awesome-os/${mod.name}@${target.id}`;
+      const src = mod.emitC
+        ? await mod.emitC()
+        : (mod.srcs ?? []).map((s) => readFileSync(resolve(REPO_ROOT, s), 'utf8') as string).join('\n');
+      const bt = computeBlastTriplet(src);
+      if (label !== labelOrTriplet && !bt.version.startsWith(labelOrTriplet)) continue;
+
+      const casDir = join(CAS_TRIPLET_DIR, target.id);
+      const casPath = join(casDir, `${bt.version}${target.libExt}`);
+      mkdirSync(casDir, { recursive: true });
+
+      if (existsSync(casPath)) {
+        return { label, triplet: bt.version, ociRef: `${OCI_REGISTRY}:${bt.version}`, casPath, status: 'LOCAL-HIT', elapsedMs: performance.now() - t0 };
+      }
+
+      if (useRemote) {
+        const url = `${GH_CAS_BASE}/cas-${bt.version.slice(0, 2)}/${target.id}-${bt.version}${target.libExt}`;
+        try {
+          const r = await fetch(url, { redirect: 'follow' });
+          if (r.ok) {
+            const buf = new Uint8Array(await r.arrayBuffer());
+            if (buf.byteLength >= 64) {
+              writeFileSync(casPath, buf);
+              return { label, triplet: bt.version, ociRef: `${OCI_REGISTRY}:${bt.version}`, casPath, status: 'REMOTE-HIT', elapsedMs: performance.now() - t0 };
+            }
+          }
+        } catch { /* fall through to JIT ingest */ }
+      }
+
+      const isNativeWin = process.platform === 'win32' && target.id === 'win64';
+      const targetFlags = isNativeWin ? [] : [`--target=${target.triple}`];
+      if (mod.emitC) {
+        execFileSync(
+          b8gCc,
+          [...targetFlags, '-x', 'c', '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror', '-DB8G_SHARED', '-shared', ...mod.includes.map((i) => `-I${resolve(REPO_ROOT, i)}`), '-', '-o', casPath, ...mod.libs],
+          { cwd: REPO_ROOT, input: src, stdio: ['pipe', 'inherit', 'inherit'] },
+        );
+      } else {
+        execFileSync(
+          b8gCc,
+          [...targetFlags, '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror', '-DB8G_SHARED', '-shared', ...mod.includes.map((i) => `-I${resolve(REPO_ROOT, i)}`), ...(mod.srcs ?? []).map((s) => resolve(REPO_ROOT, s)), '-o', casPath, ...mod.libs],
+          { cwd: REPO_ROOT, stdio: 'inherit' },
+        );
+      }
+      return { label, triplet: bt.version, ociRef: `${OCI_REGISTRY}:${bt.version}`, casPath, status: 'COMPILED-INGEST', elapsedMs: performance.now() - t0 };
+    }
+
+    /* Check host binary */
+    const hostLabel = `awesome-os/lo-host@${target.id}`;
+    const hostSrc = readFileSync(resolve(REPO_ROOT, target.hostSrc), 'utf8') as string;
+    const hostBt = computeBlastTriplet(hostSrc);
+    if (hostLabel === labelOrTriplet || hostBt.version.startsWith(labelOrTriplet)) {
+      const casDir = join(CAS_TRIPLET_DIR, target.id);
+      const casPath = join(casDir, `${hostBt.version}${target.exeExt}`);
+      mkdirSync(casDir, { recursive: true });
+      if (existsSync(casPath)) {
+        return { label: hostLabel, triplet: hostBt.version, ociRef: `${OCI_REGISTRY}:${hostBt.version}`, casPath, status: 'LOCAL-HIT', elapsedMs: performance.now() - t0 };
+      }
+      const isNativeWin = process.platform === 'win32' && target.id === 'win64';
+      const targetFlags = isNativeWin ? [] : [`--target=${target.triple}`];
+      execFileSync(
+        b8gCc,
+        [...targetFlags, '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror', `-I${resolve(REPO_ROOT, 'interface/kernel')}`, resolve(REPO_ROOT, target.hostSrc), '-o', casPath],
+        { cwd: REPO_ROOT, stdio: 'inherit' },
+      );
+      return { label: hostLabel, triplet: hostBt.version, ociRef: `${OCI_REGISTRY}:${hostBt.version}`, casPath, status: 'COMPILED-INGEST', elapsedMs: performance.now() - t0 };
+    }
+  }
+  throw new Error(`ensureUnit: unknown unit '${labelOrTriplet}'`);
+}
+
+export async function ensureStack(
+  stackLabel: string,
+  opts: { remoteCas?: boolean } = {},
+): Promise<readonly EnsureResult[]> {
+  const spec = await resolveByLabel(stackLabel);
+  if (!spec || !spec.children) throw new Error(`ensureStack: unknown stack '${stackLabel}'`);
+  const results: EnsureResult[] = [];
+  for (const child of spec.children) {
+    const childLabel = child.split('=')[0];
+    results.push(await ensureUnit(childLabel, opts));
+  }
+  return results;
+}
+
 const IS_MAIN =
   typeof process !== 'undefined' &&
   Array.isArray(process.argv) &&
@@ -283,6 +395,18 @@ if (IS_MAIN) {
   } else if (args[0] === '--resolve' && args[1]) {
     const hit = await resolveByLabel(args[1]);
     console.log(JSON.stringify(hit, null, 2));
+  } else if (args[0] === '--ensure' && args[1]) {
+    const remoteCas = args.includes('--remote-cas');
+    const spec = await resolveByLabel(args[1]);
+    if (spec?.kind === 'stack') {
+      const results = await ensureStack(args[1], { remoteCas });
+      for (const r of results) {
+        console.log(`  [${r.status.padEnd(15)}] ${r.label.padEnd(32)} ${r.triplet} (${r.elapsedMs.toFixed(1)} ms)`);
+      }
+    } else {
+      const r = await ensureUnit(args[1], { remoteCas });
+      console.log(`[${r.status}] ${r.label} ${r.triplet} (${r.elapsedMs.toFixed(1)} ms) -> ${r.casPath}`);
+    }
   } else if (args[0] === '--reverse' && args[1]) {
     const hits = await reverseResolve(args[1]);
     console.log(JSON.stringify(hits, null, 2));
