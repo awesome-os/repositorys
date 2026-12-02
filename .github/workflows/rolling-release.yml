@@ -45,6 +45,7 @@ jobs:
           node interface/kernel/b8g-web-slab.mts --selftest
           node interface/kernel/vk-probe.mts --selftest
           node interface/stealify-lang/stack-resolver.mts --selftest
+          node interface/stealify-lang/stack-resolver.mts --verify-lock
           node kernel/b8g-kernel.mts --selftest
           node distributions/rolling-base/rolling-base.mts --project=all
           node interface/stealify-lang/blast-triplet.mts --emit-cas-symbols \
@@ -141,8 +142,13 @@ jobs:
             done
           done
           cp distributions/rolling-base/rolling-base.manifest.mts dist/
+          cp distributions/rolling-base/rolling-base.lock.mts dist/
+          TAG="${{ inputs.release_tag }}"
+          if [ -z "$TAG" ]; then
+            TAG=$(node interface/stealify-lang/stack-resolver.mts --resolve awesome-os/rolling-base | node -e "const d=JSON.parse(require('fs').readFileSync(0,'utf8')); console.log(d.triplet);")
+          fi
           (cd dist && sha256sum * > SHA256SUMS.txt)
-          gh release create "${{ inputs.release_tag }}" \
-            --title "AwesomeOs Rolling Base — ${{ inputs.release_tag }} (5-OS Matrix)" \
+          gh release create "$TAG" \
+            --title "AwesomeOs Rolling Base — $TAG (5-OS Matrix)" \
             --notes-file distributions/rolling-base/RELEASE-NOTES.md \
             dist/*

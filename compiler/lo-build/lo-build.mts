@@ -43,6 +43,22 @@ const B8G_CC = resolve(REPO_ROOT, MANIFEST.compiler);
 const RELEASE_ROOT = join(REPO_ROOT, 'compiler', 'out', 'lo-release');
 const CAS_TRIPLET_DIR = join(REPO_ROOT, '.awesome-oci', 'blobs', 'triplet');
 const TRIPLET_INDEX_PATH = join(REPO_ROOT, '.awesome-oci', 'index', 'triplet-index.json');
+const REMOTE_CAS_BASE = 'https://github.com/awesome-os/awesome-oci/releases/download';
+
+async function tryPullRemoteCas(target: string, triplet: string, ext: string, dstBlob: string): Promise<boolean> {
+  const shard = triplet.slice(0, 2);
+  const url = `${REMOTE_CAS_BASE}/cas-${shard}/${target}-${triplet}${ext}`;
+  try {
+    const res = await fetch(url, { redirect: 'follow' });
+    if (!res.ok) return false;
+    const buf = new Uint8Array(await res.arrayBuffer());
+    if (buf.byteLength < 64) return false;
+    writeFileSync(dstBlob, buf);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 interface TripletIndexEntry {
   readonly label: string;
@@ -87,7 +103,7 @@ function combineTriplets(triplets: readonly BlastTriplet[]): BlastTriplet {
   return { abi, ast, src, version: `${abi.slice(0, 12)}.${ast.slice(0, 12)}.${src.slice(0, 12)}` };
 }
 
-async function buildTarget(t: MatrixTarget, v8LibPath: string, noCache: boolean): Promise<{
+async function buildTarget(t: MatrixTarget, v8LibPath: string, noCache: boolean, remoteCas: boolean): Promise<{
   ok: boolean;
   version: string;
   casHits: number;
@@ -116,7 +132,7 @@ async function buildTarget(t: MatrixTarget, v8LibPath: string, noCache: boolean)
     const casBlob = join(casTargetDir, `${modTriplet.version}${t.libExt}`);
     let cached = false;
 
-    if (!noCache && existsSync(casBlob)) {
+    if (!noCache && (existsSync(casBlob) || (remoteCas && await tryPullRemoteCas(t.id, modTriplet.version, t.libExt, casBlob)))) {
       copyBlob(casBlob, outLib);
       cached = true;
       casHits++;
@@ -241,6 +257,7 @@ async function buildTarget(t: MatrixTarget, v8LibPath: string, noCache: boolean)
 const args = process.argv.slice(2);
 const doBuild = args.includes('--build');
 const noCache = args.includes('--no-cache');
+const remoteCas = args.includes('--remote-cas');
 const targetArg = args.find((a) => a.startsWith('--target='))?.slice(9) ?? 'win64';
 const v8LibPath = args.find((a) => a.startsWith('--v8-lib='))?.slice(9) ?? '';
 
@@ -268,7 +285,7 @@ if (!doBuild) {
   }
   for (const t of selected) {
     try {
-      const res = await buildTarget(t, v8LibPath, noCache);
+      const res = await buildTarget(t, v8LibPath, noCache, remoteCas);
       const totalKB = (res.artifacts.reduce((s, a) => s + a.bytes, 0) / 1024).toFixed(1);
       console.log(
         `[lo-build] PASS target=${t.id} version=${res.version} ` +
