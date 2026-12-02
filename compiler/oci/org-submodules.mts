@@ -67,6 +67,46 @@ export function filterOrgRepos(repos: readonly OrgRepoInfo[]): OrgRepoInfo[] {
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
 const SUBMODULES_DIR = join(REPO_ROOT, 'submodules');
 const LOCAL_FORGE_BARE = 'E:\\awesome-os.git';
+const WORKTREES_ROOT = 'E:\\awesome-os.worktrees';
+
+function materializeWorktrees(): void {
+  if (!existsSync(LOCAL_FORGE_BARE)) {
+    throw new Error(`Local bare forge not found: ${LOCAL_FORGE_BARE}`);
+  }
+  mkdirSync(WORKTREES_ROOT, { recursive: true });
+  const rawRefs = (execFileSync(
+    'git',
+    ['-C', LOCAL_FORGE_BARE, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/org/'],
+    { encoding: 'utf8' },
+  ) as string).trim().split(/\r?\n/).filter(Boolean);
+
+  let created = 0;
+  let existing = 0;
+  let skipped = 0;
+
+  for (const ref of rawRefs) {
+    const name = ref.slice('org/'.length);
+    if (classifyRepoTier(name) === 'tier3-stub-candidate' || name === 'upstream-mirrors') {
+      skipped++;
+      continue;
+    }
+    const wtDir = join(WORKTREES_ROOT, name);
+    if (existsSync(join(wtDir, '.git'))) {
+      existing++;
+      continue;
+    }
+    try {
+      execFileSync('git', ['-C', LOCAL_FORGE_BARE, 'worktree', 'add', wtDir, ref], { stdio: 'ignore' });
+      try { execFileSync('scalar', ['register', wtDir], { stdio: 'ignore' }); } catch { /* scalar optional */ }
+      created++;
+    } catch {
+      skipped++;
+    }
+  }
+  console.log(
+    `[org-submodules] WORKTREES -> ${WORKTREES_ROOT} (created=${created}, existing=${existing}, skipped=${skipped})`,
+  );
+}
 
 function pushAllToLocalForge(includeMirrors = false): void {
   if (!existsSync(LOCAL_FORGE_BARE)) {
@@ -205,6 +245,8 @@ if (IS_MAIN) {
     syncAll();
   } else if (args.includes('--audit')) {
     auditAll();
+  } else if (args.includes('--worktrees')) {
+    materializeWorktrees();
   } else if (args.includes('--push-forge')) {
     pushAllToLocalForge(args.includes('--include-mirrors'));
   } else if (args.includes('--issues')) {
