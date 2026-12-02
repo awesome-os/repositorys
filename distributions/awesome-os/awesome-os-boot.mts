@@ -26,6 +26,7 @@ import {
   resolve,
   resolveOciRoot,
   sha512Hex,
+  spawn,
   statSync,
   writeFileSync,
 } from '../../interface/stealify-lang/host-node.mts';
@@ -38,7 +39,7 @@ const OCI_ROOT = resolveOciRoot(REPO_ROOT);
 const B8G_CC = join(REPO_ROOT, 'compiler', 'out', 'oci', 'bin', 'b8g-cc.exe');
 const OUT_DIR = join(REPO_ROOT, 'compiler', 'out', 'sectium-linux');
 
-export type BootDisplayMode = 'virtio-gpu' | 'uefi-gop' | 'vesa' | 'headless';
+export type BootDisplayMode = 'virtio-gpu' | 'uefi-gop' | 'vesa' | 'headless' | 'win32-tee';
 
 export interface BootProfile {
   readonly id: BootDisplayMode;
@@ -63,7 +64,7 @@ export const BOOT_PROFILES: Readonly<Record<BootDisplayMode, BootProfile>> = Obj
   vesa: {
     id: 'vesa',
     description: 'Legacy BIOS VESA / Bochs linear /dev/fb0 fallback (maximum compatibility)',
-    kernelAppend: 'console=ttyS0 console=tty0 vga=0x344 quiet rdinit=/init',
+    kernelAppend: 'console=tty0 console=ttyS0 vga=0x344 quiet vt.global_cursor_default=0 rdinit=/init',
     qemuDisplayArgs: ['-vga', 'std', '-display', 'sdl,gl=off'],
   },
   headless: {
@@ -71,6 +72,12 @@ export const BOOT_PROFILES: Readonly<Record<BootDisplayMode, BootProfile>> = Obj
     description: 'Headless COM1 serial-only boot (CI / cloud / Proxmox ttyS0)',
     kernelAppend: 'console=ttyS0 quiet rdinit=/init',
     qemuDisplayArgs: ['-nographic', '-no-reboot'],
+  },
+  'win32-tee': {
+    id: 'win32-tee',
+    description: 'Native Windows 11 b8g-display-win32.exe + .tee() offscreen mirror (0 QEMU SDL glitches)',
+    kernelAppend: 'console=tty0 console=ttyS0 vga=0x344 quiet vt.global_cursor_default=0 rdinit=/init',
+    qemuDisplayArgs: ['-vga', 'std', '-display', 'none', '-serial', 'stdio', '-no-reboot'],
   },
 });
 
@@ -230,20 +237,63 @@ if (IS_MAIN) {
         throw new Error('Missing vmlinuz-virt or winq-emu in .awesome-oci/');
       }
       console.log(`[awesome-os] BOOTING mode=${profile.id} (${profile.description})...`);
-      execFileSync(
-        qemu,
-        [
-          '-accel', 'whpx',
-          '-cpu', 'host',
-          '-m', '512M',
-          '-kernel', vmlinuz,
-          '-initrd', built.initrdPath,
-          '-append', profile.kernelAppend,
-          ...(profile.id === 'headless' ? [] : ['-serial', 'stdio', '-device', 'usb-ehci', '-device', 'usb-tablet']),
-          ...profile.qemuDisplayArgs,
-        ],
-        { cwd: REPO_ROOT, stdio: 'inherit' },
-      );
+      if (profile.id === 'win32-tee') {
+        const win32Disp = join(REPO_ROOT, 'compiler', 'out', 'boot', 'b8g-display-win32.exe');
+        if (!existsSync(win32Disp)) {
+          throw new Error(`Missing native Windows display host: ${win32Disp}`);
+        }
+        const teeLogPath = join(OUT_DIR, 'tee-display.log');
+        const disp = spawn(win32Disp, [`--title=AwesomeOs Linux :: Sectium Display (${shellArg}) [.tee() LIVE]`], {
+          cwd: REPO_ROOT,
+          stdio: ['pipe', 'inherit', 'inherit'],
+        });
+        const vm = spawn(
+          qemu,
+          [
+            '-accel', 'whpx',
+            '-cpu', 'host',
+            '-m', '512M',
+            '-kernel', vmlinuz,
+            '-initrd', built.initrdPath,
+            '-append', profile.kernelAppend,
+            ...profile.qemuDisplayArgs,
+          ],
+          { cwd: REPO_ROOT, stdio: ['inherit', 'pipe', 'inherit'] },
+        );
+        const banner =
+          `=== AWESOME-OS LINUX :: NATIVE WIN32 SECTIUM DISPLAY (.tee() SPLIT) ===\n` +
+          `Kernel     : Linux 6.12-virt (WHP hardware-accelerated)\n` +
+          `Compositor : sectium-fb (${(built.elfBytes / 1024).toFixed(1)} KB static zero-libc ELF64, triplet=${built.triplet})\n` +
+          `Shell      : ${shellArg} | PTY=/dev/ptmx | Graphics=Win32 native (0 QEMU SDL)\n` +
+          `Offscreen  : ${teeLogPath}\n` +
+          `-----------------------------------------------------------------------\n`;
+        disp.stdin.write(banner);
+        let teeBuf = banner;
+        vm.stdout.on('data', (chunk: Uint8Array) => {
+          const text = new TextDecoder().decode(chunk);
+          teeBuf += text;
+          disp.stdin.write(text);
+          writeFileSync(teeLogPath, teeBuf);
+        });
+        vm.on('close', () => {
+          disp.stdin.end();
+        });
+      } else {
+        execFileSync(
+          qemu,
+          [
+            '-accel', 'whpx',
+            '-cpu', 'host',
+            '-m', '512M',
+            '-kernel', vmlinuz,
+            '-initrd', built.initrdPath,
+            '-append', profile.kernelAppend,
+            ...(profile.id === 'headless' ? [] : ['-serial', 'stdio', '-device', 'usb-ehci', '-device', 'usb-tablet']),
+            ...profile.qemuDisplayArgs,
+          ],
+          { cwd: REPO_ROOT, stdio: 'inherit' },
+        );
+      }
     }
   }
 }
