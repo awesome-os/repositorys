@@ -11,26 +11,47 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import {
+  createReadStream,
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  renameSync,
+  statSync,
+  writeFileSync,
+} from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
+import { constants as zlibConstants, createZstdDecompress } from 'node:zlib';
 
 export {
   assert,
   createHash,
+  createReadStream,
   createRequire,
+  createWriteStream,
+  createZstdDecompress,
   dirname,
   execFileSync,
   existsSync,
   fileURLToPath,
   join,
   mkdirSync,
+  pipeline,
+  Readable,
   readdirSync,
   readFileSync,
+  renameSync,
   resolve,
   spawn,
+  statSync,
   writeFileSync,
+  zlibConstants,
 };
 
 export function dirOf(importMetaUrl: string): string {

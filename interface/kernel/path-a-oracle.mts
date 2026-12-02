@@ -11,19 +11,23 @@
  *   node interface/kernel/path-a-oracle.mts --fetch
  *   node interface/kernel/path-a-oracle.mts --boot [--ram=8192] [--cpus=8] [--share=.] [--fullscreen] [--gpu=sw|virgl|venus]
  */
-import { createHash } from 'node:crypto';
-import { createReadStream, createWriteStream, renameSync, statSync } from 'node:fs';
-import { pipeline } from 'node:stream/promises';
-import { constants as zlibConstants, createZstdDecompress } from 'node:zlib';
 import {
+  createHash,
+  createReadStream,
+  createWriteStream,
+  createZstdDecompress,
   dirOf,
   dirname,
   execFileSync,
   existsSync,
   join,
   mkdirSync,
+  pipeline,
+  renameSync,
   resolve,
   spawn,
+  statSync,
+  zlibConstants,
 } from '../stealify-lang/host-node.mts';
 
 interface PinnedArtifact {
