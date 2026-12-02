@@ -68,7 +68,7 @@ const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
 const SUBMODULES_DIR = join(REPO_ROOT, 'submodules');
 const LOCAL_FORGE_BARE = 'E:\\awesome-os.git';
 
-function pushAllToLocalForge(): void {
+function pushAllToLocalForge(includeMirrors = false): void {
   if (!existsSync(LOCAL_FORGE_BARE)) {
     throw new Error(`Local bare forge not found: ${LOCAL_FORGE_BARE}`);
   }
@@ -76,12 +76,12 @@ function pushAllToLocalForge(): void {
   let pushed = 0;
   let skipped = 0;
   for (const r of repos) {
-    const targetDir = join(SUBMODULES_DIR, r.name);
-    if (!existsSync(join(targetDir, '.git'))) { skipped++; continue; }
+    if (!includeMirrors && r.name === 'upstream-mirrors') { skipped++; continue; }
+    const url = `https://github.com/${ORG_OWNER}/${r.name}.git`;
     try {
       execFileSync(
         'git',
-        ['-C', targetDir, 'push', '--force', LOCAL_FORGE_BARE, `HEAD:refs/heads/org/${r.name}`],
+        ['-C', LOCAL_FORGE_BARE, 'fetch', '--no-tags', '--force', url, `HEAD:refs/heads/org/${r.name}`],
         { stdio: 'ignore' },
       );
       pushed++;
@@ -206,7 +206,7 @@ if (IS_MAIN) {
   } else if (args.includes('--audit')) {
     auditAll();
   } else if (args.includes('--push-forge')) {
-    pushAllToLocalForge();
+    pushAllToLocalForge(args.includes('--include-mirrors'));
   } else if (args.includes('--issues')) {
     listOrgIssues();
   } else {
