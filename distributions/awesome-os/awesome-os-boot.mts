@@ -201,7 +201,7 @@ if (IS_MAIN) {
           '-kernel', vmlinuz,
           '-initrd', built.initrdPath,
           '-append', profile.kernelAppend,
-          ...(profile.id === 'headless' ? [] : ['-serial', 'stdio']),
+          ...(profile.id === 'headless' ? [] : ['-serial', 'stdio', '-device', 'usb-ehci', '-device', 'usb-tablet']),
           ...profile.qemuDisplayArgs,
         ],
         { cwd: REPO_ROOT, stdio: 'inherit' },
