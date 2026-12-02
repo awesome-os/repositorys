@@ -41,6 +41,7 @@ let targetWasm = '';
 let volFile = join(REPO_ROOT, 'compiler', 'out', 'boot', 'init.b8g');
 let modeOverride: DisplayModeName | null = null;
 let displaySink: DisplaySink = 'auto';
+let screenshotPath = '';
 
 for (const arg of process.argv.slice(2)) {
   if (arg.startsWith('--volume=')) {
@@ -57,6 +58,8 @@ for (const arg of process.argv.slice(2)) {
     modeOverride = arg.slice(7) as DisplayModeName;
   } else if (arg === '--headless') {
     displaySink = 'headless';
+  } else if (arg.startsWith('--screenshot=')) {
+    screenshotPath = arg.slice(13);
   } else if (arg.startsWith('--display=')) {
     const v = arg.slice(10) as DisplaySink;
     displaySink = (v === 'win32' || v === 'kitty' || v === 'terminal' || v === 'headless') ? v : 'auto';
@@ -133,29 +136,47 @@ const ok = exp.b8g_boot_web(volBytes.byteLength);
 const bootMs = performance.now() - tBootStart;
 const hypr = createHyprlandShell('gaps_in = 6\nbind = SUPER, SPACE, exec, omarchy-menu\nbind = SUPER, Q, killactive,');
 
+function makeKittyBannerApc(w = 192, h = 14): string {
+  const rgba = new Uint8Array(w * h * 4);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const idx = (y * w + x) * 4;
+      const t = x / (w - 1);
+      rgba[idx + 0] = Math.round(122 + t * (187 - 122));
+      rgba[idx + 1] = Math.round(162 + t * (154 - 162) + (y / h) * 35);
+      rgba[idx + 2] = Math.round(247 - t * 20);
+      rgba[idx + 3] = 255;
+    }
+  }
+  const b64 = Buffer.from(rgba).toString('base64');
+  return `\x1b_Gf=32,s=${w},v=${h};${b64}\x1b\\\n\n`;
+}
+
 if (activeSink === 'win32') {
   if (!existsSync(WIN32_DISPLAY_BIN)) {
     console.error(`[b8g-vm-runner] FAIL: build win32 display first -> ${WIN32_DISPLAY_BIN}`);
     process.exit(1);
   }
-  const child = spawn(WIN32_DISPLAY_BIN, [
-    `--title=AwesomeOs — Omarchy Desktop (Boot ${bootMs.toFixed(2)} ms | Win32 Native)`,
-  ], {
+  const winArgs = [
+    `--title=AwesomeOs — Omarchy Desktop (Boot ${bootMs.toFixed(2)} ms | 24-bit RGBA Win32)`,
+  ];
+  if (screenshotPath) winArgs.push(`--screenshot=${screenshotPath}`);
+  const child = spawn(WIN32_DISPLAY_BIN, winArgs, {
     stdio: ['pipe', 'inherit', 'inherit'],
   });
   const desktopMs = performance.now() - t0;
+  child.stdin.write(makeKittyBannerApc(240, 14));
   const bar =
     `\x1b[48;2;24;28;42m\x1b[38;2;122;162;247m AWESOME-OS \x1b[38;2;158;206;106m* OMARCHY \x1b[38;2;192;202;245m| WS-1 | K:${bootMs.toFixed(2)}ms | D:${desktopMs.toFixed(1)}ms \x1b[0m\n` +
-    `\x1b[38;2;86;95;137m${'-'.repeat(62)}\x1b[0m\n`;
+    `\x1b[38;2;86;95;137m${'-'.repeat(72)}\x1b[0m\n`;
   child.stdin.write(bar);
   for (const m of mounts) {
     child.stdin.write(`\x1b[38;2;125;207;255m[mount]\x1b[0m ${m.guestPath} (${m.entryCount} entries)\n`);
   }
   child.stdin.write(rawStream.join(''));
   child.stdin.write(
-    `\n\x1b[38;2;187;154;247m+--- HYPRLAND Desktop | omarchy-dark | win32-native ----------+\x1b[0m\n` +
-    `\x1b[38;2;192;202;245m| WS 1 | omarchy.wasm | SUPER+SPACE menu | ESC/Q close        |\x1b[0m\n` +
-    `\x1b[38;2;158;206;106m+--- READY in ${desktopMs.toFixed(1)} ms (kernel ${bootMs.toFixed(2)} ms | 0 libc | 0 HTTP) ---+\x1b[0m\n`,
+    `\n\x1b[38;2;158;206;106m[READY] Desktop live in ${desktopMs.toFixed(1)} ms (kernel ${bootMs.toFixed(2)} ms | 0 libc | 0 HTTP)\x1b[0m\n` +
+    `\x1b[38;2;122;162;247momarchy@b8g>\x1b[0m `,
   );
   child.stdin.end();
   console.log(
