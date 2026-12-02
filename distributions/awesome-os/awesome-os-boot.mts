@@ -36,6 +36,42 @@ const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
 const B8G_CC = join(REPO_ROOT, 'compiler', 'out', 'oci', 'bin', 'b8g-cc.exe');
 const OUT_DIR = join(REPO_ROOT, 'compiler', 'out', 'sectium-linux');
 
+export type BootDisplayMode = 'virtio-gpu' | 'uefi-gop' | 'vesa' | 'headless';
+
+export interface BootProfile {
+  readonly id: BootDisplayMode;
+  readonly description: string;
+  readonly kernelAppend: string;
+  readonly qemuDisplayArgs: readonly string[];
+}
+
+export const BOOT_PROFILES: Readonly<Record<BootDisplayMode, BootProfile>> = Object.freeze({
+  'virtio-gpu': {
+    id: 'virtio-gpu',
+    description: 'Modern VirtIO-GPU PCI (/dev/dri/card0 + /dev/fb0, zero legacy VESA)',
+    kernelAppend: 'console=tty0 console=ttyS0 quiet rdinit=/init',
+    qemuDisplayArgs: ['-device', 'virtio-gpu-pci,xres=1024,yres=640', '-display', 'sdl,gl=off'],
+  },
+  'uefi-gop': {
+    id: 'uefi-gop',
+    description: 'UEFI GOP / simpledrm linear framebuffer (bare-metal / Hyper-V Gen2 / Proxmox)',
+    kernelAppend: 'console=tty0 console=ttyS0 video=efifb:1024x640-32 quiet rdinit=/init',
+    qemuDisplayArgs: ['-device', 'virtio-gpu-pci', '-display', 'sdl,gl=off'],
+  },
+  vesa: {
+    id: 'vesa',
+    description: 'Legacy BIOS VESA / Bochs linear /dev/fb0 fallback (maximum compatibility)',
+    kernelAppend: 'console=tty0 console=ttyS0 vga=0x318 quiet rdinit=/init',
+    qemuDisplayArgs: ['-vga', 'std', '-display', 'sdl,gl=off'],
+  },
+  headless: {
+    id: 'headless',
+    description: 'Headless COM1 serial-only boot (CI / cloud / Proxmox ttyS0)',
+    kernelAppend: 'console=ttyS0 quiet rdinit=/init',
+    qemuDisplayArgs: ['-nographic', '-no-reboot'],
+  },
+});
+
 const SHELL_MAP: Record<string, string> = {
   greeter: '0',
   omarchy: '1',
@@ -129,14 +165,21 @@ const IS_MAIN =
 if (IS_MAIN) {
   const args = process.argv.slice(2);
   const shellArg = args.find((a) => a.startsWith('--shell='))?.slice(8) ?? 'greeter';
+  const modeArg = (args.find((a) => a.startsWith('--mode='))?.slice(7) ?? 'virtio-gpu') as BootDisplayMode;
+  const profile = BOOT_PROFILES[modeArg] ?? BOOT_PROFILES['virtio-gpu'];
 
-  if (args.includes('--selftest')) {
+  if (args.includes('--list-modes')) {
+    for (const p of Object.values(BOOT_PROFILES)) {
+      console.log(`  ${p.id.padEnd(12)} ${p.description}`);
+    }
+  } else if (args.includes('--selftest')) {
     const t = computeBlastTriplet(emitSectiumLinuxFbC11());
-    console.log(`[sectium-linux.mts] PASS: zero-libc /dev/fb0 Sectium Linux triplet=${t.version}`);
+    const modes = Object.keys(BOOT_PROFILES).join(',');
+    console.log(`[awesome-os-boot.mts] PASS: zero-libc /dev/fb0 Sectium triplet=${t.version} modes=[${modes}]`);
   } else if (args.includes('--build') || args.includes('--boot')) {
     const built = buildSectiumLinux(shellArg);
     console.log(
-      `[sectium-linux] BUILT zero-package Sectium Linux (shell=${shellArg})\n` +
+      `[awesome-os] BUILT zero-package AwesomeOs (shell=${shellArg}, mode=${profile.id})\n` +
       `  sectium-fb : ${(built.elfBytes / 1024).toFixed(1)} KB static zero-libc ELF64 (triplet=${built.triplet})\n` +
       `  initrd     : ${(built.initrdBytes / 1024).toFixed(1)} KB -> ${built.initrdPath}`,
     );
@@ -146,7 +189,7 @@ if (IS_MAIN) {
       if (!existsSync(vmlinuz) || !existsSync(qemu)) {
         throw new Error('Missing vmlinuz-virt or winq-emu in .awesome-oci/');
       }
-      console.log('[sectium-linux] BOOTING graphical Sectium Linux VM (virtio-gpu SDL, press 1-4/g/q)...');
+      console.log(`[awesome-os] BOOTING mode=${profile.id} (${profile.description})...`);
       execFileSync(
         qemu,
         [
@@ -155,10 +198,9 @@ if (IS_MAIN) {
           '-m', '512M',
           '-kernel', vmlinuz,
           '-initrd', built.initrdPath,
-          '-append', 'console=ttyS0 console=tty0 vga=0x344 quiet rdinit=/init',
-          '-serial', 'stdio',
-          '-vga', 'std',
-          '-display', 'sdl,gl=off',
+          '-append', profile.kernelAppend,
+          ...(profile.id === 'headless' ? [] : ['-serial', 'stdio']),
+          ...profile.qemuDisplayArgs,
         ],
         { cwd: REPO_ROOT, stdio: 'inherit' },
       );
