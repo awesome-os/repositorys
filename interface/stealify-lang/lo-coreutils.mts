@@ -18,6 +18,7 @@ import {
   stream,
   type HostOsPrimitives,
 } from './stdlib.mts';
+import { AWESOME_OS_LOCK } from '../../distributions/rolling-base/rolling-base.lock.mts';
 
 const DEC = new TextDecoder('utf-8');
 const ENC = new TextEncoder();
@@ -79,7 +80,7 @@ export const coreutils = {
   },
 
   uname(host: HostOsPrimitives): string {
-    return `AwesomeOs B8G-lo 2026.12.02 (${host.os}) x86_64 StealifyLang`;
+    return `AwesomeOs B8G-lo ${AWESOME_OS_LOCK.rollingBaseTriplet} (${host.os}) x86_64 StealifyLang`;
   },
 };
 

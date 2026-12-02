@@ -29,6 +29,7 @@ import {
 import { computeBlastTriplet, type BlastTriplet } from './blast-triplet.mts';
 import { LO_BUILD_MANIFEST } from '../../compiler/lo-build/lo-build.manifest.mts';
 import { resolveRollingBaseManifest } from '../../distributions/rolling-base/rolling-base.manifest.mts';
+import { resolveGithubRunnerManifest } from '../../distributions/github-runner/github-runner.manifest.mts';
 
 export interface ResolvedSpec {
   readonly label: string;
@@ -109,6 +110,7 @@ export async function verifyStackLock(): Promise<{ ok: boolean; errors: string[]
   const dateFiles = [
     'compiler/lo-build/lo-build.manifest.mts',
     'distributions/rolling-base/rolling-base.manifest.mts',
+    'distributions/github-runner/github-runner.manifest.mts',
     LOCK_FILE_REL,
   ];
   const dateRe = /['"]20\d\d\.\d\d\.\d\d['"]/;
@@ -213,6 +215,18 @@ export async function buildStackGraph(): Promise<readonly ResolvedSpec[]> {
     source: 'distributions/rolling-base/rolling-base.manifest.mts',
     casCached: false,
     children: rbChildren,
+  });
+
+  /* 3. GitHub Runner HIL stack (inherits rolling-base) */
+  const gr = resolveGithubRunnerManifest();
+  entries.push({
+    label: 'awesome-os/github-runner',
+    kind: 'stack',
+    triplet: gr.version,
+    ociRef: `${OCI_REGISTRY}:${gr.version}`,
+    source: 'distributions/github-runner/github-runner.manifest.mts',
+    casCached: false,
+    children: [gr.inherits],
   });
 
   return entries;

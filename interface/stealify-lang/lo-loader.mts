@@ -10,14 +10,14 @@
 import {
   dirOf,
   existsSync,
-  join,
-  readFileSync,
   resolve,
 } from './host-node.mts';
+import { resolveRollingBaseManifest } from '../../distributions/rolling-base/rolling-base.manifest.mts';
 
 export interface LoModulePin {
   readonly id: string;
   readonly ociRef: string;
+  readonly triplet: string;
   readonly loModule: string;
   readonly absPath: string;
   readonly ready: boolean;
@@ -25,12 +25,9 @@ export interface LoModulePin {
 
 const HERE = dirOf(import.meta.url);
 const REPO_ROOT = resolve(HERE, '..', '..');
-const MANIFEST = join(REPO_ROOT, 'distributions', 'rolling-base', 'rolling-base.manifest.json');
 
 export function listLoModules(): LoModulePin[] {
-  const data = JSON.parse(readFileSync(MANIFEST, 'utf8') as string) as {
-    components: Array<{ id: string; ociRef: string; loModule?: string }>;
-  };
+  const data = resolveRollingBaseManifest();
   const out: LoModulePin[] = [];
   for (const c of data.components) {
     if (!c.loModule) continue;
@@ -38,6 +35,7 @@ export function listLoModules(): LoModulePin[] {
     out.push({
       id: c.id,
       ociRef: c.ociRef,
+      triplet: c.triplet,
       loModule: c.loModule,
       absPath,
       ready: existsSync(absPath),

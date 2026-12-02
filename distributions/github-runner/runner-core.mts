@@ -35,12 +35,12 @@ interface RunnerManifest {
   readonly hilTransport: { readonly protocol: string; readonly win32Pipe: string; readonly httpIpcForbidden: boolean };
 }
 
+import { resolveGithubRunnerManifest } from './github-runner.manifest.mts';
+
 const t0 = performance.now();
 const HERE = dirOf(import.meta.url);
 const REPO_ROOT = resolve(HERE, '..', '..');
-const MANIFEST = JSON.parse(
-  readFileSync(join(HERE, 'github-runner.manifest.json'), 'utf8') as string,
-) as RunnerManifest;
+const MANIFEST = resolveGithubRunnerManifest();
 const LO_EXE = join(REPO_ROOT, 'compiler', 'out', 'boot', 'lo.exe');
 const WIN32_DISP = join(REPO_ROOT, 'compiler', 'out', 'boot', 'b8g-display-win32.exe');
 

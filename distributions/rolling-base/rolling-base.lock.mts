@@ -316,6 +316,17 @@ export const AWESOME_OS_LOCK = {
       "awesome-os/rolling-base/b8g-media-fx=a28d99bd733c.508baa5a3fbc.a4513d312a78",
       "awesome-os/rolling-base/b8g-web-slab=b84776e3664d.a2ff9469ed0a.874cc6ad35d4"
     ]
+  },
+  {
+    "label": "awesome-os/github-runner",
+    "kind": "stack",
+    "triplet": "b8b3eda95b78.7ae099f3df66.a67465c6ef1b",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:b8b3eda95b78.7ae099f3df66.a67465c6ef1b",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-b8/awesome-os-github-runner-b8b3eda95b78.7ae099f3df66.a67465c6ef1b",
+    "source": "distributions/github-runner/github-runner.manifest.mts",
+    "children": [
+      "awesome-os/rolling-base=8aaf82473057.fbecbf156517.0257d7700db1"
+    ]
   }
 ],
 } as const;

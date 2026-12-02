@@ -126,7 +126,8 @@ const IS_MAIN = typeof process !== 'undefined' &&
 if (IS_MAIN) {
   const args = process.argv.slice(2);
   const emitArg = args.find((a) => a.startsWith('--emit-lock='));
-  const tagArg = args.find((a) => a.startsWith('--tag='))?.slice(6) ?? 'rolling-2026.12.02';
+  const { resolveRollingBaseManifest } = await import('../../distributions/rolling-base/rolling-base.manifest.mts');
+  const tagArg = args.find((a) => a.startsWith('--tag='))?.slice(6) ?? resolveRollingBaseManifest().version;
   const pullArg = args.find((a) => a.startsWith('--pull='));
   const files = args.filter((a) => !a.startsWith('--'));
 
