@@ -31,6 +31,12 @@ import { listLoModules } from '../../lo-loader.mts';
 import { stripTypeScript } from '../../ts-strip.mts';
 import { C, cFn, cFromJs, cModule, cTemplate } from '../../c-template.mts';
 import { caps } from '../../stdlib.mts';
+import {
+  HOLO_PROTOCOL_SCHEMES,
+  isUnifiedSpecifier,
+  parseUnifiedSpecifier,
+  PM_ECOSYSTEM_SCHEMES,
+} from '../../specifier-protocol.mts';
 import { AWESOME_OS_LOCK } from '../../../../distributions/rolling-base/rolling-base.lock.mts';
 
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..', '..', '..');
@@ -105,13 +111,33 @@ function resolveCasEntry(specifier: string): { url: string; source: string } | n
   throw new Error(`[lo.loader] Unresolved specifier '${specifier}'`);
 }
 
+function resolveUnifiedEntry(specifier: string): { url: string; source: string } | null {
+  if (specifier.startsWith('cas:')) return resolveCasEntry(specifier);
+  if (!isUnifiedSpecifier(specifier)) return null;
+  const parsed = parseUnifiedSpecifier(specifier, REPO_ROOT);
+  const url = `cas-protocol:///${parsed.scheme}/${encodeURIComponent(parsed.target)}@${encodeURIComponent(parsed.version)}`;
+  const source = [
+    `export const scheme = ${JSON.stringify(parsed.scheme)};`,
+    `export const category = ${JSON.stringify(parsed.category)};`,
+    `export const target = ${JSON.stringify(parsed.target)};`,
+    `export const version = ${JSON.stringify(parsed.version)};`,
+    `export const triplet = ${JSON.stringify(parsed.triplet)};`,
+    `export const ociRef = ${JSON.stringify(parsed.ociRef)};`,
+    `export const shardTag = ${JSON.stringify(parsed.shardTag)};`,
+    `export const localCasPath = ${JSON.stringify(parsed.localCasPath)};`,
+    `export const localHit = ${JSON.stringify(parsed.localHit)};`,
+    `export default { scheme, category, target, version, triplet, ociRef, shardTag, localCasPath, localHit };`,
+  ].join('\n');
+  return { url, source };
+}
+
 export function registerLoLoader(): void {
   if (hooksInstalled || typeof registerHooks !== 'function') return;
   hooksInstalled = true;
   registerHooks({
     resolve(specifier, context, nextResolve) {
-      if (specifier.startsWith('cas:')) {
-        const hit = resolveCasEntry(specifier);
+      if (isUnifiedSpecifier(specifier)) {
+        const hit = resolveUnifiedEntry(specifier);
         if (hit) {
           MODULE_CACHE.set(hit.url, hit.source);
           return { url: hit.url, shortCircuit: true };
@@ -136,6 +162,8 @@ export const loLoader = Object.freeze({
   lookup: siLookup,
   ingest: siIngest,
   ingestDoc: siIngestMarkdownBlocks,
+  parseSpecifier: parseUnifiedSpecifier,
+  schemes: Object.freeze([...HOLO_PROTOCOL_SCHEMES, ...PM_ECOSYSTEM_SCHEMES]),
 });
 
 export const loApi = Object.freeze({
@@ -184,8 +212,16 @@ if (IS_MAIN && process.argv.includes('--selftest')) {
     nativeStatus = `${vk.status} (${vk.triplet})`;
   }
 
+  /* 3. Unified package-manager & Holo URI imports -> routed to awesome-os/awesome-oci */
+  const npmPkg = (await import('npm:@awesome-os/b8g@rolling')) as { scheme: string; ociRef: string };
+  const pacPkg = (await import('pacman:hyprland@rolling')) as { scheme: string; ociRef: string };
+  const sysRes = (await import('system://local/monitor/desktop-omarchy')) as { scheme: string; ociRef: string };
+  if (npmPkg.scheme !== 'npm' || pacPkg.scheme !== 'pacman' || sysRes.scheme !== 'system') {
+    throw new Error('Unified specifier protocol ESM import mismatch');
+  }
+
   console.log(
-    `[lo/lib/loader.mts] PASS: globalThis.lo.{loader,module,cas,c,caps} ready | ` +
-    `stack=${rb.triplet} | native=${nativeStatus}`,
+    `[lo/lib/loader.mts] PASS: globalThis.lo.{loader,module,cas,c,caps} ready (${lo.loader.schemes.length} schemes) | ` +
+    `stack=${rb.triplet} | native=${nativeStatus} | npm=${npmPkg.ociRef}`,
   );
 }
