@@ -1,7 +1,14 @@
 {
   "schemaVersion": 1,
   "distribution": "win-omarchy",
+  "ociRef": "b8g/dist/win-omarchy",
+  "artifactType": "application/vnd.awesome-os.b8g.component.v3",
   "inherits": "../rolling-base/rolling-base.manifest.json",
+  "loImports": [
+    "b8g/vmm/whp-linux",
+    "b8g/display/sectium",
+    "b8g/media/vulkan-fx"
+  ],
   "channel": "rolling",
   "upstream": {
     "name": "Omarchy",

@@ -97,6 +97,12 @@ const BUILTIN_COMPONENTS: Record<string, OciCasEntry> = {
     loImports: ['b8g/display/sectium', 'b8g/runtime/stealifylang'],
     caps: { fsRead: ['/home/omarchy/Projects'], display: true },
   },
+  'b8g/dist/win-omarchy': {
+    ref: 'b8g/dist/win-omarchy',
+    artifactType: OCI_TYPE_COMPONENT_V3,
+    loImports: ['b8g/vmm/whp-linux', 'b8g/display/sectium', 'b8g/media/vulkan-fx'],
+    caps: { fsRead: ['.awesome-oci'], display: true },
+  },
   'b8g/ci/github-runner': {
     ref: 'b8g/ci/github-runner',
     artifactType: OCI_TYPE_COMPONENT_V3,
