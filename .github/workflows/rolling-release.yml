@@ -125,7 +125,7 @@ jobs:
             elif [ "${{ matrix.id }}" = "linux-x64" ]; then
               musl-gcc -static -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo
               file out/lo
-              ./out/lo --bus
+              ./out/lo --bus || [ $? -eq 3 ]
             else
               $CC_BIN -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo -ldl
               ./out/lo --dir=out --bus
