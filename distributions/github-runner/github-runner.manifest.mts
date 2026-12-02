@@ -32,6 +32,14 @@ export interface GithubRunnerManifest {
     readonly repo: 'https://github.com/awesome-os/github-hooks.git';
     readonly policy: 'whitelist-only+lfs-text-pointers';
   };
+  readonly linuxImages: {
+    readonly kernel: 'E:\\awesome-os.oci\\netboot\\vmlinuz-virt';
+    readonly initrd: 'compiler/out/sectium-linux/b8g-sectium-linux.cpio.gz';
+    readonly uefiLiveImg: 'compiler/out/sectium-linux/awesome-os-live-x86_64.img';
+    readonly netbootRepo: 'https://github.com/awesome-os/cas-netboot.git';
+    readonly ociRegistry: 'ghcr.io/awesome-os/awesome-oci';
+    readonly containers: readonly string[];
+  };
   readonly hilTransport: {
     readonly protocol: 'b8g-hil-ndjson-v1';
     readonly win32Pipe: '\\\\.\\pipe\\b8g-hil-display';
@@ -77,6 +85,24 @@ export function resolveGithubRunnerManifest(): GithubRunnerManifest {
     githubHooks: {
       repo: 'https://github.com/awesome-os/github-hooks.git',
       policy: 'whitelist-only+lfs-text-pointers',
+    },
+    linuxImages: {
+      kernel: 'E:\\awesome-os.oci\\netboot\\vmlinuz-virt',
+      initrd: 'compiler/out/sectium-linux/b8g-sectium-linux.cpio.gz',
+      uefiLiveImg: 'compiler/out/sectium-linux/awesome-os-live-x86_64.img',
+      netbootRepo: 'https://github.com/awesome-os/cas-netboot.git',
+      ociRegistry: 'ghcr.io/awesome-os/awesome-oci',
+      containers: [
+        'ghcr.io/awesome-os/holo-e2e-runner:latest',
+        'ghcr.io/awesome-os/holo-e2e-lite:latest',
+        'ghcr.io/awesome-os/holo-cpp:latest',
+        'ghcr.io/awesome-os/holo-node:latest',
+        'ghcr.io/awesome-os/holo-py:latest',
+        'ghcr.io/awesome-os/holo-jvm:latest',
+        'ghcr.io/awesome-os/holo-php:latest',
+        'ghcr.io/awesome-os/holo-ruby:latest',
+        'ghcr.io/awesome-os/t2linux:latest',
+      ],
     },
     hilTransport: {
       protocol: 'b8g-hil-ndjson-v1',
