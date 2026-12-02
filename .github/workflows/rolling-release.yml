@@ -41,6 +41,7 @@ jobs:
           node interface/stealify-lang/lo-coreutils.mts --selftest
           node interface/stealify-lang/lo-init.mts --selftest
           node interface/stealify-lang/holo-swarm-streams.mts --selftest
+          node kernel/b8g-kernel.mts --selftest
           node distributions/rolling-base/rolling-base.mts --project=all
           node interface/stealify-lang/blast-triplet.mts --emit-cas-symbols \
             kernel/*.c sysroot/*.c interface/kernel/*.c \
