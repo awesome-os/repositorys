@@ -4,6 +4,13 @@
   "channel": "rolling",
   "version": "2026.12.02",
   "casRoot": ".awesome-oci",
+  "ociRegistry": {
+    "repository": "awesome-os/oci-registry",
+    "endpoint": "ghcr.io/awesome-os/oci-registry",
+    "bootstrapTag": "rolling-max",
+    "pinPolicy": "always-pin-max",
+    "shareReleasesViaCentral": true
+  },
   "license": "BSL-1.1 / BSD-3-Clause",
   "components": [
     {
