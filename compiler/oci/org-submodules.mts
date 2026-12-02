@@ -66,6 +66,31 @@ export function filterOrgRepos(repos: readonly OrgRepoInfo[]): OrgRepoInfo[] {
 
 const REPO_ROOT = resolve(dirOf(import.meta.url), '..', '..');
 const SUBMODULES_DIR = join(REPO_ROOT, 'submodules');
+const LOCAL_FORGE_BARE = 'E:\\awesome-os.git';
+
+function pushAllToLocalForge(): void {
+  if (!existsSync(LOCAL_FORGE_BARE)) {
+    throw new Error(`Local bare forge not found: ${LOCAL_FORGE_BARE}`);
+  }
+  const repos = fetchActiveOrgRepos();
+  let pushed = 0;
+  let skipped = 0;
+  for (const r of repos) {
+    const targetDir = join(SUBMODULES_DIR, r.name);
+    if (!existsSync(join(targetDir, '.git'))) { skipped++; continue; }
+    try {
+      execFileSync(
+        'git',
+        ['-C', targetDir, 'push', '--force', LOCAL_FORGE_BARE, `HEAD:refs/heads/org/${r.name}`],
+        { stdio: 'ignore' },
+      );
+      pushed++;
+    } catch {
+      skipped++;
+    }
+  }
+  console.log(`[org-submodules] FORGE SYNC -> ${LOCAL_FORGE_BARE} (pushed=${pushed}, skipped=${skipped})`);
+}
 
 function fetchActiveOrgRepos(): OrgRepoInfo[] {
   const raw = execFileSync(
@@ -180,6 +205,8 @@ if (IS_MAIN) {
     syncAll();
   } else if (args.includes('--audit')) {
     auditAll();
+  } else if (args.includes('--push-forge')) {
+    pushAllToLocalForge();
   } else if (args.includes('--issues')) {
     listOrgIssues();
   } else {
