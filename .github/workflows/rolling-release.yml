@@ -50,6 +50,7 @@ jobs:
           node interface/stealify-lang/stack-resolver.mts --verify-lock
           node interface/stealify-lang/b8g-si-ingest.mts --selftest
           node interface/stealify-lang/cas-loader.mts --selftest
+          node interface/stealify-lang/lo/lib/loader.mts --selftest
           node compiler/v8-incremental/v8-upstream-ingest.mts --selftest
           node distributions/cas-netboot/cas-netboot.mts --selftest
           node kernel/b8g-kernel.mts --selftest
