@@ -1,0 +1,180 @@
+/* SPDX-License-Identifier: BSD-3-Clause */
+/**
+ * interface/stealify-lang/blast-triplet.mts
+ *
+ * Unified StealifyLang 3-Gate Blast-Cascade Triplet Analyzer (`abi.ast.src`)
+ * for C / C++ / Header files (`.c`, `.cpp`, `.cc`, `.h`, `.hpp`):
+ *
+ *   1. `abiHash` — Public ABI surface (structs, enums, typedefs, #defines, fn signatures; bodies stripped)
+ *   2. `astHash` — Structural AST token skeleton (comments/whitespace/literals normalized)
+ *   3. `srcHash` — Exact comment-stripped source node content
+ *
+ * Comparing two triplets yields the exact deterministic blast cascade:
+ *   - `NOOP`           (abi==, ast==, src==) -> 0 ms CAS hit
+ *   - `LEAF_PATCH`     (abi==, ast==, src!=) -> literal/value tweak only; 0 downstream cascade
+ *   - `UNIT_RECOMPILE` (abi==, ast!=, src!=) -> recompile this TU only; 0 ABI break
+ *   - `FULL_CASCADE`   (abi!=)               -> ABI changed; downstream dependents must relink
+ *
+ * Usage:
+ *   node interface/stealify-lang/blast-triplet.mts --selftest
+ *   node interface/stealify-lang/blast-triplet.mts <file1.c> [file2.h ...]
+ */
+import { readFileSync, resolve, sha512Hex } from './host-node.mts';
+
+export type BlastLevel = 'NOOP' | 'LEAF_PATCH' | 'UNIT_RECOMPILE' | 'FULL_CASCADE';
+
+export interface BlastTriplet {
+  readonly abi: string;
+  readonly ast: string;
+  readonly src: string;
+  readonly version: string; /* <abi12>.<ast12>.<src12> */
+}
+
+/** Strip C/C++ line & block comments while preserving string literals. */
+function stripComments(code: string): string {
+  let out = '';
+  let i = 0;
+  while (i < code.length) {
+    const ch = code[i];
+    const next = code[i + 1] ?? '';
+    if (ch === '"' || ch === '\'') {
+      const q = ch;
+      out += ch;
+      i++;
+      while (i < code.length) {
+        if (code[i] === '\\' && i + 1 < code.length) {
+          out += code[i] + code[i + 1];
+          i += 2;
+        } else if (code[i] === q) {
+          out += q;
+          i++;
+          break;
+        } else {
+          out += code[i++];
+        }
+      }
+      continue;
+    }
+    if (ch === '/' && next === '/') {
+      while (i < code.length && code[i] !== '\n') i++;
+      continue;
+    }
+    if (ch === '/' && next === '*') {
+      i += 2;
+      while (i < code.length && !(code[i] === '*' && code[i + 1] === '/')) i++;
+      i += 2;
+      continue;
+    }
+    out += ch;
+    i++;
+  }
+  return out;
+}
+
+/** Gate 1: Extract public ABI surface (strip function bodies, preserve structs/enums/signatures/#defines). */
+function extractAbiSurface(clean: string): string {
+  const lines = clean.split(/\r?\n/);
+  const kept: string[] = [];
+  let inFnBody = false;
+  let depth = 0;
+
+  for (const raw of lines) {
+    const line = raw.trim();
+    if (!line) continue;
+    if (line.startsWith('#define') || line.startsWith('#pragma')) {
+      kept.push(line.replace(/\s+/g, ' '));
+      continue;
+    }
+    if (inFnBody) {
+      for (const c of line) {
+        if (c === '{') depth++;
+        else if (c === '}') {
+          depth--;
+          if (depth <= 0) { inFnBody = false; depth = 0; }
+        }
+      }
+      continue;
+    }
+    /* Keep struct/enum/union/typedef blocks intact; strip function `{ ... }` bodies */
+    const isTypeDecl = /^(typedef\s+)?(struct|enum|union|class)\b/.test(line);
+    if (!isTypeDecl && line.includes('(') && line.includes('{')) {
+      const sig = line.slice(0, line.indexOf('{')).trim().replace(/\s+/g, ' ');
+      if (sig) kept.push(`${sig};`);
+      for (const c of line.slice(line.indexOf('{'))) {
+        if (c === '{') depth++;
+        else if (c === '}') depth--;
+      }
+      if (depth > 0) inFnBody = true;
+      continue;
+    }
+    kept.push(line.replace(/\s+/g, ' '));
+  }
+  return kept.join('\n');
+}
+
+/** Gate 2: Structural AST token skeleton (normalizes string & numeric literals + whitespace). */
+function extractAstSkeleton(clean: string): string {
+  return clean
+    .replace(/"(?:\\.|[^"\\])*"/g, '"STR"')
+    .replace(/'(?:\\.|[^'\\])*'/g, '\'CHR\'')
+    .replace(/\b0x[0-9a-fA-F]+[uUlL]*\b/g, 'NUM')
+    .replace(/\b\d+(?:\.\d+)?[uUlLfF]*\b/g, 'NUM')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
+
+export function computeBlastTriplet(source: string): BlastTriplet {
+  const clean = stripComments(source);
+  const srcNorm = clean.replace(/\s+/g, ' ').trim();
+  const abiNorm = extractAbiSurface(clean);
+  const astNorm = extractAstSkeleton(clean);
+
+  const abi = sha512Hex(`abi:${abiNorm}`);
+  const ast = sha512Hex(`ast:${astNorm}`);
+  const src = sha512Hex(`src:${srcNorm}`);
+  return {
+    abi,
+    ast,
+    src,
+    version: `${abi.slice(0, 12)}.${ast.slice(0, 12)}.${src.slice(0, 12)}`,
+  };
+}
+
+export function classifyBlastCascade(prev: BlastTriplet, next: BlastTriplet): BlastLevel {
+  if (prev.abi !== next.abi) return 'FULL_CASCADE';
+  if (prev.ast !== next.ast) return 'UNIT_RECOMPILE';
+  if (prev.src !== next.src) return 'LEAF_PATCH';
+  return 'NOOP';
+}
+
+const args = process.argv.slice(2);
+if (args.includes('--selftest')) {
+  const base = `
+    #define B8G_VER 1
+    typedef struct { uint32_t x; } pt_t;
+    int add(int a, int b) {
+      int k = 10;
+      return a + b + k;
+    }
+  `;
+  const commentOnly = `// harmless comment\n${base}`;
+  const leafPatch = base.replace('int k = 10;', 'int k = 42;');
+  const astChange = base.replace('return a + b + k;', 'if (a < 0) return b; return a + b + k;');
+  const abiChange = base.replace('uint32_t x;', 'uint64_t x;');
+
+  const t0 = computeBlastTriplet(base);
+  const lNoop = classifyBlastCascade(t0, computeBlastTriplet(commentOnly));
+  const lLeaf = classifyBlastCascade(t0, computeBlastTriplet(leafPatch));
+  const lUnit = classifyBlastCascade(t0, computeBlastTriplet(astChange));
+  const lFull = classifyBlastCascade(t0, computeBlastTriplet(abiChange));
+
+  const ok = lNoop === 'NOOP' && lLeaf === 'LEAF_PATCH' && lUnit === 'UNIT_RECOMPILE' && lFull === 'FULL_CASCADE';
+  console.log(`[blast-triplet] selftest: comment=${lNoop} literal=${lLeaf} bodyAst=${lUnit} structAbi=${lFull} => ${ok ? 'PASS' : 'FAIL'}`);
+  if (!ok) process.exit(1);
+} else if (args.length > 0) {
+  for (const f of args) {
+    const abs = resolve(f);
+    const t = computeBlastTriplet(readFileSync(abs, 'utf8') as string);
+    console.log(`[blast-triplet] ${t.version}  ${f}`);
+  }
+}
