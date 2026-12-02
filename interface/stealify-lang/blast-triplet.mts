@@ -17,7 +17,7 @@
  *
  * Usage:
  *   node interface/stealify-lang/blast-triplet.mts --selftest
- *   node interface/stealify-lang/blast-triplet.mts <file1.c> [file2.h ...]
+ *   node interface/stealify-lang/blast-triplet.mts [--functions] [--dedup] <file1.c> [file2.c ...]
  */
 import { readFileSync, resolve, sha512Hex } from './host-node.mts';
 
@@ -140,6 +140,13 @@ export function computeBlastTriplet(source: string): BlastTriplet {
   };
 }
 
+export interface FunctionTriplet {
+  readonly name: string;
+  readonly signature: string;
+  readonly triplet: BlastTriplet;
+  readonly bodyBytes: number;
+}
+
 export function classifyBlastCascade(prev: BlastTriplet, next: BlastTriplet): BlastLevel {
   if (prev.abi !== next.abi) return 'FULL_CASCADE';
   if (prev.ast !== next.ast) return 'UNIT_RECOMPILE';
@@ -147,7 +154,64 @@ export function classifyBlastCascade(prev: BlastTriplet, next: BlastTriplet): Bl
   return 'NOOP';
 }
 
+/** Extract top-level C/C++ functions and compute an independent `<abi.ast.src>` triplet per function. */
+export function computeFunctionTriplets(source: string): FunctionTriplet[] {
+  const clean = stripComments(source);
+  const out: FunctionTriplet[] = [];
+  let i = 0;
+  let depth = 0;
+
+  while (i < clean.length) {
+    if (clean[i] === '{') {
+      if (depth === 0) {
+        /* Scan backwards for signature start (after previous ';', '}', or start of file) */
+        let sigStart = i - 1;
+        while (sigStart >= 0 && clean[sigStart] !== ';' && clean[sigStart] !== '}') sigStart--;
+        const sigRaw = clean.slice(sigStart + 1, i).replace(/#[^\n]*/g, '').replace(/\s+/g, ' ').trim();
+
+        /* Scan forward to matching closing '}' */
+        let j = i;
+        let d = 0;
+        while (j < clean.length) {
+          if (clean[j] === '{') d++;
+          else if (clean[j] === '}') {
+            d--;
+            if (d === 0) break;
+          }
+          j++;
+        }
+        const bodyRaw = clean.slice(i, j + 1);
+        const isType = /^(typedef\s+)?(struct|enum|union|class|namespace|extern\s+"C")\b/.test(sigRaw);
+        const fnMatch = /([A-Za-z_][A-Za-z0-9_:~]*)\s*\([^()]*\)\s*(?:const\s*)?$/.exec(sigRaw);
+        if (!isType && fnMatch) {
+          const name = fnMatch[1];
+          const abi = sha512Hex(`fn-abi:${sigRaw}`);
+          const ast = sha512Hex(`fn-ast:${extractAstSkeleton(bodyRaw)}`);
+          const src = sha512Hex(`fn-src:${bodyRaw.replace(/\s+/g, ' ').trim()}`);
+          out.push({
+            name,
+            signature: sigRaw,
+            bodyBytes: bodyRaw.length,
+            triplet: { abi, ast, src, version: `${abi.slice(0, 12)}.${ast.slice(0, 12)}.${src.slice(0, 12)}` },
+          });
+        }
+        i = j + 1;
+        continue;
+      }
+      depth++;
+    } else if (clean[i] === '}') {
+      if (depth > 0) depth--;
+    }
+    i++;
+  }
+  return out;
+}
+
 const args = process.argv.slice(2);
+const showFuncs = args.includes('--functions');
+const showDedup = args.includes('--dedup');
+const files = args.filter((a) => !a.startsWith('--'));
+
 if (args.includes('--selftest')) {
   const base = `
     #define B8G_VER 1
@@ -155,6 +219,9 @@ if (args.includes('--selftest')) {
     int add(int a, int b) {
       int k = 10;
       return a + b + k;
+    }
+    int mul(int a, int b) {
+      return a * b;
     }
   `;
   const commentOnly = `// harmless comment\n${base}`;
@@ -168,13 +235,61 @@ if (args.includes('--selftest')) {
   const lUnit = classifyBlastCascade(t0, computeBlastTriplet(astChange));
   const lFull = classifyBlastCascade(t0, computeBlastTriplet(abiChange));
 
-  const ok = lNoop === 'NOOP' && lLeaf === 'LEAF_PATCH' && lUnit === 'UNIT_RECOMPILE' && lFull === 'FULL_CASCADE';
-  console.log(`[blast-triplet] selftest: comment=${lNoop} literal=${lLeaf} bodyAst=${lUnit} structAbi=${lFull} => ${ok ? 'PASS' : 'FAIL'}`);
+  /* Per-function granularity check: changing `add` leaves `mul` NOOP */
+  const fBase = computeFunctionTriplets(base);
+  const fPatch = computeFunctionTriplets(leafPatch);
+  const addLvl = classifyBlastCascade(fBase[0].triplet, fPatch[0].triplet);
+  const mulLvl = classifyBlastCascade(fBase[1].triplet, fPatch[1].triplet);
+
+  const ok = lNoop === 'NOOP' && lLeaf === 'LEAF_PATCH' && lUnit === 'UNIT_RECOMPILE' &&
+             lFull === 'FULL_CASCADE' && addLvl === 'LEAF_PATCH' && mulLvl === 'NOOP';
+  console.log(
+    `[blast-triplet] selftest: file(${lNoop}/${lLeaf}/${lUnit}/${lFull}) ` +
+    `per-fn(add=${addLvl}, mul=${mulLvl}) => ${ok ? 'PASS' : 'FAIL'}`,
+  );
   if (!ok) process.exit(1);
-} else if (args.length > 0) {
-  for (const f of args) {
+} else if (files.length > 0) {
+  const bySrc = new Map<string, Array<{ file: string; fn: FunctionTriplet }>>();
+  const byAst = new Map<string, Array<{ file: string; fn: FunctionTriplet }>>();
+
+  for (const f of files) {
     const abs = resolve(f);
-    const t = computeBlastTriplet(readFileSync(abs, 'utf8') as string);
-    console.log(`[blast-triplet] ${t.version}  ${f}`);
+    const code = readFileSync(abs, 'utf8') as string;
+    const t = computeBlastTriplet(code);
+    const fns = computeFunctionTriplets(code);
+    console.log(`[blast-triplet] ${t.version}  ${f} (${fns.length} functions)`);
+    for (const fn of fns) {
+      if (showFuncs) {
+        console.log(`    ${fn.triplet.version}  ${fn.name}()  (${fn.bodyBytes} B)`);
+      }
+      const sList = bySrc.get(fn.triplet.src) ?? [];
+      sList.push({ file: f, fn });
+      bySrc.set(fn.triplet.src, sList);
+      const aList = byAst.get(fn.triplet.ast) ?? [];
+      aList.push({ file: f, fn });
+      byAst.set(fn.triplet.ast, aList);
+    }
+  }
+
+  if (showDedup) {
+    let exactGroups = 0;
+    let astGroups = 0;
+    console.log('\n[blast-triplet] === Function-Level CAS Deduplication Report ===');
+    for (const [hash, list] of bySrc) {
+      if (list.length > 1) {
+        exactGroups++;
+        const locs = list.map((x) => `${x.file}:${x.fn.name}`).join(', ');
+        console.log(`  [EXACT-DUP src:${hash.slice(0, 12)}] ${list.length}x (${list[0].fn.bodyBytes}B) -> ${locs}`);
+      }
+    }
+    for (const [hash, list] of byAst) {
+      const uniqueSrc = new Set(list.map((x) => x.fn.triplet.src));
+      if (list.length > 1 && uniqueSrc.size > 1) {
+        astGroups++;
+        const locs = list.map((x) => `${x.file}:${x.fn.name}`).join(', ');
+        console.log(`  [AST-TWIN  ast:${hash.slice(0, 12)}] ${list.length}x -> ${locs}`);
+      }
+    }
+    console.log(`[blast-triplet] summary: ${exactGroups} exact-duplicate group(s), ${astGroups} structural AST-twin group(s)`);
   }
 }
