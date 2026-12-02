@@ -301,13 +301,14 @@ if (IS_MAIN) {
         if (existsSync(loExe)) {
           execFileSync(loExe, ['--bus'], { cwd: REPO_ROOT, stdio: 'inherit' });
         }
-        /* 2. Ensure StealifyLang C11 native Win32 B8GF display host is compiled */
+        /* 2. Ensure StealifyLang C11 native Win32 bidirectional B8GF host is compiled */
         const disp = buildSectiumWin32B8gf();
-        const b8gfPath = join(OUT_DIR, `b8gf-${shellArg}.bin`);
-        /* 3. Launch native Win32 1024x768 window (Session 1 visible, auto-refreshes B8GF) */
-        spawn(disp.exePath, [b8gfPath], { cwd: REPO_ROOT, detached: true, stdio: 'ignore' }).unref();
-        console.log(`[awesome-os] Win32 B8GF host launched (${disp.exePath}) watching ${b8gfPath}`);
-        /* 4. Boot Linux WHP microVM streaming live B8GF frames over raw /dev/ttyS1 */
+        /* 3. Launch native Win32 1024x768 window creating \\.\pipe\sectium-b8gf (Session 1 visible) */
+        spawn(disp.exePath, ['--pipe'], { cwd: REPO_ROOT, detached: true, stdio: 'ignore' }).unref();
+        console.log(`[awesome-os] Win32 bidirectional B8GF host launched (${disp.exePath} --pipe)`);
+        /* Wait briefly for \\.\pipe\sectium-b8gf server to bind */
+        Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500);
+        /* 4. Boot Linux WHP microVM connected to \\.\pipe\sectium-b8gf (bidirectional B8GF + M/C/K input) */
         execFileSync(
           qemu,
           [
@@ -319,7 +320,7 @@ if (IS_MAIN) {
             '-append', 'console=ttyS0 quiet rdinit=/init',
             '-nographic',
             '-serial', 'stdio',
-            '-serial', `file:${b8gfPath}`,
+            '-serial', 'pipe:sectium-b8gf',
             '-no-reboot',
           ],
           { cwd: REPO_ROOT, stdio: 'inherit' },
