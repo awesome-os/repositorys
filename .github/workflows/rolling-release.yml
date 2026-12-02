@@ -11,7 +11,7 @@ on:
         default: ""
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   stealify-gates:
@@ -32,7 +32,7 @@ jobs:
             distributions/github-runner/README.md \
             demos/omarchy/24-bit-RGBA-Win32/README.md \
             docs/06-systemdev-vs-jsdev-boundary.md
-      - name: StealifyLang stdlib, linker, router, TS-strip, triplet, init & swarm selftests
+      - name: StealifyLang selftests + CAS Debug Symbol Graph
         run: |
           node interface/stealify-lang/stdlib.mts --selftest
           node interface/stealify-lang/lo-router.mts --selftest
@@ -42,6 +42,13 @@ jobs:
           node interface/stealify-lang/lo-init.mts --selftest
           node interface/stealify-lang/holo-swarm-streams.mts --selftest
           node distributions/rolling-base/rolling-base.mts --project=all
+          node interface/stealify-lang/blast-triplet.mts --emit-cas-symbols \
+            kernel/*.c sysroot/*.c interface/kernel/*.c \
+            interface/display/sectium-display/*.c interface/stealify-lang/lo-wasi/*.c
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b8g-symbol-graph
+          path: .awesome-oci/symbols/symbol-graph.json
 
   matrix-5os-c11:
     name: 5-OS C11 b8g-lo-abi Matrix (${{ matrix.id }})
@@ -89,20 +96,35 @@ jobs:
               -o out/b8g-wasi${{ matrix.lib_ext }}
           fi
           ls -lh out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: b8g-${{ matrix.id }}
+          path: out/*
 
   publish-release:
-    name: Publish Verified Release to awesome-os/awesome-oci
+    name: Publish Verified 5-OS Release
     needs: [stealify-gates, matrix-5os-c11]
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - name: Publish release from checked-in RELEASE-NOTES.md (zero shell escaping)
+      - uses: actions/download-artifact@v4
+        with:
+          path: release-bundle
+      - name: Package 5-OS SHA256SUMS & publish release (zero shell escaping)
         env:
-          GH_TOKEN: ${{ secrets.AWESOME_OCI_RELEASE_TOKEN || github.token }}
+          GH_TOKEN: ${{ github.token }}
         run: |
+          mkdir -p dist
+          for d in release-bundle/b8g-*; do
+            prefix=$(basename "$d")
+            for f in "$d"/*; do
+              cp "$f" "dist/${prefix}-$(basename "$f")"
+            done
+          done
+          cp distributions/rolling-base/rolling-base.manifest.json dist/
+          (cd dist && sha256sum * > SHA256SUMS.txt)
           gh release create "${{ inputs.release_tag }}" \
-            -R awesome-os/awesome-oci \
-            --title "AwesomeOs Rolling Base — ${{ inputs.release_tag }}" \
+            --title "AwesomeOs Rolling Base — ${{ inputs.release_tag }} (5-OS Matrix)" \
             --notes-file distributions/rolling-base/RELEASE-NOTES.md \
-            distributions/rolling-base/rolling-base.manifest.json
+            dist/*
