@@ -18,6 +18,8 @@ import {
   createWriteStream,
   dirOf,
   existsSync,
+  gunzipSync,
+  gzipSync,
   join,
   mkdirSync,
   pipeline,
@@ -255,6 +257,80 @@ function runTarget(target: string, extraArgs: string[]): void {
   console.log('[b8g-hyperv] Ready for whp-linux.exe virtio-mmio rootfs overlay (Path B3).');
 }
 
+function cpioNewcEntry(name: string, mode: number, data: Uint8Array, ino: number): Uint8Array {
+  const cleanName = name.replace(/^\.?\//, '');
+  const nameBytes = Buffer.from(`${cleanName}\0`, 'utf8');
+  const hex8 = (n: number): string => (n >>> 0).toString(16).padStart(8, '0');
+  const hdr = Buffer.from(
+    '070701' +
+    hex8(ino) + hex8(mode) + hex8(0) + hex8(0) + hex8(1) + hex8(0) +
+    hex8(data.byteLength) + hex8(0) + hex8(0) + hex8(0) + hex8(0) +
+    hex8(nameBytes.byteLength) + hex8(0),
+    'ascii',
+  );
+  const pad4 = (len: number): number => (4 - (len & 3)) & 3;
+  const hdrNamePad = Buffer.alloc(pad4(hdr.byteLength + nameBytes.byteLength));
+  const dataPad = Buffer.alloc(pad4(data.byteLength));
+  return Buffer.concat([hdr, nameBytes, hdrNamePad, data, dataPad]);
+}
+
+/** Pure-TS OCI `.tar.gz` layers -> Linux bootable `newc` `.cpio.gz` initramfs (zero external tools). */
+function packOciInitrd(target: string): void {
+  const safeName = target.replace(/[^a-zA-Z0-9._-]/g, '_');
+  const recPath = join(CONTAINERS_DIR, `${safeName}.json`);
+  if (!existsSync(recPath)) {
+    console.error(`[b8g-hyperv] Container '${target}' not found. Run 'pull ${target}' first.`);
+    process.exit(1);
+  }
+  const rec = JSON.parse(readFileSync(recPath, 'utf8') as string) as StoredContainerRecord;
+  const chunks: Uint8Array[] = [];
+  let ino = 1;
+  let filesCount = 0;
+
+  for (const layer of rec.layers) {
+    const hex = layer.digest.replace(/^sha256:/, '');
+    const raw = readFileSync(join(BLOBS_DIR, hex)) as Uint8Array;
+    const tar = (raw[0] === 0x1f && raw[1] === 0x8b) ? gunzipSync(raw) : raw;
+    let off = 0;
+    while (off + 512 <= tar.byteLength) {
+      const hdr = tar.subarray(off, off + 512);
+      if (hdr.every((b) => b === 0)) break;
+      const nameRaw = Buffer.from(hdr.subarray(0, 100)).toString('utf8').replace(/\0.*$/, '');
+      const prefixRaw = Buffer.from(hdr.subarray(345, 500)).toString('utf8').replace(/\0.*$/, '');
+      const fullName = prefixRaw ? `${prefixRaw}/${nameRaw}` : nameRaw;
+      const modeOct = Buffer.from(hdr.subarray(100, 108)).toString('ascii').replace(/\0.*$/, '').trim();
+      const sizeOct = Buffer.from(hdr.subarray(124, 136)).toString('ascii').replace(/\0.*$/, '').trim();
+      const typeFlag = String.fromCharCode(hdr[156]);
+      const linkName = Buffer.from(hdr.subarray(157, 257)).toString('utf8').replace(/\0.*$/, '');
+      const size = sizeOct ? parseInt(sizeOct, 8) : 0;
+      const perm = modeOct ? parseInt(modeOct, 8) & 0o7777 : 0o755;
+      off += 512;
+      const body = tar.subarray(off, off + size);
+      off += Math.ceil(size / 512) * 512;
+
+      if (!fullName || fullName === '.' || fullName === './') continue;
+      if (typeFlag === '5') {
+        chunks.push(cpioNewcEntry(fullName.replace(/\/$/, ''), 0o040000 | perm, new Uint8Array(0), ino++));
+      } else if (typeFlag === '2') {
+        chunks.push(cpioNewcEntry(fullName, 0o120000 | 0o777, Buffer.from(linkName, 'utf8'), ino++));
+      } else if (typeFlag === '0' || typeFlag === '\0') {
+        chunks.push(cpioNewcEntry(fullName, 0o100000 | perm, body, ino++));
+      } else {
+        continue;
+      }
+      filesCount++;
+    }
+  }
+  chunks.push(cpioNewcEntry('TRAILER!!!', 0, new Uint8Array(0), 0));
+  const cpio = Buffer.concat(chunks);
+  const gz = gzipSync(cpio);
+  const outPath = join(CONTAINERS_DIR, `${safeName}.cpio.gz`);
+  writeFileSync(outPath, gz);
+  console.log(
+    `[b8g-hyperv] PACKED   ${target} -> ${outPath} (${filesCount} entries, ${(gz.byteLength / 1048576).toFixed(2)} MB cpio.gz)`,
+  );
+}
+
 const [cmd = 'list', arg1 = '', ...rest] = process.argv.slice(2);
 if (cmd === 'pull') {
   if (!arg1) {
@@ -262,6 +338,12 @@ if (cmd === 'pull') {
     process.exit(1);
   }
   await pullOciImage(arg1);
+} else if (cmd === 'pack-initrd') {
+  if (!arg1) {
+    console.error('usage: b8g-hyperv-manager.mts pack-initrd <image[:tag]>');
+    process.exit(1);
+  }
+  packOciInitrd(arg1);
 } else if (cmd === 'run') {
   if (!arg1) {
     console.error('usage: b8g-hyperv-manager.mts run <omarchy | omarchy-linux | whp-selftest | image>');

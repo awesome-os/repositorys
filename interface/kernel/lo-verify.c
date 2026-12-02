@@ -70,9 +70,10 @@ int main(void) {
   int64_t fb_ptr = disp.step(1u, 0ull);                    /* get raw 1024x640 BGRX ptr */
   int64_t theme_id = disp.step(3u, 1ull);                  /* switch theme -> catppuccin in RAM */
   int64_t attached = vmm.step(3u, (uint64_t)fb_ptr);       /* zero-copy handoff Display -> VMM */
+  int64_t virtio_ok = vmm.step(5u, 0ull);                  /* OASIS virtio-mmio v2 blk selftest */
 
-  printf("[lo-verify] IN-RAM COMPOSE: dispInit=%d vmmInit=%d fbPtr=0x%llx theme=%lld vmmAttached=%lld\n",
-         d_ok, v_ok, (unsigned long long)fb_ptr, (long long)theme_id, (long long)attached);
+  printf("[lo-verify] IN-RAM COMPOSE: dispInit=%d vmmInit=%d fbPtr=0x%llx theme=%lld vmmAttached=%lld virtioBlk=%lld\n",
+         d_ok, v_ok, (unsigned long long)fb_ptr, (long long)theme_id, (long long)attached, (long long)virtio_ok);
 
   vmm.close();
   disp.close();
@@ -80,7 +81,7 @@ int main(void) {
   FreeLibrary(vmm.handle);
   FreeLibrary(disp.handle);
 
-  if (d_ok != 1 || v_ok != 1 || fb_ptr == 0 || attached != 1) return 4;
-  printf("[lo-verify] PASS: 2 B8G C11 modules dynamically linked in ONE process (0 spawn, 0 pipe, 0 copy).\n");
+  if (d_ok != 1 || v_ok != 1 || fb_ptr == 0 || attached != 1 || virtio_ok != 1) return 4;
+  printf("[lo-verify] PASS: 2 B8G C11 modules + OASIS virtio-mmio v2 linked in ONE process (0 spawn, 0 pipe, 0 copy).\n");
   return 0;
 }

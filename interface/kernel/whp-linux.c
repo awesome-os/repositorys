@@ -21,6 +21,7 @@
 #include <string.h>
 #include "b8g-vmm-defs.h"
 #include "b8g-lo-abi.h"
+#include "b8g-virtio-mmio.h"
 
 typedef void *WHV_PARTITION_HANDLE;
 
@@ -414,6 +415,9 @@ B8G_LO_EXPORT int64_t b8g_mod_step(uint32_t op, uint64_t arg) {
     dump_klog_tail(&g_klog, (uint32_t)(arg ? arg : 20ull));
     return 1;
   }
+  if (op == 5u) { /* run freestanding OASIS virtio-mmio v2 blk selftest */
+    return (int64_t)b8g_virtio_blk_selftest();
+  }
   return 0;
 }
 
@@ -433,7 +437,11 @@ int main(int argc, char **argv) {
   int show_klog = 0;
 
   for (int i = 1; i < argc; ++i) {
-    if (strncmp(argv[i], "--kernel=", 9) == 0) kernel_path = argv[i] + 9;
+    if (strcmp(argv[i], "--virtio-test") == 0) {
+      int ok = b8g_virtio_blk_selftest();
+      printf("[whp-linux] virtio-mmio v2 blk selftest: %s\n", ok ? "PASS" : "FAIL");
+      return ok ? 0 : 1;
+    } else if (strncmp(argv[i], "--kernel=", 9) == 0) kernel_path = argv[i] + 9;
     else if (strncmp(argv[i], "--initrd=", 9) == 0) initrd_path = argv[i] + 9;
     else if (strncmp(argv[i], "--cmdline=", 10) == 0) cmdline = argv[i] + 10;
     else if (strncmp(argv[i], "--ram=", 6) == 0) ram_mb = (uint64_t)strtoul(argv[i] + 6, NULL, 10);

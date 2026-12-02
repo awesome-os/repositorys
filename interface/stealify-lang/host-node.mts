@@ -27,7 +27,7 @@ import { dirname, join, resolve } from 'node:path';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { fileURLToPath } from 'node:url';
-import { constants as zlibConstants, createZstdDecompress } from 'node:zlib';
+import { constants as zlibConstants, createZstdDecompress, gunzipSync, gzipSync } from 'node:zlib';
 
 export {
   assert,
@@ -40,6 +40,8 @@ export {
   execFileSync,
   existsSync,
   fileURLToPath,
+  gunzipSync,
+  gzipSync,
   join,
   mkdirSync,
   pipeline,
