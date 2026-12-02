@@ -105,6 +105,19 @@
         "debian": ["pipewire-audio"]
       },
       "legacySizeMB": 210
+    },
+    {
+      "id": "b8g-web-slab",
+      "ociRef": "b8g/web/slab-router",
+      "artifact": "interface/kernel/b8g-web-slab.c",
+      "loModule": "compiler/out/boot/b8g-web-slab.dll",
+      "sizeMB": 0.11,
+      "replaces": {
+        "arch": ["nginx", "caddy"],
+        "nix": ["nginx", "caddy"],
+        "debian": ["nginx", "caddy"]
+      },
+      "legacySizeMB": 180
     }
   ]
 }
