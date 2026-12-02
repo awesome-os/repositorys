@@ -55,6 +55,7 @@ jobs:
           node distributions/cas-netboot/cas-netboot.mts --selftest
           node interface/display/sectium-display/sectium-linux-fb.mts --selftest
           node distributions/awesome-os/awesome-os-boot.mts --selftest
+          node compiler/oci/org-submodules.mts --selftest
           node kernel/b8g-kernel.mts --selftest
           node distributions/rolling-base/rolling-base.mts --project=all
           node interface/stealify-lang/blast-triplet.mts --emit-cas-symbols \

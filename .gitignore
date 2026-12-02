@@ -1,0 +1,7 @@
+# Local gitignored org submodules mirror (skip repositorys)
+submodules/
+
+# Local OCI CAS store & build outputs
+.awesome-oci/
+compiler/out/
+node_modules/
