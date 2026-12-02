@@ -21,6 +21,8 @@ import { caps, createArena, createHostPrimitives, stream, task } from './stdlib.
 import { createRouter, PROTO } from './lo-router.mts';
 import { stripTypeScript } from './ts-strip.mts';
 import { computeBlastTriplet, computeFunctionTriplets } from './blast-triplet.mts';
+import { coreutils } from './lo-coreutils.mts';
+import { createLoInit } from './lo-init.mts';
 
 const loApi = {
   runtime: activeRuntimeKind(),
@@ -65,6 +67,8 @@ if (pIdx >= 0) {
     stripTypeScript,
     computeBlastTriplet,
     computeFunctionTriplets,
+    coreutils,
+    createLoInit,
   };
   const keys = Object.keys(scope);
   const vals = Object.values(scope);
