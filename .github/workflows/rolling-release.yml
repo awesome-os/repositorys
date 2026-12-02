@@ -94,6 +94,16 @@ jobs:
               -Ikernel -Isysroot -Isysroot/include -Iinterface/core/wasi -Iinterface/kernel \
               interface/stealify-lang/lo-wasi/b8g-lo-wasi.c kernel/b8g-kernel.c sysroot/b8g-si.c interface/core/wasi/wasi-host.c \
               -o out/b8g-wasi${{ matrix.lib_ext }}
+            if [ "${{ matrix.id }}" = "win64" ]; then
+              clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo.exe
+              ./out/lo.exe --dir=out --bus
+            elif [ "${{ matrix.id }}" = "macos-arm64" ]; then
+              clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo
+              ./out/lo --dir=out --bus
+            else
+              clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo -ldl
+              ./out/lo --dir=out --bus
+            fi
           fi
           ls -lh out/
       - uses: actions/upload-artifact@v4
