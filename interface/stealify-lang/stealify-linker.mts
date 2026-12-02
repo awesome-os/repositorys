@@ -14,7 +14,8 @@
  * Usage:
  *   node interface/stealify-lang/stealify-linker.mts --selftest
  *   node interface/stealify-lang/stealify-linker.mts --loadFromCas=b8g/app/omarchy --volume=.:/workspace:rw
- *   node interface/stealify-lang/stealify-linker.mts --loadFromCas=b8g/ci/github-runner --caps=interface/stealify-lang/caps.example.json
+ *   node interface/stealify-lang/stealify-linker.mts --loadFromCas=b8g/ci/github-runner --caps=<caps.json>
+ *   (or construct capabilities interactively in REPL via `caps()` from `stdlib.mts`)
  */
 import {
   dirOf,
