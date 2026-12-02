@@ -28,7 +28,7 @@ export interface MatrixTarget {
 export interface LoBuildManifest {
   readonly schemaVersion: 2;
   readonly name: string;
-  readonly version: string;
+  readonly versioning: 'blast-triplet';
   readonly compiler: string;
   readonly v8: {
     readonly artifact: string;
@@ -86,7 +86,7 @@ const WIN64_ONLY_MODULES: readonly LoModuleBuild[] = [
 export const LO_BUILD_MANIFEST: LoBuildManifest = {
   schemaVersion: 2,
   name: 'awesome-os-lo-build',
-  version: '2026.12.02',
+  versioning: 'blast-triplet',
   compiler: 'compiler/out/oci/bin/b8g-cc.exe',
   v8: {
     artifact: 'libv8_monolith',
