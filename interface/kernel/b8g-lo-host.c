@@ -161,7 +161,7 @@ static void *lo_dlsym(lo_dl_t h, const char *name) {
   void *out = NULL;
 #if defined(_WIN32)
   FARPROC p = GetProcAddress(h, name);
-  if (p) { *(FARPROC *)&out = p; }
+  memcpy(&out, &p, sizeof(out));
 #else
   out = dlsym(h, name);
 #endif
@@ -194,10 +194,14 @@ static int load_live_mod(lo_live_mod_t *m, const char *src_path, void *arena, ui
     m->live_path[0] = '\0';
     return 0;
   }
-  *(void **)&m->info  = lo_dlsym(m->handle, "b8g_mod_info");
-  *(void **)&m->init  = lo_dlsym(m->handle, "b8g_mod_init");
-  *(void **)&m->step  = lo_dlsym(m->handle, "b8g_mod_step");
-  *(void **)&m->close = lo_dlsym(m->handle, "b8g_mod_close");
+  void *p_info  = lo_dlsym(m->handle, "b8g_mod_info");
+  void *p_init  = lo_dlsym(m->handle, "b8g_mod_init");
+  void *p_step  = lo_dlsym(m->handle, "b8g_mod_step");
+  void *p_close = lo_dlsym(m->handle, "b8g_mod_close");
+  memcpy(&m->info,  &p_info,  sizeof(p_info));
+  memcpy(&m->init,  &p_init,  sizeof(p_init));
+  memcpy(&m->step,  &p_step,  sizeof(p_step));
+  memcpy(&m->close, &p_close, sizeof(p_close));
   if (!m->info || !m->init || !m->step || !m->close) {
     unload_live_mod(m);
     return 0;
@@ -294,12 +298,13 @@ int main(int argc, char **argv) {
       if (gpu.step(1u, 0ull) == 1) bus->virtio_flags |= (1u << 4);
     }
 
-    printf("[lo] VIRTIO BUS LIVE (B8G_ARENA_V1=%p, flags=0x%02X)\n", arena, bus->virtio_flags);
+    uint32_t flags = bus->virtio_flags;
+    printf("[lo] VIRTIO BUS LIVE (B8G_ARENA_V1=%p, flags=0x%02X)\n", arena, flags);
     unload_live_mod(&web); unload_live_mod(&gpu); unload_live_mod(&wasi);
     unload_live_mod(&vmm); unload_live_mod(&disp);
     lo_free_arena(arena);
     /* Core cross-platform gate: virtio-net/web-slab (bit2) + virtio-wasi (bit3) MUST pass */
-    return ((bus->virtio_flags & 0x0Cu) == 0x0Cu) ? 0 : 3;
+    return ((flags & 0x0Cu) == 0x0Cu) ? 0 : 3;
   }
 
   if (strcmp(argv[arg_idx], "--isolate") == 0) {
