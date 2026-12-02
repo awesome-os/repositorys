@@ -106,7 +106,8 @@ typedef struct {
   void *Reserved, *RegisterProtocolNotify, *LocateHandle, *LocateDevicePath;
   void *InstallConfigurationTable;
   void *LoadImage, *StartImage, *Exit, *UnloadImage, *ExitBootServices;
-  void *GetNextMonotonicCount, *Stall, *SetWatchdogTimer;
+  void *GetNextMonotonicCount, *Stall;
+  EFI_STATUS (*SetWatchdogTimer)(uint64_t, uint64_t, uint64_t, CHAR16 *);
   void *ConnectController, *DisconnectController;
   void *OpenProtocol, *CloseProtocol, *OpenProtocolInformation;
   void *ProtocolsPerHandle, *LocateHandleBuffer;
@@ -175,6 +176,10 @@ static bool uefi_gop_init_fb(EFI_GRAPHICS_OUTPUT_PROTOCOL *gop) {
 
 EFI_STATUS efi_main(EFI_HANDLE ImageHandle, EFI_SYSTEM_TABLE *SystemTable) {
   EFI_SIMPLE_TEXT_OUTPUT_PROTOCOL *con = SystemTable->ConOut;
+  /* Disable the default 5-minute UEFI Boot Services watchdog timer so idle VMs never blank/reset. */
+  if (SystemTable->BootServices && SystemTable->BootServices->SetWatchdogTimer) {
+    (void)SystemTable->BootServices->SetWatchdogTimer(0u, 0u, 0u, NULL);
+  }
 
   EFI_GUID gLoadedImg = { 0x5B1B31A1u, 0x9562u, 0x11D2u, { 0x8Eu, 0x3Fu, 0x00u, 0xA0u, 0xC9u, 0x69u, 0x72u, 0x3Bu } };
   EFI_GUID gSimpleFs  = { 0x0964E5B22u, 0x6459u, 0x11D2u, { 0x8Eu, 0x39u, 0x00u, 0xA0u, 0xC9u, 0x69u, 0x72u, 0x3Bu } };
