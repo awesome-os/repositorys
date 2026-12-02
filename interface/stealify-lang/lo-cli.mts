@@ -23,6 +23,7 @@ import { stripTypeScript } from './ts-strip.mts';
 import { computeBlastTriplet, computeFunctionTriplets } from './blast-triplet.mts';
 import { coreutils } from './lo-coreutils.mts';
 import { createLoInit } from './lo-init.mts';
+import { runSwarmWave, verifyWedgeDisjoint } from './holo-swarm-streams.mts';
 
 const loApi = {
   runtime: activeRuntimeKind(),
@@ -69,6 +70,7 @@ if (pIdx >= 0) {
     computeFunctionTriplets,
     coreutils,
     createLoInit,
+    holoSwarm: { runSwarmWave, verifyWedgeDisjoint },
   };
   const keys = Object.keys(scope);
   const vals = Object.values(scope);

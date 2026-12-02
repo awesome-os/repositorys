@@ -370,7 +370,10 @@ export function createHostPrimitives(
  * Self-Test (`node interface/stealify-lang/stdlib.mts --selftest`)
  * ============================================================================ */
 
-if (typeof process !== 'undefined' && process.argv.includes('--selftest')) {
+const IS_STDLIB_MAIN = typeof process !== 'undefined' &&
+  (process.argv[1] ?? '').replace(/\\/g, '/').endsWith('/stdlib.mts');
+
+if (IS_STDLIB_MAIN && process.argv.includes('--selftest')) {
   const c = caps()
     .mount('.', '/workspace', 'ro')
     .mount('compiler/out', '/out', 'rw')
