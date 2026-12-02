@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "distribution": "awesome-os-github-runner",
+  "inherits": "../rolling-base/rolling-base.manifest.json",
+  "channel": "rolling",
+  "version": "2026.12.02",
+  "license": "BSL-1.1 / BSD-3-Clause",
+  "replaces": {
+    "legacyRunner": "actions/runner (.NET 8 ~250 MB) + actions/checkout (full git clone)",
+    "legacyFootprintMB": 2480,
+    "awesomeOsFootprintMB": 21.5
+  },
+  "capabilities": [
+    "cas-zero-checkout",
+    "lo-in-ram-linking",
+    "whp-ephemeral-microvm",
+    "virtio-mmio-v2",
+    "remote-hil-display",
+    "b8g-klog-flight-recorder",
+    "rolling-base-projectors"
+  ],
+  "hilTransport": {
+    "protocol": "b8g-hil-ndjson-v1",
+    "win32Pipe": "\\\\.\\pipe\\b8g-hil-display",
+    "posixSocket": "/tmp/b8g-hil-display.sock",
+    "httpIpcForbidden": true
+  }
+}

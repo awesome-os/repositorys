@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "b8g-vmm-defs.h"
+#include "b8g-lo-abi.h"
 
 typedef void *VkInstance;
 typedef void *VkPhysicalDevice;
@@ -64,6 +65,41 @@ static void *load_sym(HMODULE mod, const char *name) {
   return out;
 }
 
+static const b8g_lo_info_t kVkModInfo = {
+  B8G_LO_ABI_MAGIC,
+  B8G_LO_ABI_VER,
+  0x00000048u, /* CAPSET_GFXSTREAM + CAPSET_B8G_GPU + VK_KHR_win32_surface */
+  4096u,
+  "vk-probe",
+  "b8g/media/vulkan-fx"
+};
+
+static HMODULE g_vk_mod = NULL;
+
+B8G_LO_EXPORT const b8g_lo_info_t *b8g_mod_info(void) {
+  return &kVkModInfo;
+}
+
+B8G_LO_EXPORT int32_t b8g_mod_init(void *arena_ptr, uint64_t arena_bytes) {
+  (void)arena_ptr;
+  (void)arena_bytes;
+  g_vk_mod = LoadLibraryA("vulkan-1.dll");
+  return g_vk_mod ? 1 : 0;
+}
+
+B8G_LO_EXPORT int64_t b8g_mod_step(uint32_t op, uint64_t arg) {
+  (void)arg;
+  if (op == 1u && g_vk_mod) {
+    return load_sym(g_vk_mod, "vkGetInstanceProcAddr") ? 1 : 0;
+  }
+  return 0;
+}
+
+B8G_LO_EXPORT void b8g_mod_close(void) {
+  if (g_vk_mod) { FreeLibrary(g_vk_mod); g_vk_mod = NULL; }
+}
+
+#ifndef B8G_SHARED
 int main(void) {
   HMODULE vk = LoadLibraryA("vulkan-1.dll");
   if (!vk) {
@@ -166,3 +202,4 @@ int main(void) {
          B8G_CAPSET_GFXSTREAM_VULKAN, B8G_CAPSET_VENUS, B8G_CAPSET_B8G_GPU);
   return 0;
 }
+#endif

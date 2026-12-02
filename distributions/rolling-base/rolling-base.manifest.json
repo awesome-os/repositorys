@@ -96,6 +96,7 @@
       "id": "b8g-media-fx",
       "ociRef": "b8g/media/vulkan-fx",
       "artifact": "interface/kernel/vk-probe.c",
+      "loModule": "compiler/out/boot/vk-probe.dll",
       "sizeMB": 0.09,
       "replaces": {
         "arch": ["pipewire-jack", "obs-backgroundremoval"],
