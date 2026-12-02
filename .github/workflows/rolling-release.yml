@@ -43,9 +43,56 @@ jobs:
           node interface/stealify-lang/holo-swarm-streams.mts --selftest
           node distributions/rolling-base/rolling-base.mts --project=all
 
+  matrix-5os-c11:
+    name: 5-OS C11 b8g-lo-abi Matrix (${{ matrix.id }})
+    needs: [stealify-gates]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: win64
+            os: windows-latest
+            lib_ext: .dll
+            extra_flags: ""
+          - id: linux-x64
+            os: ubuntu-latest
+            lib_ext: .so
+            extra_flags: "-fPIC"
+          - id: linux-arm64
+            os: ubuntu-24.04-arm
+            lib_ext: .so
+            extra_flags: "-fPIC"
+          - id: macos-arm64
+            os: macos-latest
+            lib_ext: .dylib
+            extra_flags: "-fPIC"
+          - id: wasm32-b8g
+            os: ubuntu-latest
+            lib_ext: .o
+            extra_flags: "--target=wasm32 -c"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile b8g-web-slab & b8g-wasi (-std=c11 -O2 -Werror)
+        shell: bash
+        run: |
+          mkdir -p out
+          if [ "${{ matrix.id }}" = "wasm32-b8g" ]; then
+            clang --target=wasm32 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -ffreestanding -c -Ikernel -Isysroot kernel/b8g-kernel.c -o out/b8g-kernel.o
+            clang --target=wasm32 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -ffreestanding -c -Iinterface/kernel interface/kernel/b8g-web-slab.c -o out/b8g-web-slab.o
+          else
+            clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
+              -Iinterface/kernel interface/kernel/b8g-web-slab.c -o out/b8g-web-slab${{ matrix.lib_ext }}
+            clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
+              -Ikernel -Isysroot -Iinterface/core/wasi -Iinterface/kernel \
+              interface/stealify-lang/lo-wasi/b8g-lo-wasi.c kernel/b8g-kernel.c sysroot/b8g-si.c interface/core/wasi/wasi-host.c \
+              -o out/b8g-wasi${{ matrix.lib_ext }}
+          fi
+          ls -lh out/
+
   publish-release:
     name: Publish Verified Release to awesome-os/awesome-oci
-    needs: [stealify-gates]
+    needs: [stealify-gates, matrix-5os-c11]
     if: github.event_name == 'workflow_dispatch' && inputs.release_tag != ''
     runs-on: ubuntu-latest
     steps:
