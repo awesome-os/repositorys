@@ -17,6 +17,7 @@ import { pipeline } from 'node:stream/promises';
 import { constants as zlibConstants, createZstdDecompress } from 'node:zlib';
 import {
   dirOf,
+  dirname,
   execFileSync,
   existsSync,
   join,
@@ -68,9 +69,9 @@ const ARTIFACTS: readonly PinnedArtifact[] = [
 ];
 
 const KERNEL_CMDLINE =
-  'root=/dev/vda rw rootwait console=tty0 console=hvc0 loglevel=4 ' +
+  'root=/dev/vda rw rootwait console=ttyS0 loglevel=4 ' +
   'systemd.show_status=false rd.systemd.show_status=false mitigations=off ' +
-  'nowatchdog omarchy.qemu=1';
+  'nowatchdog omarchy.qemu=1 vt.global_cursor_default=0 video=1600x900';
 
 const HERE = dirOf(import.meta.url);
 const REPO_ROOT = resolve(HERE, '..', '..');
@@ -157,34 +158,52 @@ async function fetchAll(): Promise<void> {
 function buildQemuArgs(ramMb: number, cpus: number, gpuMode: 'virgl' | 'venus' | 'sw'): string[] {
   const kernel = blobPath(ARTIFACTS[1]);
   const initrd = blobPath(ARTIFACTS[2]);
-  const gpuDev =
-    gpuMode === 'venus'
-      ? 'virtio-vga-gl,blob=on,hostmem=4G,venus=on,xres=1600,yres=900'
-      : gpuMode === 'virgl'
-        ? 'virtio-vga-gl,xres=1600,yres=900'
-        : 'virtio-vga,xres=1600,yres=900';
-  const displayArg = gpuMode === 'sw' ? 'sdl,show-cursor=off' : 'sdl,gl=on,show-cursor=off';
+  const serialLog = join(GUEST_DIR, 'serial.log');
+  const hostmem = Math.max(2048, Math.min(4096, Math.floor(ramMb / 2))) * 1024 * 1024;
+  const render = gpuMode === 'sw' ? 'cpu' : 'gpu';
+
+  const base: string[] = [
+    '-machine', 'q35,accel=whpx',
+    '-smp', String(cpus),
+    '-m', `${ramMb}M`,
+  ];
+
+  if (gpuMode === 'sw') {
+    base.push(
+      '-cpu', 'qemu64,+ssse3,+sse4.1,+sse4.2,+popcnt,+aes',
+      '-vga', 'none',
+      '-device', 'virtio-gpu-pci,id=gpu0',
+      '-display', 'sdl,gl=off,show-cursor=off',
+    );
+  } else {
+    const dev =
+      gpuMode === 'venus'
+        ? `virtio-vga-gl,blob=on,hostmem=${hostmem},venus=on`
+        : `virtio-vga-gl,blob=on,hostmem=${hostmem}`;
+    base.push(
+      '-cpu', 'host',
+      '-device', dev,
+      '-display', 'sdl,gl=on,show-cursor=off',
+    );
+  }
 
   return [
-    '-accel', 'whpx',
-    '-machine', 'q35',
-    '-cpu', 'host',
-    '-smp', String(cpus),
-    '-m', String(ramMb),
+    ...base,
+    '-serial', `file:${serialLog}`,
     '-drive', `file=${ROOTFS_RAW},format=raw,if=virtio`,
     '-kernel', kernel,
     '-initrd', initrd,
-    '-append', KERNEL_CMDLINE,
-    '-device', gpuDev,
-    '-display', displayArg,
+    '-append', `${KERNEL_CMDLINE} tryomarchy.render=${render}`,
     '-device', 'virtio-keyboard-pci',
     '-device', 'virtio-tablet-pci',
-    '-device', 'virtio-rng-pci',
-    '-device', 'virtio-net-pci,netdev=n0',
+    '-device', 'virtio-net-pci,netdev=n0,romfile=',
     '-netdev', 'user,id=n0',
-    '-device', 'virtio-serial-pci',
-    '-chardev', `file,id=con0,path=${join(GUEST_DIR, 'console.log')}`,
-    '-device', 'virtconsole,chardev=con0',
+    '-device', 'virtio-rng-pci',
+    '-audiodev', 'sdl,id=snd',
+    '-device', 'virtio-sound-pci,audiodev=snd',
+    '-global', 'ICH9-LPC.disable_s3=1',
+    '-global', 'ICH9-LPC.disable_s4=1',
+    '-name', 'AwesomeOs — Omarchy 4.5.0 (WHPX)',
     '-no-reboot',
   ];
 }
@@ -226,8 +245,11 @@ if (doBoot) {
   console.log(`[path-a-oracle] BOOTING Real Arch Linux + Hyprland Omarchy 4.5.0 (${ramMb}MB RAM, ${cpus} vCPU, gpu=${gpuMode})`);
   console.log(`  qemu   : ${qemuExe}`);
   console.log(`  rootfs : ${ROOTFS_RAW}`);
-  console.log(`  log    : ${join(GUEST_DIR, 'console.log')}`);
-  const child = spawn(qemuExe, qArgs, { stdio: 'inherit' });
+  console.log(`  log    : ${join(GUEST_DIR, 'serial.log')}`);
+  const child = spawn(qemuExe, qArgs, {
+    cwd: dirname(qemuExe),
+    stdio: 'inherit',
+  });
   child.on('exit', (code) => process.exit(code ?? 0));
 } else {
   console.log(`[path-a-oracle] Omarchy 4.5.0 (${RELEASE}) Pinned OCI CAS Plan (${OCI_CAS})`);
