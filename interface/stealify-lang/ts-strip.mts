@@ -156,8 +156,11 @@ export function stripTypeScript(source: string, opts: StripOptions = {}): StripR
   return { code, imports, elapsedMs: performance.now() - t0 };
 }
 
+const IS_MAIN = (process.argv[1] ?? '').replace(/\\/g, '/').endsWith('/ts-strip.mts');
 const args = process.argv.slice(2);
-if (args.includes('--selftest')) {
+if (!IS_MAIN) {
+  /* Imported as a library — skip CLI dispatch */
+} else if (args.includes('--selftest')) {
   const HERE = dirOf(import.meta.url);
   const routerSrc = readFileSync(join(HERE, 'lo-router.mts'), 'utf8') as string;
   const stripped = stripTypeScript(routerSrc, { rewriteHostToLo: true });

@@ -255,7 +255,10 @@ interface CasSymbolRecord {
   readonly locations: string[];
 }
 
-if (lookupArg) {
+const IS_MAIN = (process.argv[1] ?? '').replace(/\\/g, '/').endsWith('/blast-triplet.mts');
+if (!IS_MAIN) {
+  /* Imported as a library — skip CLI dispatch */
+} else if (lookupArg) {
   const q = lookupArg.slice(9);
   if (!existsSync(SYMBOLS_PATH)) {
     console.error('[blast-triplet] No symbol graph yet. Run with --emit-cas-symbols <files...> first.');

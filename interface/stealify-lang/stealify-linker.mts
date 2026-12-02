@@ -303,7 +303,10 @@ const capsFile: CapsFileSchema | undefined = capsArg
   ? (JSON.parse(readFileSync(resolve(capsArg.slice(7)), 'utf8') as string) as CapsFileSchema)
   : undefined;
 
-if (args.includes('--selftest')) {
+const IS_MAIN = (process.argv[1] ?? '').replace(/\\/g, '/').endsWith('/stealify-linker.mts');
+if (!IS_MAIN) {
+  /* Imported as a library — skip CLI dispatch */
+} else if (args.includes('--selftest')) {
   const r1 = await loadFromCas('b8g/app/omarchy', { volumes: [{ hostPath: REPO_ROOT, guestPath: '/workspace', mode: 'ro' }] });
   const r2 = await loadFromCas('b8g/ci/github-runner');
   const r3 = await loadFromCas('b8g/data/passive-volume');
