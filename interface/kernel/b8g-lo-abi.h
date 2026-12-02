@@ -33,6 +33,19 @@ typedef struct {
   const char *oci_ref;
 } b8g_lo_info_t;
 
+/* Shared VirtIO Bus Directory at offset 0 of B8G_ARENA_V1 (64B-aligned) */
+typedef struct {
+  uint32_t magic;            /* B8G_LO_ABI_MAGIC */
+  uint32_t abi_version;      /* B8G_LO_ABI_VER */
+  uint64_t display_fb_ptr;   /* virtio-gpu: raw 1024x640 BGRX framebuffer ptr */
+  uint32_t display_w;
+  uint32_t display_h;
+  uint32_t virtio_flags;     /* bit0=gpu, bit1=blk, bit2=net/slab, bit3=wasi, bit4=vulkan */
+  uint32_t slab_router_off;  /* offset of b8g_web_slab_t inside B8G_ARENA_V1 */
+  uint32_t wasi_scratch_off; /* offset of WASI/B8G-SI scratch inside B8G_ARENA_V1 */
+  uint32_t reserved[7];
+} b8g_lo_bus_t;
+
 /* Canonical 4-symbol module contract */
 typedef const b8g_lo_info_t *(*b8g_mod_info_fn)(void);
 typedef int32_t (*b8g_mod_init_fn)(void *arena_ptr, uint64_t arena_bytes);

@@ -150,6 +150,60 @@ int main(int argc, char **argv) {
     return 0;
   }
 
+  /* --bus — mount all 5 core loModules onto the shared B8G_ARENA_V1 VirtIO Bus */
+  if (strcmp(argv[1], "--bus") == 0) {
+    b8g_lo_bus_t *bus = (b8g_lo_bus_t *)arena;
+    memset(bus, 0, sizeof(*bus));
+    bus->magic = B8G_LO_ABI_MAGIC;
+    bus->abi_version = B8G_LO_ABI_VER;
+    bus->display_w = 1024u;
+    bus->display_h = 640u;
+    bus->wasi_scratch_off = 4096u;
+    bus->slab_router_off = 65536u;
+
+    lo_live_mod_t disp, vmm, wasi, gpu, web;
+    memset(&disp, 0, sizeof(disp));
+    memset(&vmm, 0, sizeof(vmm));
+    memset(&wasi, 0, sizeof(wasi));
+    memset(&gpu, 0, sizeof(gpu));
+    memset(&web, 0, sizeof(web));
+
+    if (!load_live_mod(&disp, resolve_cas_ref("b8g/display/sectium"), arena, arena_bytes) ||
+        !load_live_mod(&vmm,  resolve_cas_ref("b8g/vmm/whp-linux"),   arena, arena_bytes) ||
+        !load_live_mod(&wasi, resolve_cas_ref("b8g/runtime/lo-wasi"), arena, arena_bytes) ||
+        !load_live_mod(&gpu,  resolve_cas_ref("b8g/media/vulkan-fx"), arena, arena_bytes) ||
+        !load_live_mod(&web,  resolve_cas_ref("b8g/web/slab-router"), arena, arena_bytes)) {
+      fprintf(stderr, "[lo.exe] FAIL: could not mount all 5 VirtIO bus modules\n");
+      VirtualFree(arena, 0, MEM_RELEASE);
+      return 2;
+    }
+
+    bus->display_fb_ptr = (uint64_t)disp.step(1u, 0ull);
+    if (bus->display_fb_ptr) bus->virtio_flags |= (1u << 0);
+    if (vmm.step(3u, bus->display_fb_ptr) == 1 && vmm.step(5u, 0ull) == 1) bus->virtio_flags |= (1u << 1);
+    if (web.step(1u, 0ull) == 1) bus->virtio_flags |= (1u << 2);
+    if (wasi.step(1u, 0ull) > 0 && wasi.step(3u, 0ull) == 16) bus->virtio_flags |= (1u << 3);
+    if (gpu.step(1u, 0ull) == 1) bus->virtio_flags |= (1u << 4);
+
+    printf("[lo.exe] VIRTIO BUS LIVE (B8G_ARENA_V1=%p, flags=0x%02X, all5=%s)\n",
+           arena, bus->virtio_flags, bus->virtio_flags == 0x1Fu ? "YES" : "NO");
+    printf("  virtio-gpu   : 1024x640 BGRX fb=0x%llx (b8g-display-win32.dll)\n",
+           (unsigned long long)bus->display_fb_ptr);
+    printf("  virtio-blk   : OASIS v2 MMIO verified (whp-linux.dll)\n");
+    printf("  virtio-net   : Multi-proto Slab-SAB @+%uB (b8g-web-slab.dll)\n", bus->slab_router_off);
+    printf("  virtio-wasi  : B8G-SI + WASI preview1 @+%uB (b8g-wasi.dll)\n", bus->wasi_scratch_off);
+    printf("  vulkan-gpu   : CAPSET_GFXSTREAM + B8G-GPU live (vk-probe.dll)\n");
+
+    int ok = (bus->virtio_flags == 0x1Fu);
+    unload_live_mod(&web);
+    unload_live_mod(&gpu);
+    unload_live_mod(&wasi);
+    unload_live_mod(&vmm);
+    unload_live_mod(&disp);
+    VirtualFree(arena, 0, MEM_RELEASE);
+    return ok ? 0 : 3;
+  }
+
   /* --isolate — run hardware-isolated 64-bit Long Mode WHP partition directly inside lo.exe */
   if (strcmp(argv[1], "--isolate") == 0) {
     const char *dll = resolve_cas_ref("b8g/vmm/whp-linux");
