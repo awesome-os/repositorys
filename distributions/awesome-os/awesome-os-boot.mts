@@ -63,7 +63,7 @@ export const BOOT_PROFILES: Readonly<Record<BootDisplayMode, BootProfile>> = Obj
   vesa: {
     id: 'vesa',
     description: 'Legacy BIOS VESA / Bochs linear /dev/fb0 fallback (maximum compatibility)',
-    kernelAppend: 'console=tty0 console=ttyS0 vga=0x318 quiet rdinit=/init',
+    kernelAppend: 'console=ttyS0 console=tty0 vga=0x344 quiet rdinit=/init',
     qemuDisplayArgs: ['-vga', 'std', '-display', 'sdl,gl=off'],
   },
   headless: {
