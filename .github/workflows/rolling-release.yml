@@ -57,7 +57,7 @@ jobs:
           node distributions/rolling-base/rolling-base.mts --project=all
           node interface/stealify-lang/blast-triplet.mts --emit-cas-symbols \
             kernel/*.c sysroot/*.c interface/kernel/*.c \
-            interface/display/sectium-display/*.c interface/stealify-lang/lo-wasi/*.c
+            interface/display/sectium-display/*.c
       - uses: actions/upload-artifact@v4
         with:
           name: b8g-symbol-graph
