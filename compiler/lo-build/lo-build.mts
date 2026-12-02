@@ -23,36 +23,13 @@ import {
   writeFileSync,
 } from '../../interface/stealify-lang/host-node.mts';
 
-interface LoModuleBuild {
-  readonly name: string;
-  readonly cTemplateSrc?: string;
-  readonly srcs: readonly string[];
-  readonly includes: readonly string[];
-  readonly libs: readonly string[];
-}
-
-interface MatrixTarget {
-  readonly id: string;
-  readonly triple: string;
-  readonly exeExt: string;
-  readonly libExt: string;
-  readonly hostSrc: string;
-  readonly modules: readonly LoModuleBuild[];
-}
-
-interface LoBuildManifest {
-  readonly name: string;
-  readonly version: string;
-  readonly compiler: string;
-  readonly v8: { readonly artifact: string; readonly channel: string; readonly defineFlag: string; readonly casRef: string };
-  readonly matrix5OS: readonly MatrixTarget[];
-}
+import {
+  LO_BUILD_MANIFEST as MANIFEST,
+  type MatrixTarget,
+} from './lo-build.manifest.mts';
 
 const HERE = dirOf(import.meta.url);
 const REPO_ROOT = resolve(HERE, '..', '..');
-const MANIFEST = JSON.parse(
-  readFileSync(join(HERE, 'lo-build.manifest.json'), 'utf8') as string,
-) as LoBuildManifest;
 const B8G_CC = resolve(REPO_ROOT, MANIFEST.compiler);
 const RELEASE_ROOT = join(REPO_ROOT, 'compiler', 'out', 'lo-release');
 
@@ -60,7 +37,7 @@ function sha256Of(path: string): string {
   return createHash('sha256').update(readFileSync(path) as Uint8Array).digest('hex');
 }
 
-function buildTarget(t: MatrixTarget, v8LibPath: string): { ok: boolean; artifacts: Array<{ file: string; bytes: number; sha256: string }> } {
+async function buildTarget(t: MatrixTarget, v8LibPath: string): Promise<{ ok: boolean; artifacts: Array<{ file: string; bytes: number; sha256: string }> }> {
   const outDir = join(RELEASE_ROOT, t.id);
   mkdirSync(outDir, { recursive: true });
   const isNativeWin = process.platform === 'win32' && t.id === 'win64';
@@ -71,12 +48,9 @@ function buildTarget(t: MatrixTarget, v8LibPath: string): { ok: boolean; artifac
   /* 1. Build all b8g-lo-abi.h shared modules for this target */
   for (const mod of t.modules) {
     const outLib = join(outDir, `${mod.name}${t.libExt}`);
-    if (mod.cTemplateSrc) {
-      const cSource = execFileSync(
-        process.execPath,
-        [resolve(REPO_ROOT, mod.cTemplateSrc), '--emit-c'],
-        { cwd: REPO_ROOT, encoding: 'utf8' },
-      ) as string;
+    if (mod.emitC) {
+      /* Dynamic in-process C11 emission (zero child node spawn, zero .c/.h on disk) */
+      const cSource = await mod.emitC();
       const args = [
         ...targetFlags,
         '-x', 'c', '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
@@ -92,7 +66,7 @@ function buildTarget(t: MatrixTarget, v8LibPath: string): { ok: boolean; artifac
         '-std=c11', '-O2', '-Wall', '-Wextra', '-Wpedantic', '-Werror',
         '-DB8G_SHARED', '-shared',
         ...mod.includes.map((inc) => `-I${resolve(REPO_ROOT, inc)}`),
-        ...mod.srcs.map((s) => resolve(REPO_ROOT, s)),
+        ...(mod.srcs ?? []).map((s) => resolve(REPO_ROOT, s)),
         '-o', outLib,
         ...mod.libs,
       ];
@@ -164,7 +138,7 @@ if (!doBuild) {
   }
   for (const t of selected) {
     try {
-      const res = buildTarget(t, v8LibPath);
+      const res = await buildTarget(t, v8LibPath);
       const totalKB = (res.artifacts.reduce((s, a) => s + a.bytes, 0) / 1024).toFixed(1);
       console.log(`[lo-build] PASS target=${t.id} (${res.artifacts.length} artifacts, ${totalKB} KB) -> compiler/out/lo-release/${t.id}/`);
     } catch (err) {
