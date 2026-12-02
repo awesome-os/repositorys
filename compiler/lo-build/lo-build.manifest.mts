@@ -45,12 +45,7 @@ const HOST_SRC = 'interface/kernel/b8g-lo-host.c';
 const COMMON_MODULES: readonly LoModuleBuild[] = [
   {
     name: 'b8g-wasi',
-    srcs: [
-      'interface/stealify-lang/lo-wasi/b8g-lo-wasi.c',
-      'kernel/b8g-kernel.c',
-      'sysroot/b8g-si.c',
-      'interface/core/wasi/wasi-host.c',
-    ],
+    emitC: async () => (await import('../../interface/stealify-lang/lo-wasi/b8g-lo-wasi.mts')).emitLoWasiC11(),
     includes: ['kernel', 'sysroot', 'sysroot/include', 'interface/core/wasi', 'interface/kernel'],
     libs: [],
   },

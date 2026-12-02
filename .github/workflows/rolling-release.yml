@@ -44,6 +44,8 @@ jobs:
           node interface/stealify-lang/c-template.mts --selftest
           node interface/kernel/b8g-web-slab.mts --selftest
           node interface/kernel/vk-probe.mts --selftest
+          node interface/stealify-lang/lo-wasi/b8g-lo-wasi.mts --selftest
+          node interface/display/sectium-display/sectium-display.mts --selftest
           node interface/stealify-lang/stack-resolver.mts --selftest
           node interface/stealify-lang/stack-resolver.mts --verify-lock
           node interface/stealify-lang/b8g-si-ingest.mts --selftest
@@ -100,12 +102,16 @@ jobs:
             clang --target=wasm32 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -ffreestanding -c -Ikernel -Isysroot/include kernel/b8g-kernel.c -o out/b8g-kernel.o
             clang --target=wasm32 -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -ffreestanding -c -Ikernel -Isysroot/include sysroot/b8g-si.c -o out/b8g-si.o
           else
-            node interface/kernel/b8g-web-slab.mts --emit-c | clang -x c -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
+            CC_BIN="clang"
+            if [ "${{ matrix.id }}" = "linux-x64" ]; then
+              sudo apt-get update -qq && sudo apt-get install -y -qq musl-tools >/dev/null
+              CC_BIN="musl-gcc"
+            fi
+            node interface/kernel/b8g-web-slab.mts --emit-c | $CC_BIN -x c -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
               -Iinterface/kernel - -o out/b8g-web-slab${{ matrix.lib_ext }}
-            clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
+            node interface/stealify-lang/lo-wasi/b8g-lo-wasi.mts --emit-c | $CC_BIN -x c -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -DB8G_SHARED -shared ${{ matrix.extra_flags }} \
               -Ikernel -Isysroot -Isysroot/include -Iinterface/core/wasi -Iinterface/kernel \
-              interface/stealify-lang/lo-wasi/b8g-lo-wasi.c kernel/b8g-kernel.c sysroot/b8g-si.c interface/core/wasi/wasi-host.c \
-              -o out/b8g-wasi${{ matrix.lib_ext }}
+              - -o out/b8g-wasi${{ matrix.lib_ext }}
             if [ "${{ matrix.id }}" = "win64" ]; then
               clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo.exe
               ./out/lo.exe --dir=out --bus
@@ -113,7 +119,7 @@ jobs:
               clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo
               ./out/lo --dir=out --bus
             else
-              clang -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo -ldl
+              $CC_BIN -std=c11 -O2 -Wall -Wextra -Wpedantic -Werror -Iinterface/kernel interface/kernel/b8g-lo-host.c -o out/lo -ldl
               ./out/lo --dir=out --bus
             fi
           fi

@@ -11,7 +11,7 @@ export const AWESOME_OS_LOCK = {
   schemaVersion: 2 as const,
   versioning: 'blast-triplet' as const,
   rollingBaseTriplet: '8aaf82473057.fbecbf156517.0257d7700db1',
-  loWin64Triplet: '2eb2c1fcab0a.613239b7e582.01fbdddcc596',
+  loWin64Triplet: 'b695c79c6fbc.8d5617aa68d7.76e8b25766b6',
   ociRegistry: 'ghcr.io/awesome-os/awesome-oci',
   entries: [
   {
@@ -41,10 +41,10 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/b8g-wasi@win64",
     "kind": "module",
-    "triplet": "8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-8e/awesome-os-b8g-wasi-win64-8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "source": "interface/stealify-lang/lo-wasi/b8g-lo-wasi.c,kernel/b8g-kernel.c,sysroot/b8g-si.c,interface/core/wasi/wasi-host.c"
+    "triplet": "a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-a8/awesome-os-b8g-wasi-win64-a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "source": "emitC:b8g-wasi"
   },
   {
     "label": "awesome-os/b8g-web-slab@win64",
@@ -65,15 +65,15 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/lo@win64",
     "kind": "stack",
-    "triplet": "2eb2c1fcab0a.613239b7e582.01fbdddcc596",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:2eb2c1fcab0a.613239b7e582.01fbdddcc596",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-2e/awesome-os-lo-win64-2eb2c1fcab0a.613239b7e582.01fbdddcc596",
+    "triplet": "b695c79c6fbc.8d5617aa68d7.76e8b25766b6",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:b695c79c6fbc.8d5617aa68d7.76e8b25766b6",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-b6/awesome-os-lo-win64-b695c79c6fbc.8d5617aa68d7.76e8b25766b6",
     "source": "compiler/lo-build/lo-build.manifest.mts",
     "children": [
       "awesome-os/b8g-display-win32@win64=c9416aa11926.f984087fcf40.f676490519e9",
       "awesome-os/whp-linux@win64=25c49805dd17.f027930b11b3.e238bac4e50f",
       "awesome-os/vk-probe@win64=116dd065b99e.3fc950999f83.1e5b6996bbe3",
-      "awesome-os/b8g-wasi@win64=8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
+      "awesome-os/b8g-wasi@win64=a8c214ad07aa.877e378945b6.281a7a5643c2",
       "awesome-os/b8g-web-slab@win64=36e1461354d5.0c78aae0c3c3.48321fc42af5",
       "awesome-os/lo-host@win64=3493efd0af43.a229c40b12c0.eb20981ce634"
     ]
@@ -81,10 +81,10 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/b8g-wasi@linux-x64",
     "kind": "module",
-    "triplet": "8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-8e/awesome-os-b8g-wasi-linux-x64-8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "source": "interface/stealify-lang/lo-wasi/b8g-lo-wasi.c,kernel/b8g-kernel.c,sysroot/b8g-si.c,interface/core/wasi/wasi-host.c"
+    "triplet": "a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-a8/awesome-os-b8g-wasi-linux-x64-a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "source": "emitC:b8g-wasi"
   },
   {
     "label": "awesome-os/b8g-web-slab@linux-x64",
@@ -105,12 +105,12 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/lo@linux-x64",
     "kind": "stack",
-    "triplet": "34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-34/awesome-os-lo-linux-x64-34a0e4b671bb.05009d60f2db.dcaa887e6591",
+    "triplet": "47945e3f59f9.b3497a7d740b.b2474520186e",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:47945e3f59f9.b3497a7d740b.b2474520186e",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-47/awesome-os-lo-linux-x64-47945e3f59f9.b3497a7d740b.b2474520186e",
     "source": "compiler/lo-build/lo-build.manifest.mts",
     "children": [
-      "awesome-os/b8g-wasi@linux-x64=8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
+      "awesome-os/b8g-wasi@linux-x64=a8c214ad07aa.877e378945b6.281a7a5643c2",
       "awesome-os/b8g-web-slab@linux-x64=36e1461354d5.0c78aae0c3c3.48321fc42af5",
       "awesome-os/lo-host@linux-x64=3493efd0af43.a229c40b12c0.eb20981ce634"
     ]
@@ -118,10 +118,10 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/b8g-wasi@linux-arm64",
     "kind": "module",
-    "triplet": "8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-8e/awesome-os-b8g-wasi-linux-arm64-8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "source": "interface/stealify-lang/lo-wasi/b8g-lo-wasi.c,kernel/b8g-kernel.c,sysroot/b8g-si.c,interface/core/wasi/wasi-host.c"
+    "triplet": "a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-a8/awesome-os-b8g-wasi-linux-arm64-a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "source": "emitC:b8g-wasi"
   },
   {
     "label": "awesome-os/b8g-web-slab@linux-arm64",
@@ -142,12 +142,12 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/lo@linux-arm64",
     "kind": "stack",
-    "triplet": "34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-34/awesome-os-lo-linux-arm64-34a0e4b671bb.05009d60f2db.dcaa887e6591",
+    "triplet": "47945e3f59f9.b3497a7d740b.b2474520186e",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:47945e3f59f9.b3497a7d740b.b2474520186e",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-47/awesome-os-lo-linux-arm64-47945e3f59f9.b3497a7d740b.b2474520186e",
     "source": "compiler/lo-build/lo-build.manifest.mts",
     "children": [
-      "awesome-os/b8g-wasi@linux-arm64=8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
+      "awesome-os/b8g-wasi@linux-arm64=a8c214ad07aa.877e378945b6.281a7a5643c2",
       "awesome-os/b8g-web-slab@linux-arm64=36e1461354d5.0c78aae0c3c3.48321fc42af5",
       "awesome-os/lo-host@linux-arm64=3493efd0af43.a229c40b12c0.eb20981ce634"
     ]
@@ -155,10 +155,10 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/b8g-wasi@macos-arm64",
     "kind": "module",
-    "triplet": "8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-8e/awesome-os-b8g-wasi-macos-arm64-8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "source": "interface/stealify-lang/lo-wasi/b8g-lo-wasi.c,kernel/b8g-kernel.c,sysroot/b8g-si.c,interface/core/wasi/wasi-host.c"
+    "triplet": "a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-a8/awesome-os-b8g-wasi-macos-arm64-a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "source": "emitC:b8g-wasi"
   },
   {
     "label": "awesome-os/b8g-web-slab@macos-arm64",
@@ -179,12 +179,12 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/lo@macos-arm64",
     "kind": "stack",
-    "triplet": "34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-34/awesome-os-lo-macos-arm64-34a0e4b671bb.05009d60f2db.dcaa887e6591",
+    "triplet": "47945e3f59f9.b3497a7d740b.b2474520186e",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:47945e3f59f9.b3497a7d740b.b2474520186e",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-47/awesome-os-lo-macos-arm64-47945e3f59f9.b3497a7d740b.b2474520186e",
     "source": "compiler/lo-build/lo-build.manifest.mts",
     "children": [
-      "awesome-os/b8g-wasi@macos-arm64=8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
+      "awesome-os/b8g-wasi@macos-arm64=a8c214ad07aa.877e378945b6.281a7a5643c2",
       "awesome-os/b8g-web-slab@macos-arm64=36e1461354d5.0c78aae0c3c3.48321fc42af5",
       "awesome-os/lo-host@macos-arm64=3493efd0af43.a229c40b12c0.eb20981ce634"
     ]
@@ -192,10 +192,10 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/b8g-wasi@android-arm64",
     "kind": "module",
-    "triplet": "8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-8e/awesome-os-b8g-wasi-android-arm64-8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
-    "source": "interface/stealify-lang/lo-wasi/b8g-lo-wasi.c,kernel/b8g-kernel.c,sysroot/b8g-si.c,interface/core/wasi/wasi-host.c"
+    "triplet": "a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-a8/awesome-os-b8g-wasi-android-arm64-a8c214ad07aa.877e378945b6.281a7a5643c2",
+    "source": "emitC:b8g-wasi"
   },
   {
     "label": "awesome-os/b8g-web-slab@android-arm64",
@@ -216,12 +216,12 @@ export const AWESOME_OS_LOCK = {
   {
     "label": "awesome-os/lo@android-arm64",
     "kind": "stack",
-    "triplet": "34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "ociRef": "ghcr.io/awesome-os/awesome-oci:34a0e4b671bb.05009d60f2db.dcaa887e6591",
-    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-34/awesome-os-lo-android-arm64-34a0e4b671bb.05009d60f2db.dcaa887e6591",
+    "triplet": "47945e3f59f9.b3497a7d740b.b2474520186e",
+    "ociRef": "ghcr.io/awesome-os/awesome-oci:47945e3f59f9.b3497a7d740b.b2474520186e",
+    "casUrl": "https://github.com/awesome-os/awesome-oci/releases/download/cas-47/awesome-os-lo-android-arm64-47945e3f59f9.b3497a7d740b.b2474520186e",
     "source": "compiler/lo-build/lo-build.manifest.mts",
     "children": [
-      "awesome-os/b8g-wasi@android-arm64=8e1434195a7d.20b97e749b9f.ff9be2dd4e05",
+      "awesome-os/b8g-wasi@android-arm64=a8c214ad07aa.877e378945b6.281a7a5643c2",
       "awesome-os/b8g-web-slab@android-arm64=36e1461354d5.0c78aae0c3c3.48321fc42af5",
       "awesome-os/lo-host@android-arm64=3493efd0af43.a229c40b12c0.eb20981ce634"
     ]
